@@ -41,13 +41,17 @@ async function step(meta, label, system, user, tool, { effort = 'medium', valida
     meta.completion += r.usage?.completion_tokens || 0
     let a = args(r.message)
     if (!a && r.message.content) { const t = String(r.message.content); const i = t.indexOf('{'), j = t.lastIndexOf('}'); if (i >= 0 && j > i) try { a = JSON.parse(t.slice(i, j + 1)) } catch {} }
+    // it sometimes wraps the object in the schema's own shell: {"type":"object","properties":{...the result...}}
+    if (a && a.type === 'object' && a.properties && typeof a.properties === 'object' && !Array.isArray(a.properties)) a = a.properties
+    // or in a call's shell: {"name":"report","args":{...}} / "arguments" / "parameters"
+    for (const k of ['args', 'arguments', 'parameters']) if (a && a.name && a[k] && typeof a[k] === 'object') a = a[k]
     const err = a ? validate(a) : 'no result'
     if (!err) return a
     meta.refusals = (meta.refusals || 0) + 1
     log(`  ${label}: refused (${err.slice(0, 100)}); finish ${r.finish}, wrote ${r.usage?.completion_tokens}, text: ${JSON.stringify(String(r.message.content || '').slice(0, 80))}`)
     if (!a) {
       useTools = false
-      messages = [{ role: 'system', content: system.replace(/Call \w+ once[^.\n]*\./g, '') + `\n\nReply with only one JSON object, no other text, matching this schema: ${schema}` }, { role: 'user', content: user }]
+      messages = [{ role: 'system', content: system.replace(/Call \w+ once[^.\n]*\./g, '') + `\n\nReply with only the result as one JSON object, no other text. Its keys and types (this is a description, not something to copy): ${schema}` }, { role: 'user', content: user }]
     } else {
       messages.push({ role: 'assistant', content: r.message.content || '', ...(r.message.tool_calls?.length ? { tool_calls: r.message.tool_calls } : {}) })
       if (r.message.tool_calls?.length) for (const tc of r.message.tool_calls) messages.push({ role: 'tool', tool_call_id: tc.id || '', content: `Not accepted: ${err}` })

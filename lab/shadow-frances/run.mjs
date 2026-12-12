@@ -47,8 +47,10 @@ if (cmd === 'ask') {
     let r, staged = null
     const mode = opt.mode || 'auto'
     if (mode !== 'loop') {
-      try { staged = await research(q.question, { project, log: say, readMax: Number(opt.read || 18) }) }
-      catch (e) { staged = { kind: 'error', meta: { error: String(e.message || e) } }; say(`${q.id}: staged loop failed: ${staged.meta.error}`) }
+      for (let k = 1; k <= 2 && (!staged || staged.kind === 'error'); k++) {
+        try { staged = await research(q.question, { project, log: say, readMax: Number(opt.read || 18) }) }
+        catch (e) { staged = { kind: 'error', meta: { error: String(e.message || e) } }; say(`${q.id}: staged loop failed (try ${k} of 2): ${staged.meta.error}`) }
+      }
     }
     if (staged?.kind === 'reading') r = { answer: staged.answer, steps: staged.meta.calls, meta: { ...staged.meta, calls: staged.meta.calls.length, turns: staged.meta.calls.length, promptPeak: Math.max(...staged.meta.calls.map(c => c.prompt || 0)) }, messages: [], read: staged.read }
     else {
