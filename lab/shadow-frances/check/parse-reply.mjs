@@ -31,3 +31,11 @@ if (bad) { console.log(`${bad} failed`); process.exit(1) } else console.log('all
   console.log(`${ok ? 'ok  ' : 'FAIL'} schema echoed with values filled in`)
   if (!ok) process.exit(1)
 }
+// an unescaped quote mark inside a string, and words after the object
+{
+  const raw = 'Call report once.{"relevant": true, "findings": [{"finding": "They use the "100-year flood" line.", "quote": "a line", "page": 2}]} Done.'
+  const got = parseReply({ content: raw })
+  const ok = got?.findings?.[0]?.finding === 'They use the "100-year flood" line.'
+  console.log(`${ok ? 'ok  ' : 'FAIL'} unescaped quote inside a string`)
+  if (!ok) process.exit(1)
+}

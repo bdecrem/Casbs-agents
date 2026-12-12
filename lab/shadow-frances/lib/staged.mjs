@@ -27,6 +27,37 @@ const call1 = (name, description, properties, required) =>
 const short = a => { const s = String(a || '').split(';')[0].split(',')[0].trim(); return s || 'Unknown' }
 const cite = m => `${short(m.authors)} ${m.year || 'n.d.'}`
 
+// JSON from a reply's text, also when Inkmini left a quote mark unescaped inside a string (a quoted phrase from
+// the paper) or wrote words after the object.
+export function looseJson(t) {
+  const i = t.indexOf('{')
+  if (i < 0) return null
+  const ends = []
+  for (let j = t.lastIndexOf('}'); j > i && ends.length < 5; j = t.lastIndexOf('}', j - 1)) ends.push(j)
+  for (const j of ends) {
+    const s = t.slice(i, j + 1)
+    try { return JSON.parse(s) } catch {}
+    try { return JSON.parse(escapeInnerQuotes(s)) } catch {}
+  }
+  return null
+}
+function escapeInnerQuotes(s) {
+  let out = '', inStr = false
+  for (let k = 0; k < s.length; k++) {
+    const c = s[k]
+    if (inStr && c === '\\') { out += c + (s[k + 1] ?? ''); k++; continue }
+    if (c === '"') {
+      if (!inStr) { inStr = true; out += c; continue }
+      const rest = s.slice(k + 1).match(/^\s*(.)/)
+      if (!rest || ',}]:'.includes(rest[1])) { inStr = false; out += c } else out += '\\"'
+      continue
+    }
+    if (inStr && c === '\n') { out += '\\n'; continue }
+    out += c
+  }
+  return out
+}
+
 // The structured result in a model reply, wherever Inkmini put it: a tool call's arguments, or JSON in the text
 // (fenced or not), possibly wrapped in the schema's own shell ({"type":"object","properties":{...}}) or in a
 // call shell ({"name":"report","args":{...}}). Returns null when there is none.
@@ -34,7 +65,7 @@ export function parseReply(message) {
   let a = null
   const c = (message?.tool_calls || [])[0]
   if (c) try { a = typeof c.function.arguments === 'string' ? JSON.parse(c.function.arguments) : c.function.arguments } catch {}
-  if (!a && message?.content) { const t = String(message.content); const i = t.indexOf('{'), j = t.lastIndexOf('}'); if (i >= 0 && j > i) try { a = JSON.parse(t.slice(i, j + 1)) } catch {} }
+  if (!a && message?.content) a = looseJson(String(message.content))
   for (let k = 0; k < 3 && a && typeof a === 'object'; k++) {
     if (a.type === 'object' && a.properties && typeof a.properties === 'object' && !Array.isArray(a.properties)) {
       // the schema echoed with the values filled in: {"kind": {"type": "string", "value": "reading"}, ...}
@@ -66,7 +97,7 @@ function skeleton(x) {
 // turn without the call (it writes "Call report once." as text); MTPLX ignores tool_choice. So a missed call is
 // retried fresh without tools, asking for the same object as JSON text; a result that fails validation goes back
 // with the reason.
-async function step(meta, label, system, user, tool, { effort = 'medium', validate = () => null, log, tries = 3 }) {
+async function step(meta, label, system, user, tool, { effort = 'medium', validate = () => null, log, tries = 3, fromText }) {
   const schema = JSON.stringify(skeleton(tool[0].function.parameters))
   let messages = [{ role: 'system', content: system }, { role: 'user', content: user }]
   let useTools = true
@@ -75,7 +106,7 @@ async function step(meta, label, system, user, tool, { effort = 'medium', valida
     meta.calls.push({ step: label, seconds: +r.seconds.toFixed(1), prompt: r.usage?.prompt_tokens, wrote: r.usage?.completion_tokens, tools: useTools })
     meta.modelSeconds += r.seconds
     meta.completion += r.usage?.completion_tokens || 0
-    const a = parseReply(r.message)
+    const a = parseReply(r.message) || (fromText ? fromText(String(r.message.content || '').trim()) : null)
     const err = a ? validate(a) : 'no result'
     if (!err) return a
     meta.refusals = (meta.refusals || 0) + 1
@@ -208,7 +239,7 @@ export async function research(question, { project = '', log = () => {}, readMax
     const user = `The question: ${question}\nWhat to look for: ${plan.look_for}\n\nPaper: ${c.title} (${c.year || 'n.d.'})\nGAMI summary: ${String(c.summary || '').slice(0, 700)}\nBest-matching passages:\n${snips.map(s => `p. ${s.page}: …${s.text}…`).join('\n') || '(none)'}`
     try {
       const a = await step(meta, 'screen', SCREEN_SYS, user, call1('screen', 'Your verdict.', { verdict: { type: 'string', enum: ['yes', 'maybe', 'no'] } }, ['verdict']),
-        { effort: screenEffort, log, validate: a => ['yes', 'maybe', 'no'].includes(String(a.verdict).toLowerCase()) ? null : 'verdict must be yes, maybe or no' })
+        { effort: screenEffort, log, fromText: t => { const m = t.match(/^\W*(yes|maybe|no)\W*$/i); return m ? { verdict: m[1] } : null }, validate: a => ['yes', 'maybe', 'no'].includes(String(a.verdict).toLowerCase()) ? null : 'verdict must be yes, maybe or no' })
       verdict[c.id] = String(a.verdict).toLowerCase()
     } catch (e) { verdict[c.id] = 'maybe'; log(`  screen ${c.id}: ${e.message}; counted as maybe`) }
   }

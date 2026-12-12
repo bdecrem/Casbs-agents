@@ -210,10 +210,14 @@ async function screenItem(spec, meta, pages, sheets, i, { effort, log }) {
   const STOP = new Set(['The', 'This', 'That', 'With', 'From', 'After', 'Before', 'Government', 'National', 'Local', 'State', 'Council', 'County', 'City', 'Village', 'Programme', 'Program', 'Policy', 'Plan', 'Relocation', 'Paper', 'Households', 'Community'])
   const names = [...new Set((label.match(/\b[A-Z][a-zA-Z'’-]{3,}\b/g) || []).filter(w => !STOP.has(w)))].slice(0, 6)
   const named = names.length ? pages.filter(p => names.some(n => p.text.includes(n))).map(p => p.page) : []
+  // for the keep-without-asking rule, the item's most specific name: the one on the fewest pages ("Twin Streams,
+  // Auckland" is about Twin Streams, not about every page that says Auckland)
+  const onPages = n => pages.filter(p => p.text.includes(n)).length
+  const rarest = names.length ? Math.min(...names.map(onPages).filter(k => k > 0), Infinity) : 0
   // a case named on a large share of the paper's pages is what the paper is about: kept without asking
-  if (total >= 4 && named.length >= Math.max(3, 0.3 * pages.length)) {
-    log(`    item ${i + 1} keep (named on ${named.length} of ${pages.length} pages): ${label.slice(0, 70)}`)
-    return { label, keep: true, kind: 'studied', reason: `named on ${named.length} of ${pages.length} pages`, seconds: 0 }
+  if (total >= 4 && Number.isFinite(rarest) && rarest >= Math.max(3, 0.3 * pages.length)) {
+    log(`    item ${i + 1} keep (named on ${rarest} of ${pages.length} pages): ${label.slice(0, 70)}`)
+    return { label, keep: true, kind: 'studied', reason: `named on ${rarest} of ${pages.length} pages`, seconds: 0 }
   }
   const tool = [{ type: 'function', function: { name: 'verdict', description: 'Your decision on this item.',
     parameters: { type: 'object', required: ['kind', 'reason'], properties: {
