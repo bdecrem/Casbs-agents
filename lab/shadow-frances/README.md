@@ -17,9 +17,10 @@ No npm dependencies: Node 24 or later (`node:sqlite`, `node:http`). It runs on t
 | `lib/corpus.mjs`, `lib/dbworker.mjs` | Read-only access to `gami.db`: each query in its own child process with a time limit; the file is opened read-only with `query_only` on, and only SELECT statements are taken |
 | `lib/model.mjs` | One request at a time to Inkmini's OpenAI-style endpoint; the key is read from its file and never printed |
 | `lib/coding.mjs` | A coding run with the Almanac's own coding prompt; Inkmini answers through a `submit` tool whose arguments are checked, and a refused submit goes back with the reason |
+| `check/` | Made-up tests: `parse-reply.mjs` (every reply shape Inkmini has used), `quote-links.mjs` (a quote tied to its own link) |
 | `lib/quotes.mjs` | The quote check: every quoted passage next to a `paper:ID#page` link is looked up in that page's text, then the whole paper. Also `locate`, which snaps a near-miss quote to the paper's own words |
 
-## The staged loop (Dec 11)
+## The staged loop (Dec 11, widened Dec 12)
 
 The first runs showed that Inkmini does well one paper at a time and badly in one long free loop over many
 papers: it took shortcuts (answering from GAMI's coded labels instead of reading), read the wrong pages, and
@@ -27,30 +28,45 @@ quoted loosely. So for a question that needs reading, code holds the state and t
 at a time, each in a fresh small context:
 
 1. **Plan.** One call: is this a "data" question (counts, lists, named papers) or a "reading" one; what to pull
-   out of each paper; 3 to 8 full-text searches; what GAMI's coded fields do not record. Data questions go to the
-   free tool loop, which already answers them well.
-2. **Search.** Code runs the searches over papers with full text, keeps each count for the answer, and pools up
-   to 45 candidates, taking from every search in turn.
-3. **Screen.** Ten candidates a call (title, GAMI summary, best passage): likely, possible or unlikely.
-4. **Read.** The best 18, one paper a call, the whole text (long papers: the pages that match and their
-   neighbours). The model reports findings, each with an exact quote and page, marked as the paper's own study
-   or as cited background, and what the paper does not state.
-5. **Verify.** Code checks every quote against its page. A quote on another page gets its page fixed; a near miss
-   is replaced by the paper's own words (`locate`, at least 85% of its words in one window of the page); the rest
-   go back to the model once with the page text; what still fails is dropped.
-6. **Write.** One call with only the verified findings, the counts and what was and was not read. The answer must
-   end with "What the corpus does not answer", including a proposed coding run when the question needs every
-   paper read.
-7. **Check.** Code checks the answer's quotes. A failing answer goes back once; lines that still carry an
-   unverified quote are cut. No unverified quote is shown.
+   out of each paper; 8 to 15 search terms in the papers' own words; a few words to match in GAMI's coded text;
+   what GAMI's coded fields do not record. A second call adds 6 to 10 terms the first list missed. Code turns
+   every term into a plain phrase (Inkmini's own FTS5 syntax was often invalid, and loose words match almost
+   every long paper). A term that matches more than a quarter of the full texts is too generic: the plan goes
+   back once with the counts. Data questions go to the free tool loop, which already answers them well.
+2. **Pool.** Code runs every term over the full texts and over titles and summaries, adds the coded-field
+   matches, and scores each paper: a rare term counts more than a common one, a match in the title or summary
+   three times. The top 120 are the candidates: the same papers for the same terms on every run.
+3. **Screen.** One short call per candidate (title, summary, its two best-matching passages): yes, maybe or no.
+   The ten best-scored papers are never screened out.
+4. **Read.** Every yes, then every maybe, up to 40, one paper a call, the whole text (long papers: the pages that
+   match and their neighbours). Each finding carries an exact quote and page, says whether it is the paper's own
+   study or cited background, and whether it is about the decision (what the decision-makers in the paper
+   decide, use or are bound by) or something the researchers measured for their study.
+5. **Verify.** Code checks every quote against its page. A quote on another page gets its page fixed; a near
+   miss is replaced by the paper's own words (`locate`); anything else is dropped, and so is a finding without a
+   quote. Only decision findings go on.
+6. **Write.** One call with only the verified decision findings, the counts and what was and was not read. Every
+   table row carries a quote. The answer ends with "What the corpus does not answer".
+7. **Check.** Code checks the answer's quotes (each is tied to the link right after it). A failing answer goes
+   back once; lines that still carry an unverified quote are cut. Code writes the coverage line, and a paper
+   whose read failed is named there in bold and in the log as `UNREAD`.
 
-`--mode staged` forces it, `--mode loop` uses only the free loop, `--read N` changes how many papers are read.
+Inkmini's replies are read wherever it puts the result: a tool call, JSON in the text, or JSON wrapped in the
+schema's shell or a call shell (`parseReply`; `node check/parse-reply.mjs` tries every shape seen so far). A
+missed call is asked again as JSON text, with a filled-in shape rather than the schema (shown the schema, it
+copied it back).
+
+`node run.mjs pool ... --expect ids.json` runs only the plan and the pool and prints where a list of papers
+ranks, to measure recall without reading.
+
+`--mode staged` forces it, `--mode loop` uses only the free loop, `--read N` changes how many papers are read (40).
 
 **Coding runs** got two steps after the model's `submit`: the same quote repair (page fix, snap, one re-ask,
 drop), and a screen of each item in a fresh small context: the item, the passages it rests on with the text
 around them, the start of the paper and the other items, and one question, whether the paper itself studies
-it or only mentions it in passing, judged by the researcher's own instructions. `--no-screen` turns the screen
-off.
+it, gives a concrete account of it, or only mentions it, judged by the researcher's own instructions, leaning
+to keep when unsure. A case named on at least 30% of the paper's pages is kept without asking. `--no-screen`
+turns the screen off.
 
 ## The tools the model has
 

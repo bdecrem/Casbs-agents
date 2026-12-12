@@ -3,7 +3,9 @@
 // coding run the Claude agent ran, for a side-by-side. Runs on the Studio, one model request at a time.
 //
 //   node run.mjs ask     --db gami.db --questions q.json --out DIR [--only q1,q2] [--project project.md] [--budget 40]
-//                        [--mode auto|staged|loop] [--read 18]   auto: questions that need reading go through the staged loop
+//                        [--mode auto|staged|loop] [--read 40]   auto: questions that need reading go through the staged loop
+//   node run.mjs pool    --db gami.db --questions q.json --only q3 [--expect ids.json]  (plan and candidate pool only; recall
+//                        of the papers in ids.json: { "q3": ["id", ...] })
 //   node run.mjs check   --db gami.db --file answer.md                      (quote check of any Markdown answer)
 //   node run.mjs code    --db gami.db --reference almanac.db --job ID --out DIR [--limit 20] [--skip id,id] [--ids id,id] [--no-screen]
 //   node run.mjs compare --db gami.db --reference almanac.db --job ID --out DIR
@@ -15,7 +17,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { useCorpus, runDb } from './lib/corpus.mjs'
 import { systemPrompt } from './lib/prompt.mjs'
 import { ask } from './lib/agent.mjs'
-import { research } from './lib/staged.mjs'
+import { research, planAndPool } from './lib/staged.mjs'
 import { checkAnswer, checkQuote } from './lib/quotes.mjs'
 import { codePaper } from './lib/coding.mjs'
 import { keyTail } from './lib/model.mjs'
@@ -48,7 +50,7 @@ if (cmd === 'ask') {
     const mode = opt.mode || 'auto'
     if (mode !== 'loop') {
       for (let k = 1; k <= 2 && (!staged || staged.kind === 'error'); k++) {
-        try { staged = await research(q.question, { project, log: say, readMax: Number(opt.read || 18) }) }
+        try { staged = await research(q.question, { project, log: say, readMax: Number(opt.read || 40) }) }
         catch (e) { staged = { kind: 'error', meta: { error: String(e.message || e) } }; say(`${q.id}: staged loop failed (try ${k} of 2): ${staged.meta.error}`) }
       }
     }
@@ -63,6 +65,19 @@ if (cmd === 'ask') {
     write(path.join(opt.out, `${q.id}.transcript.json`), { question: q, meta: r.meta, steps: r.steps, quote_check: check, messages: r.messages, read: r.read })
     say(`${q.id}: ${r.answer ? 'answered' : 'NO ANSWER'} in ${r.meta.seconds} s, ${r.meta.turns} turns, ${r.meta.calls} tool calls, ${r.meta.completion} tokens written, peak prompt ${r.meta.promptPeak}` +
       (check ? `; quotes ${check.on_page} on page, ${check.other_page} other page, ${check.no_page_cited} no page, ${check.not_found} not found, ${check.no_link} no link` : ''))
+  }
+} else if (cmd === 'pool') {
+  const qs = JSON.parse(fs.readFileSync(opt.questions, 'utf8')).filter(q => !opt.only || opt.only.split(',').includes(q.id))
+  const project = opt.project ? fs.readFileSync(opt.project, 'utf8') : undefined
+  const expect = opt.expect ? JSON.parse(fs.readFileSync(opt.expect, 'utf8')) : {}
+  for (const q of qs) {
+    const meta = { calls: [], modelSeconds: 0, completion: 0 }
+    const P = await planAndPool(q.question, { project, log: say, meta })
+    if (P.plan.kind !== 'reading') { say(`${q.id}: data question`); continue }
+    const want = new Set(expect[q.id] || [])
+    const rank = new Map(P.ranked.map((p, i) => [String(p.id), i]))
+    const inPool = [...want].filter(id => rank.has(id)), inTop = [...want].filter(id => rank.get(id) < P.cands.length)
+    say(`${q.id}: ${P.ranked.length} papers match, top ${P.cands.length} to screen; of ${want.size} expected: ${inPool.length} match, ${inTop.length} in the top ${P.cands.length}; ranks ${[...want].map(id => rank.has(id) ? rank.get(id) : '-').join(' ')}`)
   }
 } else if (cmd === 'check') {
   const r = await checkAnswer(fs.readFileSync(opt.file, 'utf8'))

@@ -65,7 +65,7 @@ export function locate(quote, pages, { min = 0.85 } = {}) {
 }
 
 const LINK = /\(paper:([A-Za-z0-9_-]+)(?:#(\d+))?\)/g
-const QUOTE = /“([^”]{3,600})”|"([^"\n]{3,600})"/g
+const QUOTE = /“([^”]{3,2000})”|"([^"\n]{3,2000})"/g
 const words = s => s.trim().split(/\s+/).filter(Boolean).length
 
 // Pull quote + citation pairs out of a Markdown answer. A quote belongs to the nearest paper link on its own
@@ -80,6 +80,10 @@ export function extractQuotes(markdown) {
       if (words(q) < 3) { skipped++; continue }
       const end = m.index + m[0].length
       let best = null, bestD = Infinity
+      // the link right after the quote is its own ("quote" [Author Year, p. N](paper:ID#N)): the link text sits
+      // between them, so measure up to 80 characters past the quote before looking anywhere else
+      const after = links.find(l => l.at >= end && l.at - end <= 80)
+      if (after) { out.push({ quote: q, id: after.id, page: after.page, others: links.filter(l => l !== after) }); continue }
       for (const l of links) {
         const d = l.at >= end ? l.at - end : (m.index - l.at) + 0.5   // ties go to the link after the quote
         if (d < bestD) { bestD = d; best = l }

@@ -3,6 +3,7 @@
 // structured output, Inkmini calls a `submit` tool whose arguments are checked here; a refused submit goes back
 // to the model with the reason. Every value's quote is checked against the paper's text.
 import { chat } from './model.mjs'
+import { parseReply } from './staged.mjs'
 import { runDb } from './corpus.mjs'
 import { checkQuote, findPage, locate } from './quotes.mjs'
 
@@ -209,16 +210,20 @@ async function screenItem(spec, meta, pages, sheets, i, { effort, log }) {
   const STOP = new Set(['The', 'This', 'That', 'With', 'From', 'After', 'Before', 'Government', 'National', 'Local', 'State', 'Council', 'County', 'City', 'Village', 'Programme', 'Program', 'Policy', 'Plan', 'Relocation', 'Paper', 'Households', 'Community'])
   const names = [...new Set((label.match(/\b[A-Z][a-zA-Z'’-]{3,}\b/g) || []).filter(w => !STOP.has(w)))].slice(0, 6)
   const named = names.length ? pages.filter(p => names.some(n => p.text.includes(n))).map(p => p.page) : []
+  // a case named on a large share of the paper's pages is what the paper is about: kept without asking
+  if (total >= 4 && named.length >= Math.max(3, 0.3 * pages.length)) {
+    log(`    item ${i + 1} keep (named on ${named.length} of ${pages.length} pages): ${label.slice(0, 70)}`)
+    return { label, keep: true, kind: 'studied', reason: `named on ${named.length} of ${pages.length} pages`, seconds: 0 }
+  }
   const tool = [{ type: 'function', function: { name: 'verdict', description: 'Your decision on this item.',
     parameters: { type: 'object', required: ['kind', 'reason'], properties: {
       kind: { type: 'string', enum: ['studied', 'described', 'mention'], description: 'studied: the paper\'s own study or main subject. described: the paper gives a concrete account of this case (what was done, where, by or for whom), even in a few sentences, as part of its own analysis or evidence. mention: named in a list, a sentence of history or background, or an example from the literature, with no account of what was done.' },
       reason: { type: 'string', description: 'one short sentence' } } } } }]
-  const msgs = [{ role: 'system', content: `You check one item in a coding of a research paper for a systematic review. An item belongs in the coding only if the paper itself studies or describes it with substance: its own data or fieldwork, or a detailed account of the case. It does not belong if the paper only mentions it: named in a list, a sentence of history or background, or an example taken from the literature with no account of what was done. A case the paper gives a concrete account of, or analyses as evidence for its own argument (as a review or legal analysis does with its cases), does belong, even if the account is short. Judge from the passages and from how much of the paper is about the item, not from how important the topic is. Call verdict once.\n\nThe researcher's instructions for this coding:\n${spec.instructions.trim()}` },
+  const msgs = [{ role: 'system', content: `You check one item in a coding of a research paper for a systematic review. An item belongs in the coding only if the paper itself studies or describes it with substance: its own data or fieldwork, or a detailed account of the case. It does not belong if the paper only mentions it: named in a list, a sentence of history or background, or an example taken from the literature with no account of what was done. A case the paper gives a concrete account of, or analyses as evidence for its own argument (as a review or legal analysis does with its cases), does belong, even if the account is short. Judge from the passages and from how much of the paper is about the item, not from how important the topic is. When in doubt between described and mention, answer described: losing a real case costs more than keeping a background one. Call verdict once.\n\nThe researcher's instructions for this coding:\n${spec.instructions.trim()}` },
     { role: 'user', content: `Paper: ${meta.title} (${meta.year || 'n.d.'}), ${meta.authors || ''}\nStart of the paper:\n${firstPage}\n\nOther items coded in this paper: ${others.length ? others.join('; ') : 'none'}\n\nThe item to check: ${label}\n${names.length ? `Pages of the paper (${total} in all) that name it (${names.join(', ')}): ${named.length ? named.join(', ') : 'none found'}\n` : ''}\nThe passages it rests on:\n${ctx || '(no passage quoted)'}` }]
   try {
     const r = await chat(msgs, { tools: tool, effort })
-    const call = (r.message.tool_calls || []).find(c => c.function?.name === 'verdict')
-    const a = call ? (typeof call.function.arguments === 'string' ? JSON.parse(call.function.arguments) : call.function.arguments) : null
+    const a = parseReply(r.message)
     if (!a || !['studied', 'described', 'mention'].includes(a.kind)) return { label, keep: true, kind: null, reason: 'no verdict; kept', seconds: r.seconds }
     const keep = a.kind !== 'mention'
     log(`    item ${i + 1} ${keep ? 'keep' : 'DROP'} (${a.kind}): ${label.slice(0, 70)} (${r.seconds.toFixed(0)} s)`)

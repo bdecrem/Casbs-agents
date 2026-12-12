@@ -79,6 +79,37 @@ const ops = {
       .all(query, r.lo, r.hi).map(x => x.page)
   },
 
+  // The candidate pool for a question: every paper with full text that matches any of the searches (in its text,
+  // or in its title and GAMI summary), or whose coded fields contain one of the coded words. Per paper: which
+  // searches match where, and the best bm25 rank it got.
+  pool({ terms = [], coded = [] }) {
+    const out = new Map(), counts = []
+    const get = (id) => { let x = out.get(id); if (!x) out.set(id, x = { id, body: [], ts: [], coded: [], best: 1e9 }); return x }
+    terms.forEach((t, i) => {
+      try {
+        const rows = db.prepare(`SELECT p.id FROM papers_fts f JOIN papers p ON p.rowid = f.rowid WHERE papers_fts MATCH ?1 AND p.body IS NOT NULL ORDER BY f.rank`).all(t)
+        rows.forEach((r, k) => { const x = get(r.id); x.body.push(i); x.best = Math.min(x.best, k) })
+        let ts = []
+        try { ts = db.prepare(`SELECT p.id FROM papers_fts f JOIN papers p ON p.rowid = f.rowid WHERE papers_fts MATCH ?1 AND p.body IS NOT NULL`).all(`{title summary} : (${t})`) } catch {}
+        for (const r of ts) get(r.id).ts.push(i)
+        counts.push({ term: t, papers: rows.length, title_or_summary: ts.length })
+      } catch (e) { counts.push({ term: t, error: String(e.message || e).slice(0, 160) }) }
+    })
+    const codedSql = db.prepare(`SELECT id FROM papers WHERE body IS NOT NULL AND lower(coalesce(responsetype,'') || ' ' || coalesce(implementation_tools,'') || ' ' || coalesce(cross_cutting_topics,'') || ' ' || coalesce(summary,'')) LIKE ?`)
+    coded.forEach((w, i) => { for (const r of codedSql.all(`%${String(w).toLowerCase()}%`)) get(r.id).coded.push(i) })
+    const meta = db.prepare('SELECT title, year, authors, summary FROM papers WHERE id = ?')
+    const papers = [...out.values()].map(x => ({ ...x, ...meta.get(x.id) }))
+    return { counts, papers, full_text: db.prepare('SELECT count(*) AS n FROM papers WHERE body IS NOT NULL').get().n }
+  },
+
+  // the best-matching passages of one paper for a query
+  snips({ id, query, n = 2 }) {
+    const r = db.prepare('SELECT min(rowid) AS lo, max(rowid) AS hi FROM pages WHERE paper_id = ?').get(String(id))
+    if (r.lo == null) return []
+    return db.prepare(`SELECT page, snippet(pages_fts, 2, '', '', '…', 40) AS text FROM pages_fts WHERE pages_fts MATCH ?1 AND rowid BETWEEN ?2 AND ?3 ORDER BY rank LIMIT ?4`)
+      .all(query, r.lo, r.hi, n).map(x => ({ page: x.page, text: x.text.replace(/\s+/g, ' ') }))
+  },
+
   stats() {
     const totals = db.prepare(`SELECT count(*) AS papers, count(body) AS full_text, sum(words) AS words,
       min(year) AS first_year, max(year) AS last_year, count(year) AS with_year FROM papers`).get()
