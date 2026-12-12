@@ -65,7 +65,7 @@ plist sh.tunn3l.casbs-agents "
 
 plist cx.casbs-agents.backup "
   <key>ProgramArguments</key><array>
-    <string>/bin/bash</string><string>$ROOT/ops/backup.sh</string>
+    <string>$NODE</string><string>$ROOT/ops/backup.mjs</string>
   </array>
   <key>StartCalendarInterval</key><dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>10</integer></dict>
   <key>StandardOutPath</key><string>$LOGS/backup.log</string>
