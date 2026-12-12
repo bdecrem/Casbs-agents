@@ -43,6 +43,7 @@ const safeNext = n => (typeof n === 'string' && /^\/(?!\/)[\w\-./]*$/.test(n) &&
 const STATUS_OK = 'active'
 
 route('GET', '/', ctx => ctx.user ? redirect(ctx.res, '/home') : page(ctx, 200, views.landing()))
+route('GET', '/b', ctx => page(ctx, 200, views.landingB()))   // direction B of the landing page, for comparison; see views.landingB
 
 // -- sign up, sign in, sign out
 route('GET', '/signup', ctx => {

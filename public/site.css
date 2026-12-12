@@ -262,3 +262,43 @@ table.members { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
 
 /* join and message pages: 40 px between the words and the buttons (16 paragraph margin + 24) */
 .form-page > p + .actions, .form-page > p + form > .actions { margin-top: 24px; }
+
+/* ---- landing, direction B, at /b only (views.landingB). Everything is scoped under .b-page; delete this block, the
+   route and BricolageGrotesque.woff2 to remove it. A white intro in Bricolage Grotesque, then a cypress-green band:
+   the fellow's sources beside the question, the answer and the page. 1120 = sources 256 + gap 48 + 816 (answer
+   column 384 + gap 32 + page 400). The footer turns a darker green so the page ends in the band's colour. */
+@font-face { font-family: "Bricolage Grotesque"; src: url("/static/fonts/BricolageGrotesque.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+.b-page { --wood: #1f4a3a; --wood-dark: #143428; --mark: #f4d35e; }
+.b-page h1, .b-page .wordmark { font-family: "Bricolage Grotesque", "Public Sans", sans-serif; }
+.b-page .site-footer { background: #10261d; color: #d3e2d9; }
+.b-page .b-intro { display: grid; grid-template-columns: minmax(0, 640px) minmax(0, 1fr); gap: 64px; align-items: end; padding-top: 80px; padding-bottom: 64px; }
+.b-page .b-intro h1 { font-size: 80px; line-height: .98; font-weight: 750; letter-spacing: -0.035em; color: #10231b; }
+.b-page .b-intro .lede { font-size: 19px; line-height: 1.55; color: var(--muted); margin: 0 0 32px; }
+.b-page .b-band { background: #1f4a3a; padding: 64px 0; }
+.b-page .b-desk { display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: 48px; align-items: start; }
+.b-page .b-sources { list-style: none; margin: 0; padding: 0; color: #c3d6cb; font-size: 14px; line-height: 1.4; }
+.b-page .b-sources li { padding: 14px 0; border-top: 1px solid rgba(255, 255, 255, .18); }
+.b-page .b-sources li:first-child { border-top: 0; padding-top: 0; }
+.b-page .b-sources strong { display: block; color: #fff; font-weight: 600; font-size: 15px; margin-bottom: 2px; }
+.b-page .b-sources .b-cited strong { color: var(--mark); }
+.b-page .demo { height: auto; display: grid; grid-template-columns: 384px 400px; column-gap: 32px; grid-template-rows: auto 1fr; row-gap: 16px; }
+.b-page .demo .demo-q, .b-page .demo .demo-a, .b-page .demo .demo-page { position: static; width: auto; height: auto; box-shadow: none; }
+.b-page .demo .demo-q { grid-column: 1; grid-row: 1; background: #d8e8df; justify-self: start; }
+.b-page .demo .demo-a { grid-column: 1; grid-row: 2; align-self: start; }
+.b-page .demo .demo-page { grid-column: 2; grid-row: 1 / 3; }
+.b-page .demo .demo-lines span:nth-child(n+4) { display: none; }
+.b-page .b-next { padding-top: 56px; }
+@media (max-width: 760px) {
+  .b-page .b-intro { grid-template-columns: 1fr; gap: 24px; padding-top: 40px; padding-bottom: 40px; }
+  .b-page .b-intro h1 { font-size: 48px; }
+  .b-page .b-intro .lede { font-size: 18px; margin-bottom: 24px; }
+  .b-page .b-band { padding: 32px 0 40px; }
+  .b-page .b-desk { grid-template-columns: 1fr; gap: 24px; }
+  /* on a phone the sources are one short line each: title, then who, 8 px apart */
+  .b-page .b-sources li { padding: 8px 0; display: flex; justify-content: space-between; gap: 12px; }
+  .b-page .b-sources strong { display: inline; margin: 0; font-size: 14px; }
+  .b-page .b-sources span { white-space: nowrap; }
+  .b-page .demo { grid-template-columns: 1fr; }
+  .b-page .demo .demo-q, .b-page .demo .demo-a, .b-page .demo .demo-page { grid-column: 1; grid-row: auto; }
+  .b-page .demo .demo-q { margin-right: 40px; }
+}
