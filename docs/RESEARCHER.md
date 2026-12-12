@@ -4,6 +4,24 @@ Scope for the first app in casbs-agents. Written 2026-12-11 for Bart, Luke and t
 from it. Anything Bart said is quoted or attributed to him. Everything else marked "Proposed:" is a suggestion
 for Bart and Luke to accept or change.
 
+## Decided by Bart, Dec 11
+
+"(1) for now, NOTHING BREAKS: all the other projects just keep working (2) BUT we should use the climate
+mitigation project as our test case, so we make Shadow Frances AND here's the best part: (2b) we set her up with
+an Inkling 2 Mini agent loop: i'm curious to see how close the quality of that work will get to what we built
+with claude agents"
+
+So:
+
+- The four existing projects stay where they are and keep working as they do today. Nothing is moved off them.
+- The first project inside Researcher is a copy of the Climate Mitigation project, called Shadow Frances: the same
+  studies and PDFs, set up again through Researcher. The real Almanac and its users are not touched.
+- Shadow Frances runs on the Inkling 2 Mini engine, with its own agent loop, from the first version. The point is
+  to see how close its work comes to what the Claude agents did on the same corpus, so the same questions and the
+  same coding runs are put to both and the answers compared.
+
+Where a passage below still proposes something else, this section wins.
+
 ## What Researcher is
 
 Researcher gives a fellow a research assistant that works over their own sources. You bring a question and a set
@@ -166,7 +184,7 @@ The collector stays on Claude in every project, because it depends on Claude Cod
 **First version, one to two weeks.** Proposed:
 
 - Sign up, sign in, a profile, a team with invited members (open sign-up, per Bart; a CASBS check later).
-- Create a project: the question, the engine setting (Claude only working at first; Inkling shown as coming).
+- Create a project: the question, the engine setting (Claude or Inkling 2 Mini; Shadow Frances uses Inkling).
 - Upload PDFs and a spreadsheet. Text by page with OCR, keyword search, a reader that opens at a page.
 - A chat assistant with `sql`, `search` and `read_document`, read-only queries in a separate process, the
   citation rules from Hannelore's prompt, and page links that open the reader.
@@ -175,19 +193,18 @@ The collector stays on Claude in every project, because it depends on Claude Cod
 - Saved tables (CSV and Excel) and documents.
 - Everything on the Mac Studio, as Bart said: "the whole thing will live on the Mac Studio".
 
-Proposed: the FDA study moves first. It is the newest, it has no chat assistant yet, so nothing breaks in the
-move, and Robert gets one by moving. Its library already has the shape the product needs (documents, pages, a
-keyword index, Python loaders), and most of its sources are public records. It also tests the private case: one
-source is an unpublished spreadsheet. The Almanac's code is the most complete starting point for the assistant
-itself (artifacts, coding runs, quote checks), so the product's assistant should be built from it.
+The first project is Shadow Frances (see "Decided by Bart" above): a copy of the Climate Mitigation corpus on the
+Inkling 2 Mini engine. The Almanac's code is the most complete starting point for the assistant itself
+(artifacts, coding runs, quote checks), and its past conversations and coding runs are what Shadow Frances's
+answers get compared with.
 
 **After that.** Proposed, in order:
 
 1. Coding runs with quote checks and approval above a size, from the Almanac.
 2. Charts and web pages as outputs.
 3. The setup assistant's source search and confined collectors with approval before cost, from Hannelore.
-4. The Inkling 2 Mini engine, with its own agent loop.
-5. The Almanac and Hannelore move onto the product.
+4. The Claude engine inside Researcher, for projects that choose it.
+5. Whether an existing project ever moves onto the product is Bart's call, later. Until then they stay put.
 6. Fixed instruments with full checks (source check, second reader, redo, a person settles), from MRD.
 7. Fact Checker as the second app on the same accounts and teams.
 
@@ -196,7 +213,7 @@ itself (artifacts, coding runs, quote checks), so the product's assistant should
 Proposed:
 
 - Collecting sources from the web by an agent. Fellows upload what they have.
-- The Inkling 2 Mini engine working end to end.
+- The Claude engine inside Researcher (the first project runs on Inkling 2 Mini).
 - Meaning-based search.
 - Translation and English summaries of non-English documents.
 - Second-reader checks and fixed instruments like MRD's.
@@ -215,7 +232,7 @@ Proposed:
 3. One SQLite file per project, or one shared Postgres database for every project?
 4. In the first version, may the chat assistant search and read the web (Hannelore's may, the Almanac's may not),
    or only the fellow's own library?
-5. Which researcher and which project goes first: the FDA study with Robert, as proposed, or another?
+5. Settled Dec 11: the first project is Shadow Frances, a copy of the Climate Mitigation project on Inkling 2 Mini.
 6. When Inkling 2 Mini is the engine, must nothing from the project ever reach Claude, including the collector
    and the setup assistant?
 7. Who on a team may see what: does every member see every conversation, as in the four projects today, or does
