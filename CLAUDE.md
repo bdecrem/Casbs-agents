@@ -1,0 +1,45 @@
+# CASBS Agents: rules for the next agent
+
+Read README.md first for what this is, how to run it and the layout.
+
+## The repo is public
+
+No secrets, keys, passwords, real people's data or database files in it. Settings come from the environment; the data folder is gitignored. Test data in checks is made up.
+
+## Stack
+
+- Node only, Node 24 (`node:http`, `node:sqlite`, `node:crypto`). No npm dependencies at runtime, no framework, no build step, no bundler. A check may use a dev tool (Playwright is loaded from `../hilma`, not installed here).
+- Pages are HTML rendered on the server by the functions in `lib/views.mjs`, always through the `html` tag in `lib/html.mjs`, which escapes every value. Never build markup by string concatenation with user input; `raw()` is only for strings this code writes itself.
+- One stylesheet (`public/site.css`) and one small script (`public/site.js`). Every form works without JavaScript.
+- Schema changes are a new entry at the end of `MIGRATIONS` in `lib/db.mjs`. Never edit a migration that has run.
+- Config from the environment only; fail loudly on a missing required setting. No silent fallbacks.
+- The apps (Researcher, Fact Checker) will get their own tables in their own migrations, filtered by user and team like everything else.
+
+## Security rules
+
+- Passwords: scrypt with a per-user salt, at least 10 characters, compared in constant time.
+- Sessions: a random 32-byte token in an HttpOnly, SameSite=Lax cookie (Secure and `__Host-` over https); only its SHA-256 is stored; 30 days, renewed on use; signing out deletes the row. A new password ends every other session.
+- Every state change is a POST, refused unless Origin (or Referer) is `CASBS_AGENTS_ORIGIN` and the form carries the session's CSRF token (signed out: the token in the form cookie). New forms must include `csrfField(csrf)`.
+- Sign-in gives one message for an unknown email and a wrong password; ten wrong tries for one email or from one address in ten minutes lock it for ten minutes. The client address comes from `X-Forwarded-For` only when `CASBS_AGENTS_TRUST_PROXY=1`.
+- Emails are stored lower-cased and unique. Every query a page shows is filtered by what the signed-in person may see; a team, invitation or other id that is not theirs answers 404, never 403.
+- Tokens in links (invitations, resets) are stored only as hashes, are single-use and expire.
+- Headers on every answer: a CSP with no inline script or style, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'` (`lib/http.mjs`). Do not loosen the CSP; put scripts and styles in files.
+- Affiliation is not checked yet. `admissionFor()` in `lib/auth.mjs` is the one place that will decide a new account's `status`; any status but `active` is already kept out by the server.
+
+## Design rules
+
+Bart's standing instruction, from `../hilma/docs/no-ai-slop-design.md` (read it before changing anything a person looks at, and run its section 4 checklist before showing the result). Every visual choice and every word must help the person understand what this is, where they are, or what to do next.
+
+- No small uppercase monospace labels above headings, no numbered section tags, no `//`.
+- No status badges or pulsing dots for a normal state; no coloured edge stripes on boxes; no explanatory pills or hover text.
+- No purple or indigo, no gradients or glows, no cards inside cards, no grid of identical bordered cards: spacing and type size do the structure.
+- No emoji, no marketing verbs or slogans, no copy about how it is built, no hint that repeats its button.
+- Not the "tasteful AI" look either (cream paper, editorial serif with a mono font, terracotta or sage).
+- The look: Public Sans only, white page, near-black ink, one accent (dark redwood `#6a2e1b`) and the footer band (`#3a1d12`). Spacing on an 8 px step. Do not add the Center's or Stanford's logo or brand marks: this is an independent project, and the footer says so.
+- Words: plain, short, about the person's task. Buttons say what they do. Errors say what is wrong and what to do. Say truthfully what is not built yet.
+
+## Checking a change
+
+1. `node check/flow.mjs` must end with "all steps passed". Add a step for any new behaviour, especially anything about who may see or change what.
+2. For anything visible: `node check/shots.mjs <dir>`, then look at the screenshots at both widths and fix spacing, alignment and overflow before calling it done.
+3. If the landing page or the icon changed: `node check/assets.mjs`.
