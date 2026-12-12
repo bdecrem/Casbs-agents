@@ -37,6 +37,7 @@ export function systemFor(spec) {
       : '- Fill one sheet for the paper as a whole.',
     '- "note" is one short sentence on anything a reviewer should know (ambiguity, a poor fit with the instructions, a garbled or partial text). Empty if nothing.',
     '- When you are done, call `submit` once with the coding sheet' + (spec.unit === 'list' ? 's (`items`) and the note.' : ' (`sheet`) and the note.'),
+    `- In \`submit\`, every field is an object with three keys, never a plain value: {"${spec.fields[0].name}": {"value": ..., "quote": "...", "page": 7}, ...}.`,
     '',
     "The researcher's instructions:",
     spec.instructions.trim(),
@@ -64,7 +65,8 @@ function validate(spec, out) {
       if (!c || typeof c !== 'object') { errs.push(`sheet ${i + 1}: field ${f.name} missing (give {value, quote, page})`); continue }
       if (f.type === 'category') {
         const allowed = [...f.options, 'not stated']
-        const fix = v => allowed.find(o => o.toLowerCase() === String(v).trim().toLowerCase())
+        // exact option, or the option's own words before its bracketed gloss ("Voluntary offer" for "Voluntary offer (government offers, households choose)")
+        const fix = v => { const t = String(v).trim().toLowerCase(); return allowed.find(o => o.toLowerCase() === t) || (t.length > 3 ? allowed.find(o => o.includes(' (') && o.split(' (')[0].toLowerCase() === t) : undefined) }
         if (f.multiple) {
           const vals = Array.isArray(c.value) ? c.value : [c.value]
           const fixed = vals.map(fix)
@@ -162,7 +164,7 @@ export async function codePaper(spec, paperId, { effort = 'medium', screen = tru
     const keep = []
     for (let i = 0; i < sheets.length; i++) {
       const v = await screenItem(spec, meta, pages, sheets, i, { effort, log })
-      run.screen.push({ item: i + 1, label: v.label, keep: v.keep, reason: v.reason, seconds: v.seconds })
+      run.screen.push({ item: i + 1, label: v.label, keep: v.keep, kind: v.kind, reason: v.reason, seconds: v.seconds })
       if (v.keep) keep.push(sheets[i])
     }
     log(`  ${paperId} screen: kept ${keep.length} of ${sheets.length}`)
@@ -203,18 +205,23 @@ async function screenItem(spec, meta, pages, sheets, i, { effort, log }) {
   const ctx = quotes.map(c => `Page ${c.page} of ${total}:\n…${around(pages, c.quote, c.page) || c.quote}…`).join('\n\n')
   const others = sheets.map((s, k) => k === i ? null : textF.map(f => s[f]?.value).filter(Boolean).join(' / ').slice(0, 120)).filter(Boolean)
   const firstPage = (pages[0]?.text || '').slice(0, 1800).replace(/\s+/g, ' ')
+  // how much of the paper is about this item: the pages that name it (its capitalised names, from the label)
+  const STOP = new Set(['The', 'This', 'That', 'With', 'From', 'After', 'Before', 'Government', 'National', 'Local', 'State', 'Council', 'County', 'City', 'Village', 'Programme', 'Program', 'Policy', 'Plan', 'Relocation', 'Paper', 'Households', 'Community'])
+  const names = [...new Set((label.match(/\b[A-Z][a-zA-Z'’-]{3,}\b/g) || []).filter(w => !STOP.has(w)))].slice(0, 6)
+  const named = names.length ? pages.filter(p => names.some(n => p.text.includes(n))).map(p => p.page) : []
   const tool = [{ type: 'function', function: { name: 'verdict', description: 'Your decision on this item.',
-    parameters: { type: 'object', required: ['studied', 'reason'], properties: {
-      studied: { type: 'boolean', description: 'true: the paper itself studies or describes this case with substance (its own data, fieldwork, or a detailed account of it). false: a passing or background mention.' },
+    parameters: { type: 'object', required: ['kind', 'reason'], properties: {
+      kind: { type: 'string', enum: ['studied', 'described', 'mention'], description: 'studied: the paper\'s own study or main subject. described: the paper gives a concrete account of this case (what was done, where, by or for whom), even in a few sentences, as part of its own analysis or evidence. mention: named in a list, a sentence of history or background, or an example from the literature, with no account of what was done.' },
       reason: { type: 'string', description: 'one short sentence' } } } } }]
-  const msgs = [{ role: 'system', content: `You check one item in a coding of a research paper for a systematic review. An item belongs in the coding only if the paper itself studies or describes it with substance: its own data or fieldwork, or a detailed account of the case. It does not belong if the paper only mentions it in passing: background or history in the introduction, an example from the literature review, one of several cases listed in a sentence, or a comparison drawn in the discussion. Judge from the passages, not from how important the topic is. Call verdict once.\n\nThe researcher's instructions for this coding:\n${spec.instructions.trim()}` },
-    { role: 'user', content: `Paper: ${meta.title} (${meta.year || 'n.d.'}), ${meta.authors || ''}\nStart of the paper:\n${firstPage}\n\nOther items coded in this paper: ${others.length ? others.join('; ') : 'none'}\n\nThe item to check: ${label}\n\nThe passages it rests on:\n${ctx || '(no passage quoted)'}` }]
+  const msgs = [{ role: 'system', content: `You check one item in a coding of a research paper for a systematic review. An item belongs in the coding only if the paper itself studies or describes it with substance: its own data or fieldwork, or a detailed account of the case. It does not belong if the paper only mentions it: named in a list, a sentence of history or background, or an example taken from the literature with no account of what was done. A case the paper gives a concrete account of, or analyses as evidence for its own argument (as a review or legal analysis does with its cases), does belong, even if the account is short. Judge from the passages and from how much of the paper is about the item, not from how important the topic is. Call verdict once.\n\nThe researcher's instructions for this coding:\n${spec.instructions.trim()}` },
+    { role: 'user', content: `Paper: ${meta.title} (${meta.year || 'n.d.'}), ${meta.authors || ''}\nStart of the paper:\n${firstPage}\n\nOther items coded in this paper: ${others.length ? others.join('; ') : 'none'}\n\nThe item to check: ${label}\n${names.length ? `Pages of the paper (${total} in all) that name it (${names.join(', ')}): ${named.length ? named.join(', ') : 'none found'}\n` : ''}\nThe passages it rests on:\n${ctx || '(no passage quoted)'}` }]
   try {
     const r = await chat(msgs, { tools: tool, effort })
     const call = (r.message.tool_calls || []).find(c => c.function?.name === 'verdict')
     const a = call ? (typeof call.function.arguments === 'string' ? JSON.parse(call.function.arguments) : call.function.arguments) : null
-    if (!a || typeof a.studied !== 'boolean') return { label, keep: true, reason: 'no verdict; kept', seconds: r.seconds }
-    log(`    item ${i + 1} ${a.studied ? 'keep' : 'DROP'}: ${label.slice(0, 70)} (${r.seconds.toFixed(0)} s)`)
-    return { label, keep: a.studied, reason: a.reason || '', seconds: +r.seconds.toFixed(1) }
+    if (!a || !['studied', 'described', 'mention'].includes(a.kind)) return { label, keep: true, kind: null, reason: 'no verdict; kept', seconds: r.seconds }
+    const keep = a.kind !== 'mention'
+    log(`    item ${i + 1} ${keep ? 'keep' : 'DROP'} (${a.kind}): ${label.slice(0, 70)} (${r.seconds.toFixed(0)} s)`)
+    return { label, keep, kind: a.kind, reason: a.reason || '', seconds: +r.seconds.toFixed(1) }
   } catch (e) { return { label, keep: true, reason: `screen failed (${String(e.message).slice(0, 80)}); kept`, seconds: 0 } }
 }

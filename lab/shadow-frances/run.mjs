@@ -5,7 +5,7 @@
 //   node run.mjs ask     --db gami.db --questions q.json --out DIR [--only q1,q2] [--project project.md] [--budget 40]
 //                        [--mode auto|staged|loop] [--read 18]   auto: questions that need reading go through the staged loop
 //   node run.mjs check   --db gami.db --file answer.md                      (quote check of any Markdown answer)
-//   node run.mjs code    --db gami.db --reference almanac.db --job ID --out DIR [--limit 20] [--skip id,id]
+//   node run.mjs code    --db gami.db --reference almanac.db --job ID --out DIR [--limit 20] [--skip id,id] [--ids id,id] [--no-screen]
 //   node run.mjs compare --db gami.db --reference almanac.db --job ID --out DIR
 //
 // q.json: [{ "id": "q1", "author": "Name", "question": "..." }]. Nothing here holds questions or answers.
@@ -68,7 +68,7 @@ if (cmd === 'ask') {
 } else if (cmd === 'code') {
   const ref = reference(opt.reference, opt.job)
   const skip = new Set(String(opt.skip || '').split(',').filter(Boolean))
-  const ids = (ref.spec.ids || ref.papers.map(p => p.paper_id)).filter(id => !skip.has(id)).slice(0, Number(opt.limit || 1e9))
+  const ids = opt.ids ? String(opt.ids).split(',') : (ref.spec.ids || ref.papers.map(p => p.paper_id)).filter(id => !skip.has(id)).slice(0, Number(opt.limit || 1e9))
   const spec = { ...ref.spec, ids }
   write(path.join(opt.out, 'spec.json'), spec)
   say(`model key ends ${keyTail()}; coding ${ids.length} papers, unit ${spec.unit || 'paper'}, ${spec.fields.length} fields`)

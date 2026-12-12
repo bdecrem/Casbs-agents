@@ -26,25 +26,33 @@ const args = m => {
 const short = a => { const s = String(a || '').split(';')[0].split(',')[0].trim(); return s || 'Unknown' }
 const cite = m => `${short(m.authors)} ${m.year || 'n.d.'}`
 
-// One structured step: a system and a user message, one tool the model must call. Retries twice with the reason.
+// One structured step: a system and a user message, one tool the model must call. Inkmini sometimes ends its
+// turn without the call (it writes "Call report once." as text); MTPLX ignores tool_choice. So a missed call is
+// retried fresh without tools, asking for the same object as JSON text; a call that fails validation goes back
+// with the reason.
 async function step(meta, label, system, user, tool, { effort = 'medium', validate = () => null, log }) {
-  const messages = [{ role: 'system', content: system }, { role: 'user', content: user }]
+  const schema = JSON.stringify(tool[0].function.parameters)
+  let messages = [{ role: 'system', content: system }, { role: 'user', content: user }]
+  let useTools = true
   for (let k = 1; k <= 3; k++) {
-    const r = await chat(messages, { tools: tool, effort })
-    meta.calls.push({ step: label, seconds: +r.seconds.toFixed(1), prompt: r.usage?.prompt_tokens, wrote: r.usage?.completion_tokens })
+    const r = await chat(messages, useTools ? { tools: tool, effort } : { effort })
+    meta.calls.push({ step: label, seconds: +r.seconds.toFixed(1), prompt: r.usage?.prompt_tokens, wrote: r.usage?.completion_tokens, tools: useTools })
     meta.modelSeconds += r.seconds
     meta.completion += r.usage?.completion_tokens || 0
     let a = args(r.message)
-    // a reply that wrote the result as JSON text instead of calling the tool is taken as the call
     if (!a && r.message.content) { const t = String(r.message.content); const i = t.indexOf('{'), j = t.lastIndexOf('}'); if (i >= 0 && j > i) try { a = JSON.parse(t.slice(i, j + 1)) } catch {} }
-    const err = a ? validate(a) : `Call ${tool[0].function.name} with your result.`
+    const err = a ? validate(a) : 'no result'
     if (!err) return a
     meta.refusals = (meta.refusals || 0) + 1
-    const rawArgs = r.message.tool_calls?.[0]?.function?.arguments
-    log(`  ${label}: refused (${err.slice(0, 120)}); finish ${r.finish}, wrote ${r.usage?.completion_tokens}, text: ${JSON.stringify(String(r.message.content || '').slice(0, 160))}${rawArgs ? `, args: ${JSON.stringify(String(rawArgs).slice(0, 200))}` : ''}`)
-    messages.push({ role: 'assistant', content: r.message.content || '', ...(r.message.tool_calls?.length ? { tool_calls: r.message.tool_calls } : {}) })
-    if (r.message.tool_calls?.length) for (const tc of r.message.tool_calls) messages.push({ role: 'tool', tool_call_id: tc.id || '', content: `Not accepted: ${err}` })
-    else messages.push({ role: 'user', content: err })
+    log(`  ${label}: refused (${err.slice(0, 100)}); finish ${r.finish}, wrote ${r.usage?.completion_tokens}, text: ${JSON.stringify(String(r.message.content || '').slice(0, 80))}`)
+    if (!a) {
+      useTools = false
+      messages = [{ role: 'system', content: system.replace(/Call \w+ once[^.\n]*\./g, '') + `\n\nReply with only one JSON object, no other text, matching this schema: ${schema}` }, { role: 'user', content: user }]
+    } else {
+      messages.push({ role: 'assistant', content: r.message.content || '', ...(r.message.tool_calls?.length ? { tool_calls: r.message.tool_calls } : {}) })
+      if (r.message.tool_calls?.length) for (const tc of r.message.tool_calls) messages.push({ role: 'tool', tool_call_id: tc.id || '', content: `Not accepted: ${err}` })
+      else messages.push({ role: 'user', content: `Not accepted: ${err}` })
+    }
   }
   throw new Error(`${label}: no usable result in 3 tries`)
 }
@@ -53,12 +61,12 @@ async function step(meta, label, system, user, tool, { effort = 'medium', valida
 const PLAN_SYS = `You plan how to answer a researcher's question from a corpus of studies of climate change adaptation (GAMI). You do not answer it. Decide:
 - kind: "data" when the answer comes from the database's coded fields or from listing specific papers (counts, cross-tabs, "the first ten papers", a paper by name); "reading" when it depends on what the papers say about a topic, so papers must be found and read.
 - look_for: for "reading", what a reader should pull out of each paper, in one to three sentences: the facts that answer the question, including things the question asks about that a paper might state in passing (a contract length, who voted, a data resolution).
-- queries: for "reading", 3 to 8 full-text searches (SQLite FTS5: plain words, "exact phrase", OR, AND, NEAR(a b, 10), prefix*), each with a short label. Search the full text, not the coded labels. Cover the different words papers use for the same thing (synonyms, specific forms, programme names), and the specific sub-topics the question names.
+- queries: for "reading", 4 to 8 full-text searches (SQLite FTS5: plain words, "exact phrase", OR, AND, NEAR(a b, 10), prefix*), each with a short label. Search the full text, not the coded labels. Exact technical phrases miss papers that describe the same thing in ordinary words, so include broad searches with the everyday words and their forms (relocat* OR resettl*, insur*), as well as the specific forms, programme names and sub-topics the question names.
 - not_coded: what the question asks that GAMI's coded fields do not record (one or two sentences), or "" if they record it.
 Call plan once.`
 
 // ---- 3. screen
-const SCREEN_SYS = `You screen papers for a researcher's question: for each paper, from its title, the coders' summary and the best-matching passage, say how likely its full text holds evidence that answers the question. 2 = likely: the paper studies this or reports it in its own material. 1 = possible. 0 = unlikely: the match is a passing word, or the paper is about something else. Call screen once with every paper.`
+const SCREEN_SYS = `You screen papers for a researcher's question: for each paper, from its title, the coders' summary and the best-matching passage, say how likely its full text holds evidence that answers the question. 2 = likely: the paper itself studies or reports a specific case or instance that answers the question. 1 = possible: it may report one, or discusses the topic in general. 0 = unlikely: the match is a passing word, the topic only appears as an option in a list, or the paper is about something else. Use 2 sparingly. Call screen once with every paper.`
 
 // ---- 4. read
 const READ_SYS = `You read one research paper for a researcher's question and report what this paper says that bears on it. Rules:
@@ -76,7 +84,8 @@ const WRITE_SYS = `You write the answer to a researcher's question from what rea
 - Use only the findings, counts and notes given. No facts, papers or numbers of your own.
 - Shape, in this order:
   1. The answer in two to four sentences: what the papers show, with the count of matching papers from the main search (say what it counts).
-  2. A table with one row per paper that has findings (at most 25 rows, each row on one line): the paper as its link, who decides or acts and what, and the specific answer to the question for that paper (the place, actor, number or term it states, or "not stated"). Put at most one short quote in a row, the one that answers the question best, copied exactly from the quotes given, followed by its link.
+  2. A table with one row per paper whose findings answer the question (at most 25 rows, each row on one line, no line breaks inside a cell): the paper as its link, who decides or acts and what, and the specific answer to the question for that paper (the place, actor, number or term it states, or "not stated"). Put at most one short quote in a row, the one that answers the question best, copied exactly from the quotes given, followed by its link.
+     Papers read whose findings do not answer the question (the topic only named as an option, or a different subject) are left out of the table and named in one line after it.
   3. Two to four bullets on the pattern across papers, each saying how many papers it rests on. Keep papers' own studies apart from what they cite as background.
   4. A section headed exactly "## What the corpus does not answer", with short bullets: what GAMI's coded fields do not record here; what the papers read did not state; and, when answering properly needs every matching paper read, a proposed coding run (the fields to record, one short line each).
 - Quotes: in double quotes, copied exactly from the quotes given, with the link given for that quote right after it on the same line: [Author Year, p. N](paper:ID#N). Never quote anything else.
@@ -173,7 +182,9 @@ export async function research(question, { project = '', log = () => {}, readMax
     if (fails.length) {
       try {
         const b = await step(meta, 'fix', 'Each quote below is not in the paper text as written. For each, copy from the paper the passage, one to three consecutive sentences, character for character, that shows the same finding, with the number of the [page N] marker it sits under. If no passage shows it, give quote "". Call fix_quotes once, in the same order.',
-          `${user}\n\nQuotes to fix:\n${fails.map((f, k) => `${k + 1}. ${f.finding} (page ${f.page}): "${f.quote}"`).join('\n')}`,
+          (() => { const near = new Set(fails.flatMap(f => f.page ? [f.page - 1, f.page, f.page + 1] : []));
+            const sub = near.size ? show.filter(p => near.has(p.page)) : show
+            return `Paper ${m.id}: ${m.title}\n\n${sub.map(p => `[page ${p.page}]\n${p.text}`).join('\n\n')}\n\nQuotes to fix:\n${fails.map((f, k) => `${k + 1}. ${f.finding} (page ${f.page}): "${f.quote}"`).join('\n')}` })(),
           call1('fix_quotes', 'Replacements, same order.', { quotes: { type: 'array', items: { type: 'object', required: ['quote', 'page'], properties: { quote: { type: 'string' }, page: { type: ['integer', 'null'] } } } } }, ['quotes']),
           { effort, log, validate: b => Array.isArray(b.quotes) ? null : 'quotes must be a list' })
         fails.forEach((f, k) => {
@@ -233,7 +244,7 @@ export async function research(question, { project = '', log = () => {}, readMax
     check = await checkAnswer(answer)
   }
   // the coverage line is written by code, so its numbers are exact
-  const coverage = `- Coverage: ${counts.filter(c => !c.error).map(c => `"${c.query}" matches ${c.papers} papers`).slice(0, 3).join('; ')}. Of ${cands.length} candidates pooled from ${counts.length} searches, ${order.length} looked worth reading and ${read.length} were read in full or in their matching pages; ${useful.length} had something that bears on the question.${notRead.length ? ` Not read: ${notRead.length} more that looked worth reading.` : ''}`
+  const coverage = `- Coverage: searches of the full text found ${counts.filter(c => !c.error).map(c => `${c.label}: ${c.papers} papers`).join('; ')}. Of ${cands.length} candidates pooled from ${counts.length} searches, ${order.length} looked worth reading and ${read.length} were read in full or in their matching pages; ${useful.length} had something that bears on the question.${notRead.length ? ` Not read: ${notRead.length} more that looked worth reading.` : ''}`
   const endAt = answer.search(/^(#+\s*|\*\*)What the corpus does not answer.*$/mi)
   if (endAt >= 0) { const nl = answer.indexOf('\n', endAt); answer = nl < 0 ? `${answer}\n${coverage}` : `${answer.slice(0, nl + 1)}${coverage}\n${answer.slice(nl + 1)}` }
   else answer += `\n\n## What the corpus does not answer\n${coverage}`
