@@ -33,9 +33,10 @@ function post(body, timeoutMs) {
 }
 
 // messages and tools in OpenAI form. Returns { message, usage, finish, seconds }.
-export async function chat(messages, { tools, effort = 'medium', maxTokens = 24000, timeoutMs = 45 * 60000 } = {}) {
+export async function chat(messages, { tools, effort = 'medium', maxTokens = 24000, timeoutMs = 45 * 60000, toolChoice } = {}) {
   const body = { model: MODEL, messages, max_tokens: maxTokens, reasoning_effort: effort }
   if (tools?.length) body.tools = tools
+  if (toolChoice) body.tool_choice = toolChoice
   let last
   for (let attempt = 1; attempt <= 3; attempt++) {
     const t0 = Date.now()

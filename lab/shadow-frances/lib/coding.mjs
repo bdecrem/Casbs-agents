@@ -4,7 +4,7 @@
 // to the model with the reason. Every value's quote is checked against the paper's text.
 import { chat } from './model.mjs'
 import { runDb } from './corpus.mjs'
-import { checkQuote } from './quotes.mjs'
+import { checkQuote, findPage, locate } from './quotes.mjs'
 
 function valueSchema(f) {
   if (f.type === 'number') return { type: ['number', 'null'] }
@@ -82,7 +82,7 @@ function validate(spec, out) {
   return errs.length ? 'Not accepted: ' + errs.slice(0, 8).join('; ') + '. Call submit again with the whole result.' : null
 }
 
-export async function codePaper(spec, paperId, { effort = 'medium', log = () => {} } = {}) {
+export async function codePaper(spec, paperId, { effort = 'medium', screen = true, log = () => {} } = {}) {
   const { meta, pages } = await runDb('paper', { id: paperId })
   const tools = [{ type: 'function', function: { name: 'submit', description: 'Your coding of this paper, once, when done.', parameters: outputSchema(spec) } }]
   const messages = [{ role: 'system', content: systemFor(spec) }, { role: 'user', content: paperPrompt(meta, pages) }]
@@ -107,9 +107,69 @@ export async function codePaper(spec, paperId, { effort = 'medium', log = () => 
     for (const tc of m.tool_calls) messages.push({ role: 'tool', tool_call_id: tc.id || '', content: tc === call ? (err || 'Accepted.') : 'Only submit is available.' })
     if (err) { run.rejected++; log(`  ${paperId}: ${err.slice(0, 200)}`) } else run.out = out
   }
+  if (!run.out) { run.seconds = Math.round((Date.now() - t0) / 1000); run.error = 'no accepted submit in 6 turns'; return { run, rows: [] } }
+  let sheets = spec.unit === 'list' ? run.out.items : [run.out.sheet]
+
+  // 1. Quotes. Each quote that is not on its cited page is fixed in code where that is certain (the right page;
+  // a near miss snapped to the paper's own words), then the rest go back to the model once, then any still
+  // failing are emptied: no unverified quote is kept.
+  run.quotes = { given: 0, as_given: 0, page_fixed: 0, snapped: 0, reasked_fixed: 0, dropped: 0 }
+  const failing = []
+  const fixCell = (c) => {
+    if (!c || !String(c.quote || '').trim()) return true
+    if (checkQuote(c.quote, c.page, pages, '') === 1) return true
+    const pg = findPage(c.quote, pages)
+    if (pg != null) { c.page = pg; run.quotes.page_fixed++; return true }
+    const hit = locate(c.quote, pages)
+    if (hit) { c.quote = hit.quote; c.page = hit.page; run.quotes.snapped++; return true }
+    return false
+  }
+  sheets.forEach((sh, i) => spec.fields.forEach(f => {
+    const c = sh?.[f.name]
+    if (!c || !String(c.quote || '').trim()) return
+    run.quotes.given++
+    if (checkQuote(c.quote, c.page, pages, '') === 1) { run.quotes.as_given++; return }
+    if (!fixCell(c)) failing.push({ i, f: f.name, c })
+  }))
+  if (failing.length) {
+    const ask = failing.map((x, k) => `${k + 1}. sheet ${x.i + 1}, ${x.f}, page ${x.c.page}: "${x.c.quote}"`).join('\n')
+    const tools2 = [{ type: 'function', function: { name: 'fix_quotes', description: 'Exact replacements for the quotes listed, in the same order.',
+      parameters: { type: 'object', required: ['quotes'], properties: { quotes: { type: 'array', items: { type: 'object', required: ['quote', 'page'],
+        properties: { quote: { type: 'string', description: 'copied exactly from the paper, or "" if no passage supports the value' }, page: { type: ['integer', 'null'] } } } } } } } }]
+    const msgs = [{ role: 'system', content: 'You fix quotes in a coding of one research paper. Each quote below is not in the paper text as written (words changed, added or joined from different places). For each, copy from the paper the passage, one to three consecutive sentences, character for character, that supports the same value, with the number of the [page N] marker it sits under. If no passage supports it, give quote "" and page null. Call fix_quotes once.' },
+      { role: 'user', content: `${paperPrompt(meta, pages)}\n\nQuotes to fix:\n${ask}` }]
+    try {
+      const r = await chat(msgs, { tools: tools2, effort })
+      run.turns.push({ seconds: +r.seconds.toFixed(1), prompt_tokens: r.usage?.prompt_tokens, completion_tokens: r.usage?.completion_tokens, finish: r.finish, step: 'fix_quotes' })
+      log(`  ${paperId} fix ${failing.length} quotes: ${r.seconds.toFixed(0)} s`)
+      const call = (r.message.tool_calls || []).find(c => c.function?.name === 'fix_quotes')
+      const got = call ? (typeof call.function.arguments === 'string' ? JSON.parse(call.function.arguments) : call.function.arguments).quotes || [] : []
+      failing.forEach((x, k) => {
+        const g = got[k]
+        if (g && String(g.quote || '').trim()) {
+          const c2 = { quote: g.quote, page: Number.isInteger(g.page) ? g.page : parseInt(g.page, 10) || null }
+          if (fixCell(c2) ) { x.c.quote = c2.quote; x.c.page = c2.page; run.quotes.reasked_fixed++; x.fixed = true }
+        }
+      })
+    } catch (e) { log(`  ${paperId} fix_quotes failed: ${String(e.message).slice(0, 120)}`) }
+    for (const x of failing.filter(x => !x.fixed)) { x.c.quote = ''; x.c.page = null; run.quotes.dropped++ }
+  }
+
+  // 2. The case screen (list runs): one narrow question per item, in a fresh small context, with its passages in
+  // front of the model: is this something the paper itself studies, or a passing or background mention?
+  run.screen = []
+  if (spec.unit === 'list' && sheets.length && screen) {
+    const keep = []
+    for (let i = 0; i < sheets.length; i++) {
+      const v = await screenItem(spec, meta, pages, sheets, i, { effort, log })
+      run.screen.push({ item: i + 1, label: v.label, keep: v.keep, reason: v.reason, seconds: v.seconds })
+      if (v.keep) keep.push(sheets[i])
+    }
+    log(`  ${paperId} screen: kept ${keep.length} of ${sheets.length}`)
+    run.dropped_items = sheets.length - keep.length
+    sheets = keep
+  }
   run.seconds = Math.round((Date.now() - t0) / 1000)
-  if (!run.out) { run.error = 'no accepted submit in 6 turns'; return { run, rows: [] } }
-  const sheets = spec.unit === 'list' ? run.out.items : [run.out.sheet]
   const rows = []
   sheets.forEach((sheet, item) => {
     for (const f of spec.fields) {
@@ -121,4 +181,40 @@ export async function codePaper(spec, paperId, { effort = 'medium', log = () => 
   })
   run.note = run.out.note || ''
   return { run, rows }
+}
+
+// Text around a passage on its page, for the screen.
+function around(pages, quote, page, width = 1400) {
+  const p = pages.find(x => x.page === page)
+  if (!p) return null
+  const words = String(quote).split(/\s+/).filter(w => w.length > 3).slice(0, 6)
+  let at = -1
+  for (let k = words.length; k >= 2 && at < 0; k--) at = p.text.indexOf(words.slice(0, k).join(' '))
+  if (at < 0) at = Math.floor(p.text.length / 2)
+  return p.text.slice(Math.max(0, at - width), at + width).replace(/\s+/g, ' ')
+}
+
+async function screenItem(spec, meta, pages, sheets, i, { effort, log }) {
+  const sh = sheets[i]
+  const textF = spec.fields.filter(f => f.type === 'text').map(f => f.name)
+  const label = textF.map(f => sh[f]?.value).filter(Boolean).join(' / ').slice(0, 300)
+  const quotes = [...new Map(spec.fields.map(f => sh[f.name]).filter(c => c?.quote).map(c => [c.quote, c])).values()].slice(0, 4)
+  const total = pages.length ? pages[pages.length - 1].page : 0
+  const ctx = quotes.map(c => `Page ${c.page} of ${total}:\n…${around(pages, c.quote, c.page) || c.quote}…`).join('\n\n')
+  const others = sheets.map((s, k) => k === i ? null : textF.map(f => s[f]?.value).filter(Boolean).join(' / ').slice(0, 120)).filter(Boolean)
+  const firstPage = (pages[0]?.text || '').slice(0, 1800).replace(/\s+/g, ' ')
+  const tool = [{ type: 'function', function: { name: 'verdict', description: 'Your decision on this item.',
+    parameters: { type: 'object', required: ['studied', 'reason'], properties: {
+      studied: { type: 'boolean', description: 'true: the paper itself studies or describes this case with substance (its own data, fieldwork, or a detailed account of it). false: a passing or background mention.' },
+      reason: { type: 'string', description: 'one short sentence' } } } } }]
+  const msgs = [{ role: 'system', content: `You check one item in a coding of a research paper for a systematic review. An item belongs in the coding only if the paper itself studies or describes it with substance: its own data or fieldwork, or a detailed account of the case. It does not belong if the paper only mentions it in passing: background or history in the introduction, an example from the literature review, one of several cases listed in a sentence, or a comparison drawn in the discussion. Judge from the passages, not from how important the topic is. Call verdict once.\n\nThe researcher's instructions for this coding:\n${spec.instructions.trim()}` },
+    { role: 'user', content: `Paper: ${meta.title} (${meta.year || 'n.d.'}), ${meta.authors || ''}\nStart of the paper:\n${firstPage}\n\nOther items coded in this paper: ${others.length ? others.join('; ') : 'none'}\n\nThe item to check: ${label}\n\nThe passages it rests on:\n${ctx || '(no passage quoted)'}` }]
+  try {
+    const r = await chat(msgs, { tools: tool, effort })
+    const call = (r.message.tool_calls || []).find(c => c.function?.name === 'verdict')
+    const a = call ? (typeof call.function.arguments === 'string' ? JSON.parse(call.function.arguments) : call.function.arguments) : null
+    if (!a || typeof a.studied !== 'boolean') return { label, keep: true, reason: 'no verdict; kept', seconds: r.seconds }
+    log(`    item ${i + 1} ${a.studied ? 'keep' : 'DROP'}: ${label.slice(0, 70)} (${r.seconds.toFixed(0)} s)`)
+    return { label, keep: a.studied, reason: a.reason || '', seconds: +r.seconds.toFixed(1) }
+  } catch (e) { return { label, keep: true, reason: `screen failed (${String(e.message).slice(0, 80)}); kept`, seconds: 0 } }
 }

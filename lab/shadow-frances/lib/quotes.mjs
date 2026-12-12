@@ -5,15 +5,63 @@
 import { runDb } from './corpus.mjs'
 
 export const norm = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+// Bracketed spans (reference numbers like [23], an editor's [sic] or [our hosts]) are dropped on both sides, so a
+// quote that keeps a paper's "[23]" and one that drops it both match.
+const unbracket = s => String(s || '').replace(/\[[^\]]{0,80}\]/g, ' ')
+const normPage = new WeakMap()
+const pageNorm = p => { let t = normPage.get(p); if (t == null) { t = norm(unbracket(p.text)); normPage.set(p, t) } return t }
 
 // 1 = found on the stated page, 2 = found elsewhere in the paper (or its GAMI summary), 0 = not found, null = no quote
 export function checkQuote(quote, page, pages, summary = '') {
-  const parts = String(quote || '').replace(/\[[^\]]*\]/g, '').split(/…|\.\.\./).map(norm).filter(p => p.length >= 8)
+  const parts = unbracket(quote).split(/…|\.\.\./).map(norm).filter(p => p.length >= 8)
   if (!parts.length) return norm(quote) ? 0 : null
   const onPage = pages.find(p => p.page === page)
-  if (onPage) { const t = norm(onPage.text); if (parts.every(p => t.includes(p))) return 1 }
-  const all = norm(pages.map(p => p.text).join(' ') + ' ' + summary)
+  if (onPage) { const t = pageNorm(onPage); if (parts.every(p => t.includes(p))) return 1 }
+  const all = pages.map(pageNorm).join('') + norm(unbracket(summary))
   return parts.every(p => all.includes(p)) ? 2 : 0
+}
+
+// The page a quote is on, when it is in the paper but the cited page is wrong (or missing).
+export function findPage(quote, pages) {
+  const parts = unbracket(quote).split(/…|\.\.\./).map(norm).filter(p => p.length >= 8)
+  if (!parts.length) return null
+  return pages.find(p => parts.every(q => pageNorm(p).includes(q)))?.page ?? null
+}
+
+// A near-miss quote (a word changed, two sentences joined, a phrase dropped) snapped to the paper's own words: the
+// window of the paper's text that shares the most words with the quote, in order. Returned only when at least
+// `min` of the quote's words are in that window and the window is not much longer than the quote; the text
+// returned is cut from the page itself, so what is shown is always verbatim.
+const WORD = /[A-Za-z0-9À-ɏ]+/g
+export function locate(quote, pages, { min = 0.85 } = {}) {
+  const qw = (String(quote || '').replace(/-\s*\n\s*/g, '').match(WORD) || []).map(w => norm(w)).filter(Boolean)
+  if (qw.length < 5) return null
+  const need = new Map()
+  for (const w of qw) need.set(w, (need.get(w) || 0) + 1)
+  let best = null
+  for (const p of pages) {
+    const toks = []
+    for (const m of p.text.matchAll(WORD)) toks.push({ w: norm(m[0]), s: m.index, e: m.index + m[0].length })
+    // re-join a word split by a line-end hyphen ("relo-\ncate"): the blanked span leaves two tokens side by side
+    for (let i = toks.length - 1; i > 0; i--) if (/^-\s*\n\s*$/.test(p.text.slice(toks[i - 1].e, toks[i].s))) {
+      toks[i - 1] = { w: toks[i - 1].w + toks[i].w, s: toks[i - 1].s, e: toks[i].e }; toks.splice(i, 1)
+    }
+    const L = qw.length, have = new Map()
+    let hit = 0
+    const add = (w, d) => { const n = need.get(w); if (!n) return; const h = have.get(w) || 0; if (d > 0 ? h < n : h <= n) hit += d; have.set(w, h + d) }
+    for (let i = 0; i < toks.length; i++) {
+      add(toks[i].w, 1)
+      if (i >= L) add(toks[i - L].w, -1)
+      if (i >= L - 1 && (!best || hit > best.hit)) best = { hit, page: p.page, p, from: Math.max(0, i - L + 1), to: i, toks }
+    }
+  }
+  if (!best || best.hit / qw.length < min) return null
+  // trim the window to the first and last token that are quote words
+  let { from, to, toks } = best
+  while (from < to && !need.has(toks[from].w)) from++
+  while (to > from && !need.has(toks[to].w)) to--
+  const text = best.p.text.slice(toks[from].s, toks[to].e).replace(/\s+/g, ' ').trim()
+  return { quote: text, page: best.page, score: +(best.hit / qw.length).toFixed(2) }
 }
 
 const LINK = /\(paper:([A-Za-z0-9_-]+)(?:#(\d+))?\)/g

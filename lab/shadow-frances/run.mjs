@@ -3,6 +3,7 @@
 // coding run the Claude agent ran, for a side-by-side. Runs on the Studio, one model request at a time.
 //
 //   node run.mjs ask     --db gami.db --questions q.json --out DIR [--only q1,q2] [--project project.md] [--budget 40]
+//                        [--mode auto|staged|loop] [--read 18]   auto: questions that need reading go through the staged loop
 //   node run.mjs check   --db gami.db --file answer.md                      (quote check of any Markdown answer)
 //   node run.mjs code    --db gami.db --reference almanac.db --job ID --out DIR [--limit 20] [--skip id,id]
 //   node run.mjs compare --db gami.db --reference almanac.db --job ID --out DIR
@@ -14,6 +15,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { useCorpus, runDb } from './lib/corpus.mjs'
 import { systemPrompt } from './lib/prompt.mjs'
 import { ask } from './lib/agent.mjs'
+import { research } from './lib/staged.mjs'
 import { checkAnswer, checkQuote } from './lib/quotes.mjs'
 import { codePaper } from './lib/coding.mjs'
 import { keyTail } from './lib/model.mjs'
@@ -42,12 +44,21 @@ if (cmd === 'ask') {
   say(`model key ends ${keyTail()}; ${qs.length} questions; system prompt ${system.length} chars`)
   for (const q of qs) {
     say(`${q.id}: start`)
-    let r
-    try { r = await ask(`${q.author}: ${q.question}`, { system, budget, log: say }) }
-    catch (e) { r = { answer: null, steps: [], meta: { error: String(e.message || e) }, messages: [] } }
+    let r, staged = null
+    const mode = opt.mode || 'auto'
+    if (mode !== 'loop') {
+      try { staged = await research(q.question, { project, log: say, readMax: Number(opt.read || 18) }) }
+      catch (e) { staged = { kind: 'error', meta: { error: String(e.message || e) } }; say(`${q.id}: staged loop failed: ${staged.meta.error}`) }
+    }
+    if (staged?.kind === 'reading') r = { answer: staged.answer, steps: staged.meta.calls, meta: { ...staged.meta, calls: staged.meta.calls.length, turns: staged.meta.calls.length, promptPeak: Math.max(...staged.meta.calls.map(c => c.prompt || 0)) }, messages: [], read: staged.read }
+    else {
+      try { r = await ask(`${q.author}: ${q.question}`, { system, budget, log: say }) }
+      catch (e) { r = { answer: null, steps: [], meta: { error: String(e.message || e) }, messages: [] } }
+      if (staged) r.meta.plan = staged.meta?.plan
+    }
     const check = r.answer ? await checkAnswer(r.answer) : null
     write(path.join(opt.out, `${q.id}.md`), r.answer ?? `(no answer: ${r.meta.error})`)
-    write(path.join(opt.out, `${q.id}.transcript.json`), { question: q, meta: r.meta, steps: r.steps, quote_check: check, messages: r.messages })
+    write(path.join(opt.out, `${q.id}.transcript.json`), { question: q, meta: r.meta, steps: r.steps, quote_check: check, messages: r.messages, read: r.read })
     say(`${q.id}: ${r.answer ? 'answered' : 'NO ANSWER'} in ${r.meta.seconds} s, ${r.meta.turns} turns, ${r.meta.calls} tool calls, ${r.meta.completion} tokens written, peak prompt ${r.meta.promptPeak}` +
       (check ? `; quotes ${check.on_page} on page, ${check.other_page} other page, ${check.no_page_cited} no page, ${check.not_found} not found, ${check.no_link} no link` : ''))
   }
@@ -66,7 +77,7 @@ if (cmd === 'ask') {
     const file = path.join(opt.out, 'papers', `${id}.json`)
     if (fs.existsSync(file) && !opt.redo) { const d = JSON.parse(fs.readFileSync(file, 'utf8')); runs.push(d.run); all.push(...d.rows); continue }
     let res
-    try { res = await codePaper(spec, id, { log: say }) } catch (e) { res = { run: { paper_id: id, error: String(e.message || e) }, rows: [] } }
+    try { res = await codePaper(spec, id, { log: say, screen: !opt['no-screen'] }) } catch (e) { res = { run: { paper_id: id, error: String(e.message || e) }, rows: [] } }
     write(file, res)
     runs.push(res.run); all.push(...res.rows)
     const q = res.rows.filter(r => r.quote_found != null)

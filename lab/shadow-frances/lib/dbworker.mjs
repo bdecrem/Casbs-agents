@@ -71,6 +71,14 @@ const ops = {
     return { meta, total: all.length, pages: keep ? all.filter(p => keep.has(p.page)) : all }
   },
 
+  // the pages of one paper that match an FTS5 query
+  hits({ id, query }) {
+    const r = db.prepare('SELECT min(rowid) AS lo, max(rowid) AS hi FROM pages WHERE paper_id = ?').get(String(id))
+    if (r.lo == null) return []
+    return db.prepare('SELECT DISTINCT p.page FROM pages_fts f JOIN pages p ON p.rowid = f.rowid WHERE pages_fts MATCH ?1 AND f.rowid BETWEEN ?2 AND ?3')
+      .all(query, r.lo, r.hi).map(x => x.page)
+  },
+
   stats() {
     const totals = db.prepare(`SELECT count(*) AS papers, count(body) AS full_text, sum(words) AS words,
       min(year) AS first_year, max(year) AS last_year, count(year) AS with_year FROM papers`).get()
