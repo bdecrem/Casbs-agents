@@ -5,7 +5,7 @@
 # opens both:  age -d -i <key> casbs-agents-<time>.tar.age | tar -xf - -C <empty folder>
 # Exits with an error, and writes nothing, when the drive is not attached.
 set -euo pipefail
-export PATH=/opt/homebrew/bin:/usr/bin:/bin
+export PATH=/opt/homebrew/bin:/usr/bin:/bin:/sbin
 DATA="${CASBS_AGENTS_DATA:-$HOME/casbs-agents-data}"
 DRIVE="${CASBS_AGENTS_BACKUP_DRIVE:-/Volumes/OlaBackup1}"
 DEST="$DRIVE/casbs-agents-backups"
