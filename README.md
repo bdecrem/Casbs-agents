@@ -2,7 +2,7 @@
 
 A web app for fellows of the Center for Advanced Study in the Behavioral Sciences (CASBS) at Stanford: one account, several agent apps inside. The first app will be **Researcher** (a fellow sets up a research assistant over their own sources), the second **Fact Checker**. Neither is open yet. This version is the landing page, accounts, teams and the server they will sit on.
 
-An independent project by Bart Decrem (CASBS fellow 2026-27) and Luke. It is not a service of the Center or of Stanford University.
+Made by Bart Decrem and Luke Miratrix, CASBS fellows 2026-27. Not an official CASBS or Stanford service.
 
 ## Run it locally
 
@@ -63,5 +63,5 @@ check/            flow.mjs, shots.mjs, assets.mjs
 
 ## Type and colour
 
-One family, Public Sans (SIL Open Font License), self-hosted from `public/fonts`. It descends from Franklin Gothic, the American grotesque of the Center's mid-century years, and reads plainly in forms and tables at small sizes.
-White page, near-black ink, and one accent, a dark stained redwood (`#6a2e1b`), with a deeper redwood (`#3a1d12`) for the footer band: the colours of the Center's Wurster buildings, not of its or Stanford's brand.
+Public Sans (SIL Open Font License), self-hosted from `public/fonts`, with Source Serif 4 (same license) only for the book page in the landing page's picture. Public Sans descends from Franklin Gothic, the American grotesque of the Center's mid-century years, and reads plainly in forms and tables at small sizes.
+White page, near-black ink, and one accent (the landing page opens on a field of it, with a yellow highlight `#f4d35e` marking the quote), a dark stained redwood (`#6a2e1b`), with a deeper redwood (`#3a1d12`) for the footer band: the colours of the Center's Wurster buildings, not of its or Stanford's brand.

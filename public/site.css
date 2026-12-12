@@ -79,19 +79,55 @@ main { flex: 1; padding-top: 64px; padding-bottom: 96px; }
 .site-footer { background: var(--bark); padding: 40px 0 max(56px, env(safe-area-inset-bottom)); font-size: 14px; color: #e7dfda; }
 .site-footer p { max-width: 640px; }
 
-/* ---- landing */
-.intro { max-width: 800px; }
-.intro h1 { font-size: 52px; line-height: 1.1; letter-spacing: -0.02em; }
-.lede { font-size: 21px; line-height: 1.5; color: var(--muted); margin-top: 24px; max-width: 640px; }
-.intro .actions { margin-top: 40px; }
-.apps { margin-top: 96px; }
-.apps h2, .aside-note h2 { font-size: 26px; letter-spacing: -0.01em; margin-bottom: 24px; }
-.app-list { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
-.app { border-top: 2px solid var(--ink); padding-top: 24px; }
-.app h3 { font-size: 22px; margin-bottom: 12px; }
-.app p { max-width: 480px; }
-.aside-note { margin-top: 80px; max-width: 640px; }
-.aside-note h2 { font-size: 20px; margin-bottom: 12px; }
+/* ---- landing: the redwood field. Header and hero share one colour; on it, the picture: a question,
+   the answer with its quote, and the book page the quote sits on, the quote marked in the same yellow on both.
+   Grid at 1440: 1120 = text 480 + gap 64 + picture 576. Picture 576 x 528: question at (0,0) w 336; page at (200,40)
+   w 376 h 488; answer at (0,320) w 352, so it covers the page's lower left and leaves its marked lines clear. */
+@font-face { font-family: "Source Serif 4"; src: url("/static/fonts/SourceSerif4.woff2") format("woff2"); font-weight: 200 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Source Serif 4"; src: url("/static/fonts/SourceSerif4-Italic.woff2") format("woff2"); font-weight: 200 900; font-style: italic; font-display: swap; }
+
+main.full { padding: 0; }
+.is-landing { --mark: #f4d35e; }
+.is-landing .site-header { background: var(--wood); border-bottom: 0; }
+.is-landing .wordmark, .is-landing .nav a { color: #fff; }
+.is-landing .nav a:hover, .is-landing .wordmark:hover { color: #f3dfd4; }
+.is-landing :focus-visible { outline-color: var(--mark); }
+.hero { background: var(--wood); color: #fff; padding: 48px 0 96px; }
+.hero-grid { display: grid; grid-template-columns: 480px minmax(0, 1fr); gap: 64px; align-items: start; }
+.hero-text { padding-top: 56px; }
+.hero h1 { font-size: 64px; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; }
+.hero .lede { color: #f3e4dc; font-size: 20px; line-height: 1.5; margin-top: 24px; max-width: 440px; }
+.hero .actions { margin-top: 40px; }
+.hero .button { background: #fff; color: var(--wood-dark); border-color: #fff; }
+.hero .button:hover { background: #f3e4dc; border-color: #f3e4dc; color: var(--wood-dark); }
+.hero .button.secondary { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .6); }
+.hero .button.secondary:hover { border-color: #fff; color: #fff; }
+
+.demo { position: relative; margin: 0; height: 528px; color: var(--ink); }
+.demo p { margin: 0; }
+.demo mark { background: var(--mark); color: inherit; padding: 1px 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.demo-q { position: absolute; left: 0; top: 0; width: 336px; background: #f3e4dc; border-radius: 12px; padding: 16px 20px; font-size: 16px; line-height: 1.45; font-weight: 500; }
+.demo-page {
+  position: absolute; left: 200px; top: 40px; width: 376px; height: 488px; overflow: hidden;
+  background: #fdfbf7; padding: 32px 36px; border-radius: 2px;
+  font-family: "Source Serif 4", Georgia, serif; font-size: 15px; line-height: 24px; color: #2b2620;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .2), 0 16px 32px rgba(30, 10, 4, .28);
+}
+.demo .demo-head { display: flex; justify-content: space-between; font-style: italic; font-size: 13px; color: #7a7064; margin-bottom: 24px; }
+.demo .demo-lines { margin-top: 12px; display: grid; gap: 15px; padding-top: 4px; }
+.demo-lines span { display: block; height: 9px; background: #e6dfd5; border-radius: 1px; }
+.demo-lines span:nth-child(2) { width: 92%; } .demo-lines span:nth-child(4) { width: 96%; } .demo-lines span:nth-child(5) { width: 58%; }
+.demo-a {
+  position: absolute; z-index: 1; left: 0; top: 320px; width: 352px; background: #fff; border-radius: 12px; padding: 20px 24px 22px;
+  font-size: 16px; line-height: 1.5; box-shadow: 0 1px 2px rgba(0, 0, 0, .2), 0 16px 32px rgba(30, 10, 4, .28);
+}
+.demo-a blockquote { margin: 12px 0 0; font-family: "Source Serif 4", Georgia, serif; font-size: 17px; line-height: 1.5; }
+.demo-a blockquote::before { content: "\201C"; } .demo-a blockquote::after { content: "\201D"; }
+.demo .demo-src { margin-top: 12px; font-size: 14px; color: var(--muted); }
+
+.next { padding-top: 64px; padding-bottom: 96px; font-size: 19px; line-height: 1.5; }
+.next p { max-width: 600px; margin-bottom: 8px; }
+.next p + p { color: var(--muted); }
 
 /* ---- buttons */
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 0; }
@@ -192,12 +228,18 @@ table.members { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
   .header-row:has(.nav-user) { flex-wrap: wrap; row-gap: 0; padding-bottom: 12px; }
   .header-row:has(.nav-user) .wordmark { width: 100%; padding-top: 16px; }
   .nav { gap: 20px; font-size: 15px; }
-  .intro h1 { font-size: 34px; line-height: 1.15; }
-  .lede { font-size: 18px; margin-top: 16px; }
-  .intro .actions { margin-top: 32px; }
-  .apps { margin-top: 64px; }
-  .app-list { grid-template-columns: 1fr; gap: 32px; }
-  .aside-note { margin-top: 56px; }
+  .hero { padding: 24px 0 56px; }
+  .hero-grid { grid-template-columns: 1fr; gap: 40px; }
+  .hero-text { padding-top: 16px; }
+  .hero h1 { font-size: 42px; }
+  .hero .lede { font-size: 18px; margin-top: 16px; }
+  .hero .actions { margin-top: 32px; }
+  .demo { height: auto; display: grid; gap: 12px; }
+  .demo .demo-q, .demo .demo-a, .demo .demo-page { position: static; width: auto; height: auto; }
+  .demo .demo-q { margin-right: 40px; }
+  .demo .demo-page { padding: 24px 24px 28px; }
+  .demo .demo-lines { display: none; }
+  .next { padding-top: 48px; padding-bottom: 64px; font-size: 17px; }
   .form-page h1, .page-title { font-size: 28px; }
   .page-title { margin-bottom: 32px; }
   .subtitle { margin: -20px 0 32px; }

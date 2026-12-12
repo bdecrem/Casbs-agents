@@ -35,7 +35,8 @@ Bart's standing instruction, from `../hilma/docs/no-ai-slop-design.md` (read it 
 - No purple or indigo, no gradients or glows, no cards inside cards, no grid of identical bordered cards: spacing and type size do the structure.
 - No emoji, no marketing verbs or slogans, no copy about how it is built, no hint that repeats its button.
 - Not the "tasteful AI" look either (cream paper, editorial serif with a mono font, terracotta or sage).
-- The look: Public Sans only, white page, near-black ink, one accent (dark redwood `#6a2e1b`) and the footer band (`#3a1d12`). Spacing on an 8 px step. Do not add the Center's or Stanford's logo or brand marks: this is an independent project, and the footer says so.
+- The look: Public Sans, white page, near-black ink, one accent (dark redwood `#6a2e1b`) and the footer band (`#3a1d12`). Spacing on an 8 px step. Do not add the Center's or Stanford's logo or brand marks: this is an independent project, and the footer says so.
+- The landing page (2026-12-11, chosen over a second direction, a white page with a green band holding a source list): header and opening in redwood, and one picture built from the product: a question, Researcher's answer with its quote, and the book page the quote is on, the quote marked in the same yellow (`#f4d35e`) on both. Source Serif 4 is used only for book text inside that picture. The book and author in it are made up. Bart asked for about half the words: keep it short.
 - Words: plain, short, about the person's task. Buttons say what they do. Errors say what is wrong and what to do. Say truthfully what is not built yet.
 
 ## Checking a change

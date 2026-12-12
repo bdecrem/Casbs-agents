@@ -25,14 +25,13 @@ for (let i = 0; i < 50; i++) { try { if ((await fetch(`${ORIGIN}/health`)).ok) b
 
 const browser = await chromium.launch()
 try {
-  // the share image: the landing page at 1200 wide, its heading, words and buttons, with the footer band shortened to
-  // 48 px and the rest of the page left out. Space for the text: 630 - 72 header - 48 band = 510; the text block is
-  // about 282 tall, so 114 above it centres it.
+  // the share image: the landing page's redwood opening at 1200 wide, heading, words, buttons and the picture, with the
+  // rest of the page left out: 72 header + 15 + 528 picture + 15 = 630.
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1, bypassCSP: true })
   await page.goto(ORIGIN + '/')
   await page.evaluate(() => document.fonts.ready)
-  await page.addStyleTag({ content: '.nav{visibility:hidden} .apps,.aside-note{display:none} body{min-height:630px;height:630px}' +
-    ' main{padding-top:114px;padding-bottom:0} .site-footer{padding:0;height:48px} .site-footer p{display:none}' })
+  await page.addStyleTag({ content: '.nav{visibility:hidden} .next,.site-footer{display:none} body{min-height:630px;height:630px}' +
+    ' .hero{padding:15px 0}' })
   await page.screenshot({ path: path.join(PUBLIC, 'og.png'), clip: { x: 0, y: 0, width: 1200, height: 630 } })
 
   // the icons, from the SVG
