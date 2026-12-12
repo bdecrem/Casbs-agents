@@ -77,7 +77,8 @@ if (cmd === 'ask') {
     const want = new Set(expect[q.id] || [])
     const rank = new Map(P.ranked.map((p, i) => [String(p.id), i]))
     const inPool = [...want].filter(id => rank.has(id)), inTop = [...want].filter(id => rank.get(id) < P.cands.length)
-    say(`${q.id}: ${P.ranked.length} papers match, top ${P.cands.length} to screen; of ${want.size} expected: ${inPool.length} match, ${inTop.length} in the top ${P.cands.length}; ranks ${[...want].map(id => rank.has(id) ? rank.get(id) : '-').join(' ')}`)
+    if (opt.detail) { const T = P.pool.counts.map(c => c.term); for (const id of want) { const x = P.ranked.find(p => String(p.id) === id); say(`  ${id} rank ${rank.get(id) ?? '-'} score ${x?.score ?? '-'} body [${(x?.body || []).map(i => T[i]).join(', ')}] ts [${(x?.ts || []).map(i => T[i]).join(', ')}] coded ${x?.coded?.length ?? 0}`) }; for (const x of P.ranked.slice(0, 5)) say(`  top ${x.id} score ${x.score} body ${x.body.length} ts ${x.ts.length}`); say('  terms: ' + P.pool.counts.map(c => `${c.term} ${c.papers}`).join('; ')) }
+    say(`${q.id}: ${P.ranked.length} papers match, top ${P.cands.length} to screen; of ${want.size} expected: ${inPool.length} match, ${inTop.length} in the top ${P.cands.length}, ${[...want].filter(id => rank.get(id) < 80).length} in the top 80; ranks ${[...want].map(id => rank.has(id) ? rank.get(id) : '-').join(' ')}`)
   }
 } else if (cmd === 'check') {
   const r = await checkAnswer(fs.readFileSync(opt.file, 'utf8'))

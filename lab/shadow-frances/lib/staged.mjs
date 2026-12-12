@@ -20,7 +20,7 @@
 // (agent.mjs), which already does them well.
 import { chat } from './model.mjs'
 import { runDb } from './corpus.mjs'
-import { checkQuote, findPage, locate, checkAnswer } from './quotes.mjs'
+import { checkQuote, findPage, locate, checkAnswer, extractQuotes, norm } from './quotes.mjs'
 
 const call1 = (name, description, properties, required) =>
   [{ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } }]
@@ -127,7 +127,7 @@ async function step(meta, label, system, user, tool, { effort = 'medium', valida
 const PLAN_SYS = `You plan how to answer a researcher's question from a corpus of studies of climate change adaptation (GAMI). You do not answer it. Decide:
 - kind: "data" when the answer comes from the database's coded fields or from listing specific papers (counts, cross-tabs, "the first ten papers", a paper by name); "reading" when it depends on what the papers say about a topic, so papers must be found and read.
 - look_for: for "reading", what a reader should pull out of each paper, in one to three sentences: the facts that answer the question, including things a paper might state in passing (a contract length, who voted, a data resolution).
-- terms: for "reading", 8 to 15 full-text searches, each a word or short phrase as a paper would write it (a trailing * for word forms is allowed: relocat*); no operators, code searches each one as a phrase. Each must be specific to the question: the names of the thing in the papers' own words, its synonyms, its specific kinds, instruments and programme names, and the specific variables, units or indices the question names. No generic words on their own (climate, adaptation, risk, data, metric, precipitation, temperature, decision); put a generic word in a phrase with a specific one ("rainfall onset", "100-year flood").
+- terms: for "reading", 8 to 15 full-text searches, each a word or short phrase as a paper would write it (a trailing * for word forms is allowed: relocat*); no operators, code searches each one as a phrase. Each must be specific to the question: the names of the thing in the papers' own words, its synonyms, its specific kinds, instruments and programme names, and the specific variables, units or indices the question names; when the question is about measures, metrics or standards, the names of specific ones a decision would use (design standards, named indices, thresholds, return periods, onset dates, the tools that compute them). No generic words on their own (climate, adaptation, risk, data, metric, precipitation, temperature, decision); put a generic word in a phrase with a specific one ("rainfall onset", "100-year flood").
 - coded: for "reading", 0 to 5 single words to look for in GAMI's coded text fields (response type, implementation tools, summary), e.g. "insurance", "relocation".
 - not_coded: what the question asks that GAMI's coded fields do not record (one or two sentences), or "" if they record it.
 Call plan once.`
@@ -140,7 +140,8 @@ const READ_SYS = `You read one research paper for a researcher's question and re
 - Each finding is one fact the paper states, in your words, one or two sentences, with the passage that shows it.
 - "quote" is copied exactly, character for character, from the paper text: one to three consecutive sentences, no ellipses, no added words. "page" is the number of the [page N] marker the quote sits under. A finding without a quote is not a finding.
 - "source": "own" when the paper reports it from its own study, data or case; "cited" when it reports other studies or gives background.
-- "kind": "decision" when the fact is about the decision itself: who decides, what they decide, the terms, timing, variable or metric the decision-makers in the paper use or are bound by. "researcher" when it is something the authors themselves measured, modelled or recorded for their study (their instruments, sensors, survey design, statistics, model outputs), which the people deciding did not use.
+- "used_by": who, in the paper, uses this fact or number when deciding, or is bound by it: name them (the council, the farmers, the insurer, the engineers designing the drain). Write "authors" when only the authors use it: trends, indices, return values, regressions or model outputs they computed to describe the climate or explain behaviour, even when they describe the climate the decision-makers face.
+- "kind": "decision" when the fact is about the decision itself (who decides, what they decide, its terms and timing) or is a variable, metric, standard or forecast that the decision-makers in the paper use or are bound by, as the paper shows. "researcher" when used_by is the authors.
 - Report what the paper does not state too, when the question asks for it and you looked for it: put it in "not_stated". Only say something is not stated after reading the whole text you were given.
 - Up to 6 findings, the most useful first. If the paper has nothing that bears on the question, set relevant false and give no findings.
 - Never use the GAMI coders' summary as a finding: only the paper's own text.
@@ -169,8 +170,17 @@ export function asPhrases(t) {
     const star = /\*["')\s]*$/.test(part)
     const words = part.replace(/\b(AND|NOT|NEAR)\b/g, ' ').split(/[\s\-\u2010-\u2013\/,;:()"]+/).map(w => w.replace(/[^\p{L}\p{N}']/gu, '')).filter(Boolean)
     if (!words.length) return ''
-    return words.length > 1 || star ? `"${words.join(' ')}"${star ? '*' : ''}` : words[0]
+    // the index is stemmed (porter): "relocation" is stored as "reloc", so a prefix "relocat*" finds almost
+    // nothing. A prefix is cut back to a root the stemmer leaves alone.
+    if (star) words[words.length - 1] = root(words[words.length - 1])
+    return words.length > 1 ? `"${words.join(' ')}"${star ? '*' : ''}` : star ? `${words[0]}*` : words[0]
   }).filter(Boolean)
+}
+
+function root(w) {
+  let r = w.toLowerCase(), prev
+  do { prev = r; r = r.replace(/(ations?|ating|ated|ates|ate|ing|ions?|ed|es|e|s)$/, '').replace(/([cu])at$/, '$1') } while (r !== prev && r.length > 4)
+  return r.length >= 4 ? r : w.toLowerCase()
 }
 
 const WIDEN_SYS = `You help search a corpus of climate change adaptation studies for a researcher's question. You get the question and the searches already planned. Give 6 to 10 more searches the list misses: other words, spellings and phrasings papers use for the same things, specific kinds and instruments, programme and policy names, and the specific variables or terms a paper would state. Each is a word or short phrase as a paper would write it (a trailing * for word forms is allowed); no operators. Nothing generic on its own (climate, adaptation, risk, data, policy). Call widen once.`
@@ -185,25 +195,35 @@ export async function planAndPool(question, { project = '', log = () => {}, effo
     not_coded: { type: 'string' } }, ['kind', 'look_for', 'terms', 'not_coded'])
   let user = `${project ? `The research project: ${project.trim().slice(0, 1500)}\n\n` : ''}The corpus: ${corpusLine}\n\nThe question: ${question}`
   let plan, pool
-  for (let round = 1; round <= 2; round++) {
-    plan = await step(meta, 'plan', PLAN_SYS, user, tool, { effort, log, validate: a => a.kind === 'reading' && !(Array.isArray(a.terms) && a.terms.length >= 4) ? 'give 6 to 15 terms' : null })
-    log(`plan ${round}: ${plan.kind}; ${plan.terms?.length || 0} terms; look for: ${String(plan.look_for).slice(0, 160)}`)
-    if (plan.kind !== 'reading') return { plan }
-    let terms = [...new Set(plan.terms.flatMap(asPhrases))].slice(0, 15)
-    // a second call widens the list: the union of two lists is steadier from run to run than one
+  // Two plan calls, each fresh, and the union of their terms, then one call for the terms both missed: one plan
+  // alone came out narrow on some runs (round 3 lost 6 of 23 of Claude's papers that way). Generic or broken
+  // terms are dropped in code; if too few good terms are left, the widening call is asked once more.
+  const plans = []
+  for (let k = 1; k <= 2; k++) {
+    try {
+      const p = await step(meta, 'plan', PLAN_SYS, user, tool, { effort, log, validate: a => a.kind === 'reading' && !(Array.isArray(a.terms) && a.terms.length >= 4) ? 'give 8 to 15 terms' : null })
+      log(`plan ${k}: ${p.kind}; ${p.terms?.length || 0} terms; look for: ${String(p.look_for).slice(0, 160)}`)
+      plans.push(p)
+    } catch (e) { log(`  plan ${k}: ${e.message}`); if (k === 2 && !plans.length) throw e }
+  }
+  // the kind and what to look for come from the first plan; a question both plans call "data" goes to the loop
+  if (plans.every(p => p.kind !== 'reading')) return { plan: plans[0] }
+  plan = plans.find(p => p.kind === 'reading')
+  let terms = [...new Set(plans.filter(p => p.kind === 'reading').flatMap(p => p.terms.flatMap(asPhrases)))]
+  const coded = [...new Set(plans.flatMap(p => (p.coded || []).map(String).filter(w => w.length >= 4)))].slice(0, 6)
+  const goodCount = async ts => { const r = await runDb('pool', { terms: ts, coded: [] }, { timeout: 120000 }); return r.counts.filter(c => !c.error && c.papers > 0 && c.papers <= GENERIC_SHARE * r.full_text).length }
+  for (let k = 1; k <= 2; k++) {
     try {
       const w = await step(meta, 'plan', WIDEN_SYS, `The question: ${question}\nWhat a reader looks for: ${plan.look_for}\n\nSearches already planned: ${terms.join('; ')}`,
         call1('widen', 'More searches.', { terms: { type: 'array', items: { type: 'string' } } }, ['terms']),
         { effort, log, validate: a => Array.isArray(a.terms) && a.terms.length ? null : 'give 6 to 10 terms' })
-      terms = [...new Set([...terms, ...w.terms.flatMap(asPhrases)])].slice(0, 25)
+      terms = [...new Set([...terms, ...w.terms.flatMap(asPhrases)])]
     } catch (e) { log(`  widen: ${e.message}`) }
-    pool = await runDb('pool', { terms, coded: (plan.coded || []).map(String).filter(w => w.length >= 4).slice(0, 5) }, { timeout: 120000 })
-    const generic = pool.counts.filter(c => !c.error && c.papers > GENERIC_SHARE * pool.full_text)
-    const broken = pool.counts.filter(c => c.error)
-    for (const c of pool.counts) log(`  term ${c.term} -> ${c.error ? 'error ' + c.error.slice(0, 60) : `${c.papers} papers (${c.title_or_summary} in title or summary)`}`)
-    if ((!generic.length && !broken.length) || round === 2) break
-    user += `\n\nYour last plan had searches that cannot choose papers: ${[...generic.map(c => `"${c.term}" matches ${c.papers} of ${pool.full_text} full texts (too generic)`), ...broken.map(c => `"${c.term}" is not valid FTS5 (${c.error.slice(0, 80)})`)].join('; ')}. Replace them with specific words or phrases and call plan again.`
+    if (k === 1 && (await goodCount(terms)) >= 12) break
   }
+  terms = terms.slice(0, 40)
+  pool = await runDb('pool', { terms, coded }, { timeout: 180000 })
+  for (const c of pool.counts) log(`  term ${c.term} -> ${c.error ? 'error ' + c.error.slice(0, 60) : `${c.papers} papers (${c.title_or_summary} in title or summary)`}${!c.error && c.papers > GENERIC_SHARE * pool.full_text ? ' (too generic, dropped)' : ''}`)
   // drop what is still generic or broken; score the rest
   const good = new Set(pool.counts.map((c, i) => (!c.error && c.papers <= GENERIC_SHARE * pool.full_text) ? i : -1).filter(i => i >= 0))
   // a rare search counts more than a common one (weight log(N / papers matched)); a match in the title or the
@@ -269,8 +289,8 @@ export async function research(question, { project = '', log = () => {}, readMax
     const user = `The question: ${question}\nWhat to look for: ${plan.look_for}\n\nPaper ${m.id}: ${m.title}. ${m.authors || ''} (${m.year || 'n.d.'}). ${m.journal || ''}\n${show.length < pages.length ? `(Pages shown: the ones that match the searches and their neighbours, ${show.length} of ${pages.length}.)\n` : ''}\n${text}`
     const tool = call1('report', 'What this paper says that bears on the question.', {
       relevant: { type: 'boolean' },
-      findings: { type: 'array', items: { type: 'object', required: ['finding', 'quote', 'page', 'source', 'kind'], properties: {
-        finding: { type: 'string' }, quote: { type: 'string' }, page: { type: ['integer', 'null'] }, source: { type: 'string', enum: ['own', 'cited'] }, kind: { type: 'string', enum: ['decision', 'researcher'] } } } },
+      findings: { type: 'array', items: { type: 'object', required: ['finding', 'quote', 'page', 'source', 'used_by', 'kind'], properties: {
+        finding: { type: 'string' }, quote: { type: 'string' }, page: { type: ['integer', 'null'] }, source: { type: 'string', enum: ['own', 'cited'] }, used_by: { type: 'string' }, kind: { type: 'string', enum: ['decision', 'researcher'] } } } },
       not_stated: { type: 'string' }, answer: { type: 'string' } }, ['relevant', 'findings', 'not_stated', 'answer'])
     let a
     const ts = Date.now()
@@ -288,7 +308,10 @@ export async function research(question, { project = '', log = () => {}, readMax
       if (hit) { f.quote = hit.quote; f.page = hit.page; meta.quotes.snapped++; findings.push(f); continue }
       meta.quotes.dropped++
     }
-    const decision = findings.filter(f => f.kind !== 'researcher')
+    // only what the reader marked as about the decision, and not used by the authors alone, goes on to the writer;
+    // a finding with no kind is not a decision finding (round 3: researcher metrics got through as "decision")
+    const byAuthors = f => /^\W*(the\s+)?(authors?|researchers?|study|studies|we|none|not stated|n\/a)\b/i.test(String(f.used_by || ''))
+    const decision = findings.filter(f => f.kind === 'decision' && !byAuthors(f))
     read.push({ id: m.id, cite: cite(m), title: m.title, relevant: decision.length > 0, findings: decision, researcher: findings.length - decision.length, not_stated: a.not_stated || '', answer: a.answer || '', partial: show.length < pages.length })
     log(`  read ${c.id} ${cite(m)}: ${decision.length} decision findings, ${findings.length - decision.length} researcher, ${a.findings.length - findings.length} dropped, in ${((Date.now() - ts) / 1000).toFixed(0)} s`)
   }
@@ -297,7 +320,6 @@ export async function research(question, { project = '', log = () => {}, readMax
   const useful = read.filter(r => r.relevant)
   const noFind = read.filter(r => !r.relevant)
   const findingsText = useful.map(r => `Paper ${r.id}: ${r.cite}, "${r.title}"${r.partial ? ' (read in part)' : ''}; link [${r.cite}](paper:${r.id})\n` +
-    (r.answer ? `- Reader's one-line answer for this paper: ${r.answer}\n` : '') +
     r.findings.slice(0, 4).map(f => `- [${f.source === 'own' ? 'own study' : 'cited/background'}] ${f.finding}\n  quote with its link: "${f.quote.replace(/\s+/g, ' ')}" [${r.cite}, p. ${f.page}](paper:${r.id}#${f.page})`).join('\n') +
     (r.not_stated ? `\n- Not stated in this paper: ${r.not_stated}` : '')).join('\n\n')
   const countText = terms.map(c => `- ${c.term}: ${c.papers} papers with full text match`).join('\n')
@@ -334,6 +356,9 @@ export async function research(question, { project = '', log = () => {}, readMax
     answer = kept.join('\n')
     check = await checkAnswer(answer)
   }
+  answer = await tidyAnswer(answer, check, useful, meta, log)
+  check = await checkAnswer(answer)
+
   // the coverage lines are written by code, so their numbers are exact and an unread paper is never silent
   const coverage = [`- Coverage: ${terms.length} full-text searches matched ${ranked.length} papers; the ${cands.length} best-matching were screened (${yes.length} yes, ${maybe.length} maybe); ${read.length} were read; ${useful.length} have findings that answer the question.${notRead.length ? ` Not read (over the limit of ${readMax}): ${notRead.length} that looked relevant.` : ''}`]
   if (meta.unread.length) coverage.push(`- **Could not be read** (the model's reply failed ${meta.unread.length === 1 ? 'for this paper' : 'for these papers'}; nothing above comes from ${meta.unread.length === 1 ? 'it' : 'them'}): ${meta.unread.map(u => `[${u.cite}](paper:${u.id})`).join('; ')}.`)
@@ -341,11 +366,60 @@ export async function research(question, { project = '', log = () => {}, readMax
   if (endAt >= 0) { const nl = answer.indexOf('\n', endAt); answer = nl < 0 ? `${answer}\n${coverage.join('\n')}` : `${answer.slice(0, nl + 1)}${coverage.join('\n')}\n${answer.slice(nl + 1)}` }
   else answer += `\n\n## What the corpus does not answer\n${coverage.join('\n')}`
   meta.seconds = Math.round((Date.now() - t0) / 1000)
-  meta.time = Object.fromEntries(['plan', 'screen', 'read', 'write'].map(k => [k, Math.round(timeOf(k))]))
+  meta.time = Object.fromEntries(['plan', 'screen', 'read', 'write', 'claims'].map(k => [k, Math.round(timeOf(k))]))
   meta.read = read.map(r => ({ id: r.id, cite: r.cite, findings: r.findings.length, researcher: r.researcher, relevant: r.relevant, partial: r.partial }))
   meta.toRead = toRead.map(c => c.id)
   meta.cands = cands.map(c => ({ id: c.id, score: c.score, verdict: verdict[c.id] }))
   meta.counts = terms
   if (meta.unread.length) log(`UNREAD PAPERS: ${meta.unread.map(u => `${u.id} ${u.cite}`).join('; ')}`)
   return { kind: 'reading', answer, check, meta, read }
+}
+
+// Steps 8 and 9, after the answer's quotes are checked: drop filler table rows, cut closing claims the table
+// contradicts. `useful` is the papers read with decision findings ({id, findings: [{quote}]}).
+export async function tidyAnswer(answer, check, useful, meta, log = () => {}) {
+  // 8. table rows: a row stays only if it carries a quote that is on its page and is one of the decision findings
+  // of the paper it links to (no filler rows: a paper named with an off-point quote, or a quote from elsewhere)
+  const onPage = new Set(check.rows.filter(x => x.result === 'found on page').map(x => x.quote))
+  const findingQuotes = new Map(useful.map(r => [String(r.id), r.findings.map(f => norm(f.quote))]))
+  const rowOk = line => extractQuotes(line).quotes.some(q => {
+    if (!onPage.has(q.quote) || !q.id) return false
+    const n = norm(q.quote), fq = findingQuotes.get(String(q.id)) || []
+    return n.length >= 20 && fq.some(f => f.includes(n) || n.includes(f))
+  })
+  const isRow = l => /^\s*\|/.test(l) && /\(paper:/.test(l) && !/^\s*\|[\s:|-]+\|?\s*$/.test(l)
+  {
+    const lines = answer.split('\n'), dropped = []
+    const kept = lines.filter(l => { if (isRow(l) && !rowOk(l)) { dropped.push(l); return false } return true })
+    meta.rowsDropped = dropped.length
+    if (dropped.length) { answer = kept.join('\n'); log(`rows: ${dropped.length} dropped (no checked quote from a decision finding)`) }
+  }
+
+  // 9. claims in the closing part: each bullet that says something is absent goes, with the answer's own table, to
+  // one short call; a bullet the table contradicts is cut
+  {
+    const head = answer.search(/^(#+\s*|\*\*)What the corpus does not answer.*$/mi)
+    if (head >= 0) {
+      const before = answer.slice(0, head), tail = answer.slice(head)
+      const table = answer.split('\n').filter(isRow).join('\n').slice(0, 60000)
+      const out = [], cut = []
+      for (const l of tail.split('\n')) {
+        const claim = /^\s*[-*]\s+/.test(l) && /\b(no|not|none|nowhere|never|neither|nor|lack\w*|absent|without|only|rarely|missing)\b/i.test(l) && !/coding run|coding sheet|GAMI|coded field|Coverage:|Could not be read/i.test(l)
+        if (!claim || !table) { out.push(l); continue }
+        let v = null
+        try {
+          v = await step(meta, 'claims', `You check one claim from the closing part of a research answer against the answer's own table of findings. Answer "contradicted" if any row of the table shows something the claim says the corpus or the papers do not have, do not state, or have only rarely; "consistent" otherwise. A claim about what GAMI's coded fields record is about the database, not the papers: consistent. Judge only from the table. Call verdict once.`,
+            `The table:\n${table}\n\nThe claim: ${l.replace(/^\s*[-*]\s+/, '')}`,
+            call1('verdict', 'Your verdict.', { verdict: { type: 'string', enum: ['contradicted', 'consistent'] }, row: { type: 'string', description: 'the paper of the row that contradicts it, or ""' } }, ['verdict']),
+            { effort: 'low', log, tries: 2, fromText: t => { const m = t.match(/^\W*(contradicted|consistent)\W*$/i); return m ? { verdict: m[1].toLowerCase() } : null },
+              validate: a => ['contradicted', 'consistent'].includes(String(a.verdict).toLowerCase()) ? null : 'verdict must be contradicted or consistent' })
+        } catch (e) { log(`  claim check failed, kept: ${e.message}`) }
+        if (v && String(v.verdict).toLowerCase() === 'contradicted') { cut.push({ claim: l, row: v.row || '' }); continue }
+        out.push(l)
+      }
+      meta.claimsCut = cut
+      if (cut.length) { answer = before + out.join('\n'); log(`claims: ${cut.length} cut as contradicted by the table`) }
+    }
+  }
+  return answer
 }

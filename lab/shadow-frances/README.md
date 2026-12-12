@@ -29,10 +29,11 @@ at a time, each in a fresh small context:
 
 1. **Plan.** One call: is this a "data" question (counts, lists, named papers) or a "reading" one; what to pull
    out of each paper; 8 to 15 search terms in the papers' own words; a few words to match in GAMI's coded text;
-   what GAMI's coded fields do not record. A second call adds 6 to 10 terms the first list missed. Code turns
-   every term into a plain phrase (Inkmini's own FTS5 syntax was often invalid, and loose words match almost
-   every long paper). A term that matches more than a quarter of the full texts is too generic: the plan goes
-   back once with the counts. Data questions go to the free tool loop, which already answers them well.
+   what GAMI's coded fields do not record. Two plan calls run fresh and their terms are joined; a third call adds
+   terms both missed (asked again if fewer than 12 good terms remain). One plan alone came out narrow on some runs.
+   Code turns every term into a plain phrase (Inkmini's own FTS5 syntax was often invalid, and loose words match
+   almost every long paper) and cuts a prefix back to a root the stemmed index knows ("relocat*" found 5 papers,
+   "reloc*" 268). A term that matches more than a quarter of the full texts is dropped as too generic. Data questions go to the free tool loop, which already answers them well.
 2. **Pool.** Code runs every term over the full texts and over titles and summaries, adds the coded-field
    matches, and scores each paper: a rare term counts more than a common one, a match in the title or summary
    three times. The top 120 are the candidates: the same papers for the same terms on every run.
@@ -40,16 +41,19 @@ at a time, each in a fresh small context:
    The ten best-scored papers are never screened out.
 4. **Read.** Every yes, then every maybe, up to 40, one paper a call, the whole text (long papers: the pages that
    match and their neighbours). Each finding carries an exact quote and page, says whether it is the paper's own
-   study or cited background, and whether it is about the decision (what the decision-makers in the paper
-   decide, use or are bound by) or something the researchers measured for their study.
+   study or cited background, who in the paper uses it ("authors" when only the authors do), and whether it is
+   about the decision (what the decision-makers in the paper decide, use or are bound by) or something the
+   researchers measured. Code passes on only findings marked "decision" and not used by the authors alone.
 5. **Verify.** Code checks every quote against its page. A quote on another page gets its page fixed; a near
    miss is replaced by the paper's own words (`locate`); anything else is dropped, and so is a finding without a
    quote. Only decision findings go on.
 6. **Write.** One call with only the verified decision findings, the counts and what was and was not read. Every
    table row carries a quote. The answer ends with "What the corpus does not answer".
 7. **Check.** Code checks the answer's quotes (each is tied to the link right after it). A failing answer goes
-   back once; lines that still carry an unverified quote are cut. Code writes the coverage line, and a paper
-   whose read failed is named there in bold and in the log as `UNREAD`.
+   back once; lines that still carry an unverified quote are cut. A table row stays only if its quote is on its
+   page and is one of that paper's decision findings. Each bullet in the closing part that says something is
+   absent goes, with the answer's own table, to one short call; a claim the table contradicts is cut. Code writes
+   the coverage line, and a paper whose read failed is named there in bold and in the log as `UNREAD`.
 
 Inkmini's replies are read wherever it puts the result: a tool call, JSON in the text, or JSON wrapped in the
 schema's shell or a call shell (`parseReply`; `node check/parse-reply.mjs` tries every shape seen so far). A
