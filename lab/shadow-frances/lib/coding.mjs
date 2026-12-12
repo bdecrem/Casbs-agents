@@ -168,6 +168,13 @@ export async function codePaper(spec, paperId, { effort = 'medium', screen = tru
       run.screen.push({ item: i + 1, label: v.label, keep: v.keep, kind: v.kind, reason: v.reason, seconds: v.seconds })
       if (v.keep) keep.push(sheets[i])
     }
+    // a paper in the run is there because it is about the topic: when the screen would drop every item it found,
+    // the screen is the likelier mistake (round 3 lost Greece and the New Zealand cases this way), so all stay
+    if (!keep.length && sheets.length) {
+      log(`  ${paperId} screen: would drop all ${sheets.length}; all kept`)
+      for (const s of run.screen) if (!s.keep) { s.keep = true; s.reason = `kept: the screen would have dropped every item (${s.reason})` }
+      keep.push(...sheets)
+    }
     log(`  ${paperId} screen: kept ${keep.length} of ${sheets.length}`)
     run.dropped_items = sheets.length - keep.length
     sheets = keep

@@ -65,7 +65,7 @@ ranks, to measure recall without reading.
 drop), and a screen of each item in a fresh small context: the item, the passages it rests on with the text
 around them, the start of the paper and the other items, and one question, whether the paper itself studies
 it, gives a concrete account of it, or only mentions it, judged by the researcher's own instructions, leaning
-to keep when unsure. A case named on at least 30% of the paper's pages is kept without asking. `--no-screen`
+to keep when unsure. A case whose most specific name is on at least 30% of the paper's pages is kept without asking, and the screen never drops every case of a paper. `--no-screen`
 turns the screen off.
 
 ## The tools the model has
