@@ -1,0 +1,16 @@
+# Running it on the Mac Studio
+
+- The site: launchd `cx.casbs-agents.server`, port 4810, checkout `~/casbs-agents`, data in `~/casbs-agents-data`
+  (outside the checkout), settings in `~/.casbs-agents.env`. Public address: https://casbs-agents.tunn3l.sh
+  (launchd `sh.tunn3l.casbs-agents`).
+- First time: `bash ops/install.sh`. After a push: `bash ~/casbs-agents/ops/update.sh` on the Studio.
+- Logs: `~/Library/Logs/casbs-agents/`.
+- Backup: launchd `cx.casbs-agents.backup`, 4:10 every night, `ops/backup.mjs` → `ops/backup.sh`. An encrypted copy
+  of every `*.db` in the data folder goes to `/Volumes/OlaBackup1/casbs-agents-backups/`, kept 30 days. It is
+  encrypted to Ola's backup key, so the same recovery key opens it (the command is at the top of `backup.sh`).
+- 2026-12-11: the first run hung at its first write to the drive. macOS asks on the Studio's screen whether the
+  program may use a removable volume, and the job waits until someone clicks Allow. Ola's own backup job had been
+  waiting the same way since Dec 1. If `launchctl print gui/$(id -u)/cx.casbs-agents.backup` says "running" for
+  more than a minute, that question is on the screen again.
+- Project data that is not a database (a corpus copy, for example `projects/shadow-frances/`) is not in the
+  nightly backup.
