@@ -44,3 +44,16 @@ Bart's standing instruction, from `../hilma/docs/no-ai-slop-design.md` (read it 
 1. `node check/flow.mjs` must end with "all steps passed". Add a step for any new behaviour, especially anything about who may see or change what.
 2. For anything visible: `node check/shots.mjs <dir>`, then look at the screenshots at both widths and fix spacing, alignment and overflow before calling it done.
 3. If the landing page or the icon changed: `node check/assets.mjs`.
+
+## Who asked for a change
+
+Bart and Luke both send requests, often through Discord. When a commit is work that Luke asked for, or that
+his agent (Toodles) asked for, end the commit message with one of these lines, above the attribution lines:
+
+```
+Requested-by: Luke
+Requested-by: Luke's agent
+```
+
+Work Bart asked for carries no such line. To list them: `git log --grep='^Requested-by: Luke'`.
+The same rule holds for work on this project in any other repo.
