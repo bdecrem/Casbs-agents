@@ -1,0 +1,15 @@
+# CASBS Agents: the suite
+
+Moved here from `docs/RESEARCHER.md` on 2026-12-13 (added there by Luke the same day).
+
+**CASBS Agents** is the suite: one account, with profiles and teams, and several agent apps inside (see `README.md`). Decisions made while building the first app, Researcher (who pays for tokens, who may see what, how people reach the server), are made for the suite and carried over to the other apps.
+
+The suite's shared part, the landing page, accounts, teams and the server, is what the repo holds today. The proposed list of apps:
+
+| App | What it does | Status |
+|---|---|---|
+| **Researcher** | A research assistant over a fellow's own sources: a searchable library, a chat that answers with exact quotes and pages, and coding runs over many sources. | Scoped in `docs/RESEARCHER.md` |
+| **Fact Checker** | Named by Bart as the second app, on the same accounts and teams. | Not scoped yet |
+| **Paper Spider** | Proposed by Luke. Given a corpus of academic papers, it fetches every work those papers cite and checks each citation against it. | Proposed in `docs/PAPER-SPIDER.md` |
+
+Decisions that every app shares belong to the suite, not to Researcher. The open questions about the suite are listed under "The suite" in `docs/RESEARCHER.md`, "Open questions".
