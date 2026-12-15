@@ -37,12 +37,13 @@
           "name": "Collecting from the web with sign-off",
           "state": "done",
           "date": "2026-12-14",
-          "can": "The assistant searches the web and proposes sources; the ones a member approves are fetched into the library as a job people can leave, politely and only from public addresses."
+          "can": "The assistant searches the web and proposes sources; the ones a member approves are fetched into the library as a job people can leave, politely and only from public addresses.",
+          "commit": "42e98f6"
         },
         {
           "name": "Reading each source, with quote checks and approvals",
-          "state": "in progress",
-          "can": "The assistant reads every source with the same brief and returns a table, each quote checked against its page; large jobs wait for an owner.",
+          "state": "done",
+          "can": "The assistant starts a reading job over chosen documents with its own brief; each is read by Inkling 2 Mini or Claude, every quote is checked against its page, and the results are a table with a CSV download. Large Claude jobs wait for an owner.",
           "date": "2026-12-14"
         },
         {

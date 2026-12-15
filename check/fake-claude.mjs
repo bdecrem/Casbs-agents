@@ -10,6 +10,8 @@
 //   contains "query"     -> calls sql
 //   "find online <url>"  -> a web search (server tool, with its result), then propose_sources with that address
 //   "collect <id>"       -> calls start_collection for that source
+//   "read all"           -> calls start_reading over every document
+//   a reading request (system "You read one source") -> submit, with one true quote and one that is on no page
 //   a job report from the app ("Researcher (the app ...") -> a one-line answer
 //   otherwise            -> a short question back
 // After a tool result it answers in text; after a search it quotes the first hit's page with a link.
@@ -40,7 +42,11 @@ export async function startFakeClaude() {
     const blocks = Array.isArray(last.content) ? last.content : [{ type: 'text', text: last.content }]
     const result = blocks.find(b => b.type === 'tool_result')
     const out = []
-    if (result) {
+    const system2 = body.system?.[1]?.text || ''
+    if (system2.startsWith('You read one source') || system2.startsWith('You fix quotes')) {
+      const userText = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')
+      out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeReading(system2, userText) })
+    } else if (result) {
       const prev = msgs[msgs.length - 2].content.find(b => b.type === 'tool_use')
       let text = 'Done. What would you like to do next?'
       if (prev?.name === 'search_library') {
@@ -48,6 +54,8 @@ export async function startFakeClaude() {
         const h = r.hits?.[0]
         text = h ? `The library has it: "${h.snippet.split(' ').slice(2, 8).join(' ')}" [p. ${h.page}](doc:${h.doc_id}#${h.page}). And "words that are on no page at all" [p. 1](doc:${h.doc_id}#1).`
           : 'The library has nothing on that.'
+      } else if (prev?.name === 'start_reading') {
+        text = result.is_error ? `I could not start it: ${result.content}` : `The reading job has started. ${JSON.parse(result.content).status}.`
       } else if (prev?.name === 'start_collection') {
         text = result.is_error ? `I could not start it: ${result.content}` : 'The collection has started. I will tell you when it ends.'
       } else if (prev?.name === 'upload_report') {
@@ -65,6 +73,7 @@ export async function startFakeClaude() {
         out.push({ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', title: 'Wage records', url: online[1], encrypted_content: 'enc', page_age: null }] })
         tool('propose_sources', { sources: [{ title: 'Harbour wage records online', kind: 'website', location: online[1], why: 'Wage tables by year.', estimate: 'a few files', count: 3, online: 'yes', links: [online[1]] }] })
       }
+      else if (/read all/i.test(said)) tool('start_reading', { title: 'Dockers and pay', brief: 'Find what each source says about how dockers were paid, by season, and quote it.', documents: { all: true } })
       else if (collect) tool('start_collection', { sources: [Number(collect[1])], max_files: 10 })
       else if (/question/i.test(said)) tool('save_question', { question: 'How did dockers in harbour towns earn next to farm hands, 1890-1910, for a book chapter on seasonal labour?' })
       else if (/plan/i.test(said)) tool('save_plan', { plan: '- Collect the quay wage books.\n- Read each for weekly pay by season.\n- Make a table by year.' })
@@ -101,6 +110,37 @@ export async function startFakeClaude() {
   })
   await new Promise(r => server.listen(0, '127.0.0.1', r))
   return { url: `http://127.0.0.1:${server.address().port}/v1/messages`, calls, close: () => server.close() }
+}
+
+// what the stand-ins answer to a reading request: one quote copied from the first page, one that is on no page
+export function fakeReading(system, text) {
+  if (system.startsWith('You fix quotes')) return { name: 'fix_quotes', input: { quotes: [{ quote: '', page: 1 }] } }
+  const first = (text.split('[page 1]')[1] || '').split('[page ')[0].replace(/\s+/g, ' ').trim()
+  const words = first.split(' ').slice(0, 9).join(' ')
+  return { name: 'submit', input: { relevant: words ? 'yes' : 'no', summary: `It says: ${words}.`, note: '',
+    findings: words ? [{ point: 'What the first page says.', quote: words, page: 1 }, { point: 'A point made up.', quote: 'words that are on no page at all here', page: 1 }] : [] } }
+}
+
+// A stand-in for Inkling 2 Mini (OpenAI-style chat completions): answers every request with a call to the tool it
+// was given, from fakeReading. The first reply of each reading is badly shaped (the arguments as JSON in the text,
+// no tool call), as the real model sometimes sends, so the app must accept it.
+export async function startFakeInkling() {
+  const calls = []
+  const server = http.createServer(async (req, res) => {
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    calls.push(body)
+    if (req.headers.authorization !== 'Bearer fake-inkling-key') { res.writeHead(401); return res.end('{}') }
+    const system = body.messages[0].content, text = body.messages[1].content
+    const r = fakeReading(system, text)
+    const message = calls.length % 2 ? { role: 'assistant', content: `Here it is: ${JSON.stringify(r.input)}` }
+      : { role: 'assistant', content: '', tool_calls: [{ id: `call_${calls.length}`, type: 'function', function: { name: r.name, arguments: JSON.stringify(r.input) } }] }
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ choices: [{ message, finish_reason: message.tool_calls ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 900, completion_tokens: 120 } }))
+  })
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  return { url: `http://127.0.0.1:${server.address().port}/v1/chat/completions`, calls, close: () => server.close() }
 }
 
 // A one-page PDF with the given lines of text, written by hand (no package), for upload checks.

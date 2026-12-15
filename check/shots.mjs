@@ -10,7 +10,7 @@ import net from 'node:net'
 import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startFakeClaude, tinyPdf } from './fake-claude.mjs'
+import { startFakeClaude, startFakeInkling, tinyPdf } from './fake-claude.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = path.resolve(process.argv[2] || '')
@@ -23,6 +23,7 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'casbs-agents-shots-'))
 const port = await new Promise(r => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)) }) })
 const ORIGIN = `http://localhost:${port}`
 const fake = await startFakeClaude()
+const inkling = await startFakeInkling()
 // a small web site to collect from
 const site = http.createServer((req, res) => {
   const send = (type, body) => { res.writeHead(200, { 'content-type': type }); res.end(body) }
@@ -35,9 +36,11 @@ const site = http.createServer((req, res) => {
 await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
 fs.writeFileSync(path.join(DATA, 'claude-token'), 'fake-token\n', { mode: 0o600 })
+fs.writeFileSync(path.join(DATA, 'inkling-key'), 'fake-inkling-key\n', { mode: 0o600 })
 const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN,
   CASBS_AGENTS_OWNERS: 'margaret.w@example.edu,margaret.p@example.edu', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: path.join(DATA, 'claude-token'),
-  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50' }
+  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50',
+  CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key') }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: 'ignore' })
 for (let i = 0; i < 50; i++) { try { if ((await fetch(`${ORIGIN}/health`)).ok) break } catch {} await new Promise(r => setTimeout(r, 100)) }
 
@@ -155,6 +158,10 @@ for (const width of [1440, 390]) {
   await a.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await shot(a, `46-chat-collected${w}`)
   await shot(a, `47-library-collected${w}`, `${base}/library`)
+  await a.goto(ORIGIN + proj)
+  await say('Please read all the documents.')
+  await new Promise(r => setTimeout(r, 3000))
+  await shot(a, `48-reading-job${w}`, `${base}/jobs/2`)
 
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
@@ -172,5 +179,6 @@ await browser.close()
 server.kill()
 fake.close()
 site.close()
+inkling.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 console.log(`${shots.length} screenshots in ${OUT}`)

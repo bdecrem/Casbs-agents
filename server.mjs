@@ -22,6 +22,7 @@ import { connected } from './lib/research/claude.mjs'
 import { busy } from './lib/research/busy.mjs'
 import * as jobs from './lib/jobs.mjs'
 import { runCollection } from './lib/research/collect.mjs'
+import { runReading } from './lib/research/read.mjs'
 import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, sameOrigin, clientIp, sendStatic,
   SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie } from './lib/http.mjs'
 
@@ -343,7 +344,10 @@ route('GET', '/owners/plan/:doc', ctx => {
 route('GET', '/owners/approvals', ctx => { ownerOnly(ctx); page(ctx, 200, ov.approvals({ ...view(ctx), waiting: projects.jobs('waiting'), decided: projects.jobs('decided'), size: APPROVAL_TOKENS })) }, { signedIn: true })
 route('POST', '/owners/approvals/:id/(?<act>approve|decline)', ctx => {
   ownerOnly(ctx)
-  if (!projects.decideJob(Number(ctx.params.id), ctx.params.act === 'approve', ctx.user.id)) throw new HttpError(404, 'not found')
+  const id = Number(ctx.params.id)
+  if (!projects.decideJob(id, ctx.params.act === 'approve', ctx.user.id)) throw new HttpError(404, 'not found')
+  if (ctx.params.act === 'approve') jobs.pump()
+  else { db.prepare("UPDATE jobs SET report = 'An owner declined it, so it did not run.', finished_at = ? WHERE id = ?").run(new Date().toISOString(), id); jobs.tellConversation(jobs.jobById(id)) }
   done(ctx, '/owners/approvals', ctx.params.act === 'approve' ? 'Approved.' : 'Declined.')
 }, { signedIn: true })
 
@@ -512,7 +516,18 @@ const jobOf = (ctx, p) => { const j = jobs.jobOf(p.id, ctx.params.n); if (!j) th
 route('GET', `${B}/jobs/:n`, ctx => {
   const p = projectOf(ctx)
   const j = jobOf(ctx, p)
-  page(ctx, 200, rv.job({ ...view(ctx), project: p, job: withLine(j), items: storeFor(p.public_id).items(j.id) }))
+  const store = storeFor(p.public_id)
+  page(ctx, 200, rv.job({ ...view(ctx), project: p, job: withLine(j), items: store.items(j.id),
+    results: j.kind === 'read' ? rv.readingResults(p.path, j, store.readings(j.id)) : null }))
+}, { signedIn: true })
+route('GET', `${B}/jobs/:n/results.csv`, ctx => {
+  const p = projectOf(ctx)
+  const j = jobOf(ctx, p)
+  if (j.kind !== 'read') throw new HttpError(404, 'not found')
+  const body = Buffer.from('\ufeff' + rv.readingCsv(storeFor(p.public_id).readings(j.id)))
+  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="${p.slug}-reading-${j.n}.csv"` })
+  ctx.res.end(body)
 }, { signedIn: true })
 route('POST', `${B}/jobs/:n/cancel`, ctx => {
   const p = projectOf(ctx)
@@ -701,4 +716,5 @@ function timingSafe(a, b) {
 server.headersTimeout = 30e3
 server.requestTimeout = 15 * 60e3     // an upload of many PDFs can take minutes
 jobs.registerRunner('collect', runCollection)
+jobs.registerRunner('read', runReading)
 server.listen(PORT, () => { log(`CASBS Agents on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs() })

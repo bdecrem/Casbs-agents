@@ -8,7 +8,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { startFakeClaude, tinyPdf } from './fake-claude.mjs'
+import { startFakeClaude, startFakeInkling, tinyPdf } from './fake-claude.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'casbs-agents-check-'))
@@ -30,11 +30,14 @@ const site = http.createServer((req, res) => {
 site.hits = []
 await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
+const inkling = await startFakeInkling()
+fs.writeFileSync(path.join(DATA, 'inkling-key'), 'fake-inkling-key\n', { mode: 0o600 })
 const TOKEN_FILE = path.join(DATA, 'claude-token')
 fs.writeFileSync(TOKEN_FILE, 'fake-token\n', { mode: 0o600 })
 const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN, CASBS_AGENTS_TRUST_PROXY: '1',
   CASBS_AGENTS_OWNERS: 'owner@example.org', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: TOKEN_FILE,
-  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50' }
+  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50',
+  CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'), CASBS_AGENTS_APPROVAL_TOKENS: '30000' }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
 let serverLog = ''
 server.stdout.on('data', d => { serverLog += d })
@@ -514,6 +517,58 @@ await step('collecting: the agent searches the web and proposes; only approved s
   // outsiders cannot see the job; a refused site stops; a web page comes in as text
   expect((await N.get(`${proj}/jobs/1`)).status === 404, 'outsider sees the job')
 })
+const waitFor = async (b, url, re, tries = 100) => { let r; for (let i = 0; i < tries; i++) { r = await b.get(url); if (re.test(r.html)) break; await new Promise(x => setTimeout(x, 100)) } return r }
+await step('reading on Inkling: one call per document, every quote checked, results as a table and a CSV, no Claude allowance used', async () => {
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
+  const claudeBefore = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'reading'").get().n
+  await M.get(conv)
+  const r = await M.submit(`${conv}/send`, { text: 'Please read all the documents.' })
+  expect(has(r, 'Started a reading job') && has(r, 'The reading job has started. queued'), 'not started')
+  const job = await waitFor(M, `${proj}/jobs/2`, /Finished/)
+  expect(has(job, 'Reading job 2: Dockers and pay') && has(job, '4 of 4 documents') && has(job, 'What it found'), 'job page')
+  expect(has(job, 'not found in the document') && /href="[^"]+\/library\/\d+\?page=1&(amp;)?q=[^"]+#quote">p\. 1</.test(job.html), `quote checks not shown: ${job.html.match(/<ul class="findings">[\s\S]{0,700}/)?.[0]}`)
+  expect(/It read 4 documents: 2 bear on the brief, 0 partly, 2 not\. Of 4 quotes, 2 are on the page cited, and 2 could not be found in the document\./.test(job.html), `report: ${job.html.match(/It read[^<]*/)?.[0]}`)
+  expect(inkling.calls.length >= 6 && inkling.calls.filter(c => c.messages[0].content.includes('how dockers were paid')).length === 4, `inkling calls ${inkling.calls.length}`)
+  const csv = await M.get(`${proj}/jobs/2/results.csv`)
+  expect(csv.status === 200 && csv.html.includes('document_id,document,bears_on_brief') && csv.html.includes('On the page') && csv.html.includes('Not found in the document'), 'csv')
+  expect((await N.get(`${proj}/jobs/2/results.csv`)).status === 404, 'outsider got the csv')
+  const ink = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'reading' AND model = 'inkling-2-mini'").get().n
+  expect(ink >= 6 && claudeBefore === 0, `ledger: ${ink}`)
+  const acc = await M.get('/account')
+  main.close()
+  const told = await waitFor(M, conv, /Reading job 2 \(Dockers and pay\) has finished/)
+  expect(has(told, 'Reading job 2 (Dockers and pay) has finished'), 'no report in the conversation')
+  const q = await M.get(`${proj}/library`)
+  expect(q.status === 200, 'library')
+})
+await step('reading on Claude: a large job waits for an owner and runs once approved; past the allowance it is refused', async () => {
+  await O.get(`${proj}/settings`)
+  await O.submit(`${proj}/settings/steps`, { step_conversation: 'claude', step_sources: 'claude', step_reading: 'claude', step_analysis: 'claude', step_artifacts: 'claude' })
+  await M.get(conv)
+  const r = await M.submit(`${conv}/send`, { text: 'Now read all of them with Claude.' })
+  expect(has(r, 'waiting for an owner to approve it'), 'not waiting')
+  const j = await M.get(`${proj}/jobs/3`)
+  expect(has(j, 'Waiting for an owner to approve it'), 'job page does not say it waits')
+  const w = await O.get('/owners/approvals')
+  expect(has(w, 'Dockers and pay'), 'not on the approvals page')
+  const id = [...w.html.matchAll(/\/owners\/approvals\/(\d+)\/approve/g)].map(m => m[1]).find(x => w.html.indexOf(`/owners/approvals/${x}/approve`) > w.html.indexOf('Dockers and pay') - 2000)
+  await O.submit(`/owners/approvals/${id}/approve`, {})
+  const done = await waitFor(M, `${proj}/jobs/3`, /Finished/)
+  expect(has(done, '4 of 4 documents') && has(done, 'What it found'), 'claude reading did not finish')
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
+  const c = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'reading' AND model LIKE 'claude%'").get().n
+  // past the allowance: a limit just above what Mo has used, smaller than the job
+  const mo = main.prepare("SELECT id FROM users WHERE handle = 'mo-member'").get().id
+  const used = main.prepare("SELECT coalesce(sum(input_tokens + output_tokens + cache_write_tokens + cache_read_tokens), 0) AS n FROM usage WHERE user_id = ? AND model LIKE 'claude%'").get(mo).n
+  main.prepare('UPDATE users SET claude_limit = ? WHERE id = ?').run(used + 5000, mo)
+  main.close()
+  expect(c >= 4, `claude reading calls: ${c}`)
+  await M.get(conv)
+  const no = await M.submit(`${conv}/send`, { text: 'Read all again please.' })
+  expect(has(no, 'I could not start it') && has(no, 'left this month'), 'not refused')
+  await O.submit(`${proj}/settings/steps`, { step_conversation: 'claude', step_sources: 'claude', step_reading: 'inkling', step_analysis: 'claude', step_artifacts: 'claude' })
+  const m2 = new DatabaseSync(path.join(DATA, 'casbs-agents.db')); m2.prepare('UPDATE users SET claude_limit = 100000000 WHERE id = ?').run(mo); m2.close()
+})
 await step('collecting: addresses that are not public are refused', async () => {
   process.env.CASBS_AGENTS_ORIGIN = ORIGIN; process.env.CASBS_AGENTS_DATA = DATA
   const { checkUrl } = await import('../lib/research/fetcher.mjs')
@@ -546,7 +601,7 @@ await step('approvals: nothing waiting is said plainly; a waiting job is approve
   expect(has(empty, 'Nothing is waiting.'), 'empty state missing')
   const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
   const p = main.prepare('SELECT id FROM projects WHERE public_id = ?').get(pid)
-  main.prepare("INSERT INTO jobs (project_id, n, user_id, kind, lane, title, spec, estimate_tokens, status, created_at) VALUES (?, 99, 1, 'read', 'claude', 'Read 2,000 papers', '{}', 60000000, 'waiting', ?)").run(p.id, new Date().toISOString())
+  main.prepare("INSERT INTO jobs (project_id, n, user_id, kind, lane, title, spec, estimate_tokens, status, created_at) VALUES (?, 99, 1, 'read', 'claude', 'Read 2,000 papers', '{\"brief\":\"Read each for pay.\"}', 60000000, 'waiting', ?)").run(p.id, new Date().toISOString())
   main.close()
   const w = await O.get('/owners/approvals')
   expect(has(w, 'Read 2,000 papers') && has(w, '60 million'), 'job not listed')
@@ -630,6 +685,7 @@ await step('delete the project: wrong name refused, then gone with its folder', 
 server.kill()
 fake.close()
 site.close()
+inkling.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 if (failed) { console.log(`\n${failed} failed. Server log:\n${serverLog}`); process.exit(1) }
 console.log('\nall steps passed')
