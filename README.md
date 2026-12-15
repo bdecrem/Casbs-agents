@@ -31,6 +31,8 @@ All from the environment. The server stops at start when a required one is missi
 | `CASBS_AGENTS_FORM_UPLOAD_KB` | `900` | The most the plain upload form may send in one request without JavaScript, in KB (the tunnel refuses bodies over about 1 MB). |
 | `CASBS_AGENTS_COLLECT_DELAY_MS` | `3000` | The least time between two requests to one site when collecting sources (a site's own crawl delay wins when longer). |
 | `CASBS_AGENTS_COLLECT_ALLOW_HOSTS` | none | Only for checks: `host:port` pairs a collection may fetch from although they are not public (the checks' local test site). Never set it on a real server. |
+| `CASBS_AGENTS_CONTACT_EMAIL` | none | The server's contact address for the services a paper search asks: sent to Crossref and OpenAlex as `mailto`, and required by Unpaywall, which is skipped while this is unset. Set it on the server only; never put a real address in the repo. |
+| `CASBS_AGENTS_PAPER_LOOKUP_URL` | none | Only for checks: one address that stands in for Crossref, OpenAlex, Semantic Scholar, Europe PMC, Unpaywall and doi.org (each under `/crossref`, `/openalex`, `/s2`, `/epmc`, `/unpaywall`, `/doi`, `/epmc-pdf`). Never set it on a real server. |
 | `CASBS_AGENTS_INKLING_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Inkling 2 Mini, for reading each source, analysis, and charts and pages when a project chooses it. |
 | `CASBS_AGENTS_INKLING_KEY_FILE` | none | Path to the file holding Inkling's key, read at each call. Never the key itself. Without it, jobs on Inkling are refused in plain words. |
 | `CASBS_AGENTS_APPROVAL_TOKENS` | `50000000` | A job estimated above this many Claude tokens waits for an owner. Checks set it low. |
@@ -66,7 +68,9 @@ lib/auth.mjs      accounts, passwords (scrypt), sessions, the sign-in lockout, p
 lib/teams.mjs     teams, members, invitation links
 lib/projects.mjs  owners, projects and members, model settings, the usage ledger and allowances, approvals
 lib/research/     Researcher: store.mjs (the per-project SQLite file), agent.mjs (the agent loop and its tools),
-                  claude.mjs (the Messages API, streamed), ingest.mjs (PDF, CSV, XLSX), query.mjs + queryworker.mjs
+                  claude.mjs (the Messages API, streamed), ingest.mjs (PDF, CSV, XLSX), collect.mjs + fetcher.mjs
+                  (collecting from the web, politely), papers.mjs (finding the papers for a sheet of studies),
+                  read.mjs (reading jobs), query.mjs + queryworker.mjs
                   (read-only SQL in its own process), markdown.mjs (the agent's answers as HTML, quotes checked)
 lib/http.mjs      security headers, cookies, form and upload bodies, the Origin check, static files
 lib/html.mjs      the html`` template tag that escapes every value
@@ -80,7 +84,8 @@ check/            flow.mjs, shots.mjs, assets.mjs, fake-claude.mjs
 
 `<CASBS_AGENTS_DATA>/casbs-agents.db` holds accounts, teams, projects, members, settings and the usage ledger.
 Each project has its own file, `<CASBS_AGENTS_DATA>/projects/<id>/project.db`: its uploaded files, their text,
-conversations, question, plan (and where the work is on it), proposed sources, outputs and the decision log (what people decided about the data,
+conversations, question, plan (and where the work is on it), proposed sources, what each job did (and, for a paper search,
+which document is the paper of which row of which sheet), outputs and the decision log (what people decided about the data,
 the schema or the method, and each earlier version of the plan). The project's owner downloads it from the project's settings.
 PDF text comes from `pdftotext` (poppler); a page with almost no words is listed as having no readable text.
 
