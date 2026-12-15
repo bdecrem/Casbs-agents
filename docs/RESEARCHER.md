@@ -110,6 +110,8 @@ says something else, this section wins, as the Dec 11 section does. His words ar
     agent's reading of how this sits with point 8: for each step the user picks Inkling or Claude; which Claude
     model that is (Opus by default, Fable for example) and at what effort is set by an owner for that project,
     and the project's settings show the user what is in force, read-only.
+    The default: "the default is Opus ... at whatever the equivalent of Medium is, but OWNERS can come in and
+    change that." So every project starts on Opus at medium effort.
 
 What this changes in the plans below (the agent's reading, not Bart's words):
 
