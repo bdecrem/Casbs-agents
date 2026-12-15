@@ -1,0 +1,14 @@
+/* Share image source: render at 1200x630, screenshot to og.png. House look. */
+@font-face { font-family: "Instrument Sans"; src: url("../fonts/InstrumentSans.woff2") format("woff2"); font-weight: 400 700; }
+@font-face { font-family: "Source Serif 4"; src: url("../fonts/SourceSerif4.woff2") format("woff2"); font-weight: 200 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1200px; height: 630px; overflow: hidden; }
+body { font-family: "Instrument Sans", sans-serif; color: #efeeec; background: linear-gradient(180deg, #2e2f33 0%, #1d1e21 55%, #151618 100%);
+  display: grid; grid-template-columns: 540px 468px; gap: 48px; padding: 64px 72px; }
+.left { display: flex; flex-direction: column; justify-content: space-between; }
+.mark { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-size: 68px; line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; }
+.cite { display: inline-block; margin-top: 32px; color: #ee9459; border: 1.5px solid #ee9459; border-radius: 8px; padding: 6px 14px; font-size: 20px; }
+.page { align-self: center; background: #f5f2ec; color: #1d1b18; border-radius: 14px; padding: 40px 40px 44px; font-family: "Source Serif 4", serif; font-size: 23px; line-height: 1.6; }
+.folio { font-family: "Instrument Sans", sans-serif; font-size: 16px; color: #7a756c; margin-bottom: 18px; }
+mark { background: #f4d35e; color: inherit; padding: 1px 3px; }

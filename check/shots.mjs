@@ -186,6 +186,23 @@ for (const width of [1440, 390]) {
   await shot(a, `52-output-chart${w}`, `${base}/outputs/3`)
   await shot(a, `53-output-page${w}`, `${base}/outputs/4`)
 
+  // the three looks: the conversation, with a source open beside it, the reader, an output and the settings, as the
+  // window shows them (not the whole page)
+  const look = async v => a.evaluate(async v => { const f = document.querySelector('form[data-look]'); const d = new URLSearchParams(new FormData(f)); d.set('look', v)
+    await fetch('/look', { method: 'POST', body: d, headers: { Accept: 'application/json' } }) }, v)
+  const view = async (name, url) => { await a.goto(ORIGIN + url); await a.evaluate(() => document.fonts.ready); const file = path.join(OUT, `${name}.png`); await a.screenshot({ path: file }); shots.push(file) }
+  await a.goto(ORIGIN + proj)
+  const paneUrl = await a.getAttribute('a.cite[data-pane]', 'data-pane')
+  for (const v of width === 1440 ? ['house', 'light', 'dark'] : ['house']) {
+    await look(v)
+    await view(`60-${v}-chat${w}`, proj)
+    await view(`61-${v}-chat-source${w}`, paneUrl)
+    await view(`62-${v}-reader${w}`, cite)
+    await view(`63-${v}-output-chart${w}`, `${base}/outputs/3`)
+    await view(`64-${v}-settings${w}`, `${base}/settings`)
+  }
+  await look('house')
+
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
   const link2 = new URL(await a.inputValue('#invite-link')).pathname

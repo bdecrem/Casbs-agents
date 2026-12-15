@@ -51,7 +51,7 @@ The app sends no email yet. A forgotten password is handled by running `reset-pa
 ```
 node check/flow.mjs              # walks the whole app over HTTP on a temporary server; exit 0 only if every step passed
 node check/shots.mjs <dir>       # screenshots of every page, signed out and in, at 1440 and 390 wide
-node check/assets.mjs            # remakes public/og.png, apple-touch-icon.png and favicon.ico from the site
+node check/assets.mjs            # remakes public/og.png from public/og/og.html, and favicon.ico
 ```
 
 `flow.mjs` needs nothing but Node; it and `shots.mjs` run the assistant against a stand-in for Claude (`check/fake-claude.mjs`), never the real API. `shots.mjs` and `assets.mjs` need Playwright, which is not a dependency here: they load it from the folder in `PLAYWRIGHT` (default `../hilma`, which has it installed).
@@ -85,5 +85,4 @@ PDF text comes from `pdftotext` (poppler); a page with almost no words is listed
 
 ## Type and colour
 
-Public Sans (SIL Open Font License), self-hosted from `public/fonts`, with Source Serif 4 (same license) only for the book page in the landing page's picture. Public Sans descends from Franklin Gothic, the American grotesque of the Center's mid-century years, and reads plainly in forms and tables at small sizes.
-White page, near-black ink, and one accent (the landing page opens on a field of it, with a yellow highlight `#f4d35e` marking the quote), a dark stained redwood (`#6a2e1b`), with a deeper redwood (`#3a1d12`) for the footer band: the colours of the Center's Wurster buildings, not of its or Stanford's brand.
+Instrument Sans and Source Serif 4 (SIL Open Font License), self-hosted from `public/fonts`. Three looks a person picks in the rail, kept on their account: House (the default: charcoal darkening toward the bottom, one copper accent), Light and Dark (one blue accent). Sources and outputs sit on a light paper page in every look.

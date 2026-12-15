@@ -37,7 +37,10 @@ document.addEventListener('DOMContentLoaded', () => {
   for (const x of document.querySelectorAll('.no-js')) x.hidden = true
   const msgs = document.getElementById('msgs')
   const live = document.querySelector('[data-live]')
-  if (live) live.scrollIntoView({ block: 'end' })
+  // on a phone, a source or output opened beside the conversation comes first: leave the page at its top
+  const paneFirst = document.querySelector('.desk > .side.paper') && matchMedia('(max-width: 900px)').matches
+  if (paneFirst) {}
+  else if (live) live.scrollIntoView({ block: 'end' })
   else if (msgs && msgs.lastElementChild) msgs.lastElementChild.scrollIntoView({ block: 'start' })
   if (!window.fetch) return
   const text = document.querySelector('textarea[name="text"]')
@@ -172,3 +175,39 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!r) return
   setTimeout(() => { if (window.scrollY < 400 && !document.hidden) location.reload(); else setTimeout(() => location.reload(), 30000) }, Number(r.dataset.reload) * 1000)
 })
+
+// - the look switch (House, Light, Dark): the look changes at once and is saved with fetch; without the script the form
+//   is sent and the page comes back in the new look
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('form[data-look] button[name="look"]')
+  if (!b || !window.fetch) return
+  e.preventDefault()
+  const v = b.value, form = b.form
+  document.documentElement.setAttribute('data-theme', v)
+  for (const x of document.querySelectorAll('form[data-look] button[name="look"]')) x.setAttribute('aria-pressed', String(x.value === v))
+  const data = new URLSearchParams(new FormData(form)); data.set('look', v)
+  try { await fetch(form.action, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' }) } catch {}
+})
+
+// - in the conversation, a quote's page or an output opens in the pane beside it (a link with data-pane), and the
+//   conversation stays where it is. Without the script the link opens the reader or the output's page.
+const openPane = async (url, push) => {
+  const res = await fetch(url, { credentials: 'same-origin' })
+  if (!res.ok) throw new Error(String(res.status))
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html')
+  const next = doc.querySelector('.desk > .side'), now = document.querySelector('.desk > .side')
+  if (!next || !now) throw new Error('no pane')
+  now.replaceWith(next)
+  next.scrollTop = 0
+  const mark = next.querySelector('mark')
+  if (mark) mark.scrollIntoView({ block: 'center' })
+  if (push) history.pushState({ pane: true }, '', url.replace(/[?&]open=none$/, ''))
+  if (matchMedia('(max-width: 900px)').matches) next.scrollIntoView({ block: 'start' })
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[data-pane]')
+  if (!a || !window.fetch || e.metaKey || e.ctrlKey || e.shiftKey) return
+  e.preventDefault()
+  openPane(a.getAttribute('data-pane'), true).catch(() => { location.href = a.href })
+})
+window.addEventListener('popstate', () => { if (document.querySelector('.desk > .side')) openPane(location.href, false).catch(() => location.reload()) })

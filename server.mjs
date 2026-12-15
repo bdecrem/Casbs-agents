@@ -30,7 +30,8 @@ import { runCollection } from './lib/research/collect.mjs'
 import { runReading } from './lib/research/read.mjs'
 import { runMaking } from './lib/research/make.mjs'
 import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, readRaw, sameOrigin, clientIp, sendStatic,
-  SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie } from './lib/http.mjs'
+  SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie, lookCookie } from './lib/http.mjs'
+import { isLook, lookFor, withRequest, LOOK_COOKIE } from './lib/look.mjs'
 
 class Moved extends Error { constructor(location, status) { super('moved'); this.location = location; this.status = status } }
 const log = (...a) => console.log(new Date().toISOString().slice(0, 19), ...a)
@@ -64,7 +65,21 @@ const safeNext = n => (typeof n === 'string' && /^\/(?!\/)[\w\-./]*$/.test(n) &&
 const STATUS_OK = 'active'
 
 route('GET', '/', ctx => ctx.user ? redirect(ctx.res, `/${ctx.user.handle}`) : page(ctx, 200, views.landing()))
-route('GET', '/b', ctx => page(ctx, 200, views.landingB()))   // direction B of the landing page, for comparison; see views.landingB
+
+// the look (House, Light, Dark): on the account when signed in, else in a cookie. The page's script sends it with
+// fetch and switches at once; without it the form is sent and the page it was on comes back in the new look.
+route('POST', '/look', ctx => {
+  const v = String(ctx.form.look || '')
+  if (!isLook(v)) throw new HttpError(400, 'There is no such look.')
+  if (ctx.user) db.prepare('UPDATE users SET theme = ? WHERE id = ?').run(v, ctx.user.id)
+  else ctx.setCookies.push(lookCookie(LOOK_COOKIE, v))
+  const headers = ctx.setCookies.length ? { 'Set-Cookie': ctx.setCookies } : {}
+  if (wantsJson(ctx)) return sendJson(ctx, 200, { look: v })
+  // back to the page the form was on (the Referer, when it is this site's)
+  let back = '/'
+  try { const r = new URL(String(ctx.req.headers.referer || ''), ORIGIN); if (r.origin === new URL(ORIGIN).origin) back = safeNext(r.pathname) || '/' } catch {}
+  redirect(ctx.res, back, headers)
+})
 
 // -- sign up, sign in, sign out
 route('GET', '/signup', ctx => {
@@ -398,8 +413,32 @@ const ownerOfProject = ctx => { const p = projectOf(ctx); if (!p.is_owner_of_pro
 const conversationOf = (store, cid) => { const c = store.conversation(cid); if (!c) throw new HttpError(404, 'not found'); return c }
 
 const liveOf = key => answers.get(key) || (busy.has(key) ? { by: busy.get(key), parts: [] } : null)
+// a source page, for the reader and for the pane beside the conversation
+function pageOf(store, d, n) {
+  const all = store.pagesOf(d.id)
+  n = Number(n) || (all[0]?.page ?? 1)
+  const pg = all.find(x => x.page === n) || null
+  const idx = all.findIndex(x => x.page === n)
+  const total = d.kind !== 'table' ? d.pages : { prev: idx > 0 ? all[idx - 1].page : 0, next: idx >= 0 && idx < all.length - 1 ? all[idx + 1].page : 0 }
+  return { page: n, total, text: pg ? pg.text : null }
+}
+// what ?open= asks the conversation to show beside it; anything not in this project is ignored
+function openOf(ctx, p, store) {
+  const v = String(ctx.url.searchParams.get('open') || '')
+  let m
+  if ((m = /^doc:(\d+):(\d+)$/.exec(v))) {
+    const d = store.document(m[1])
+    return d ? { kind: 'doc', doc: d, ...pageOf(store, d, m[2]), quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600) } : null
+  }
+  if ((m = /^out:(\d+)$/.exec(v))) {
+    const o = store.output(m[1])
+    return o ? { kind: 'out', o, body: outv.outputPane(o, store, p.path) } : null
+  }
+  return null
+}
 function projectPage(ctx, p, conv, status = 200, extra = {}) {
   const store = storeFor(p.public_id)
+  if (conv) extra = { open: openOf(ctx, p, store), ...extra }
   page(ctx, status, rv.project({ ...view(ctx), project: p, setup: store.setup(), counts: store.counts(), conversations: store.conversations(), conv,
     messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], store, connected: connected(),
     live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, jobs: jobsView(p), ...extra }))
@@ -552,12 +591,7 @@ route('GET', `${B}/library/:doc`, ctx => {
   const store = storeFor(p.public_id)
   const d = store.document(ctx.params.doc)
   if (!d) throw new HttpError(404, 'not found')
-  const all = store.pagesOf(d.id)
-  const n = Number(ctx.url.searchParams.get('page')) || (all[0]?.page ?? 1)
-  const pg = all.find(x => x.page === n) || null
-  const idx = all.findIndex(x => x.page === n)
-  const total = d.kind !== 'table' ? d.pages : { prev: idx > 0 ? all[idx - 1].page : 0, next: idx >= 0 && idx < all.length - 1 ? all[idx + 1].page : 0 }
-  page(ctx, 200, rv.reader({ ...view(ctx), project: p, doc: d, page: n, total, text: pg ? pg.text : null, quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600) }))
+  page(ctx, 200, rv.reader({ ...view(ctx), project: p, doc: d, ...pageOf(store, d, ctx.url.searchParams.get('page')), quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600) }))
 }, { signedIn: true })
 route('GET', `${B}/library/:doc/file`, ctx => {
   const p = projectOf(ctx)
@@ -766,8 +800,10 @@ function startSession(ctx, user) {
 }
 
 // ---- the server
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => { const r = { path: '/', look: lookFor(null, {}) }; return withRequest(r, () => handle(req, res, r)) })
+async function handle(req, res, here) {
   const url = new URL(req.url, ORIGIN)
+  here.path = url.pathname
   const method = req.method === 'HEAD' ? 'GET' : req.method
   const ctx = { req, res, url, ip: clientIp(req), params: {}, setCookies: [] }
   try {
@@ -782,6 +818,8 @@ const server = http.createServer(async (req, res) => {
       if (found.renewed) ctx.setCookies.push(sessionCookie(cookies[SESSION_COOKIE]))
     } else if (cookies[SESSION_COOKIE]) ctx.setCookies.push(clearSessionCookie())
     // the form token: the session's, or for a signed-out visitor one kept in its own cookie (double submit)
+    here.look = lookFor(ctx.user, cookies)
+    here.user = ctx.user || null
     if (ctx.session) ctx.csrf = ctx.session.csrf
     else if (/^[\w-]{43}$/.test(cookies[FORM_COOKIE] || '')) ctx.csrf = cookies[FORM_COOKIE]
     else if (method === 'GET') { ctx.csrf = auth.randomToken(); ctx.setCookies.push(formCookie(ctx.csrf)) }
@@ -816,7 +854,7 @@ const server = http.createServer(async (req, res) => {
     log('error', req.method, url.pathname, e?.stack || e)
     page(ctx, 500, views.serverError())
   }
-})
+}
 function timingSafe(a, b) {
   const x = Buffer.from(a), y = Buffer.from(b)
   return x.length === y.length && crypto.timingSafeEqual(x, y)
