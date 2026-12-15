@@ -104,6 +104,13 @@ says something else, this section wins, as the Dec 11 section does. His words ar
     teams and accounts already, so you're building on top of that and adding to that." (5) "we will have a
     CHATBOT UI for the main user flows and that this app will have artifacts."
 
+11. **Owners set the exact model and effort per project** (terminal, the same evening). "we need per-project
+    ability to set custom models (eg fable instead of opus) and effort levels. this is an OWNER level control,
+    not something regular users can change, and when it changes, that's shown in the project settings." The
+    agent's reading of how this sits with point 8: for each step the user picks Inkling or Claude; which Claude
+    model that is (Opus by default, Fable for example) and at what effort is set by an owner for that project,
+    and the project's settings show the user what is in force, read-only.
+
 What this changes in the plans below (the agent's reading, not Bart's words):
 
 - The engine setting no longer picks who runs the whole chat. Opus always runs the loop; the setting picks who
