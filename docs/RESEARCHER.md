@@ -77,6 +77,15 @@ says something else, this section wins, as the Dec 11 section does. His words ar
 7. **Open-ended, not a fixed sheet.** On coding runs as described to him: "you're too literal. It needs to be
    more open ended. It needs to be loose. The agentic loop needs to be more flexible."
 
+8. **One agent, six model settings** (second call, the same evening). One Opus agent talks with the user, plans,
+   analyzes and makes the charts and pages. Reading the sources under it is code calling a model once per
+   source, not a second agent. One settings page, the same for every project, with a model choice for each of
+   six steps: the conversation with the user, finding sources, reading each source, checking the quotes, the
+   analysis, making the charts and pages. Defaults: Inkling 2 Mini for reading each source and checking the
+   quotes, Opus for the other four. The customer can change any of them. Bart: "that's what we just decided."
+   On why the analysis stays on Opus: "It's about the quality of the analysis, the data in the charts, the
+   opinions in the charts."
+
 What this changes in the plans below (the agent's reading, not Bart's words):
 
 - The engine setting no longer picks who runs the whole chat. Opus always runs the loop; the setting picks who
