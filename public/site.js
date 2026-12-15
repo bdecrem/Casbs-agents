@@ -20,62 +20,135 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 })
 
-// - a form with data-stream (the conversation and its upload) is sent with fetch, and the assistant's words are shown
-//   as they arrive; when the turn is over the page reloads to show the answer as saved. Without fetch streaming the
-//   form is sent as usual and the page reloads when the answer is complete.
+// - the conversation: a form with data-send is sent with fetch; the server starts the answer and returns at once, and
+//   the page then shows the answer as it is written. A [data-live] block (an answer being written, after a send, a
+//   reload, or for another member watching) asks the server about once a second for the text so far, with short
+//   requests; when the answer is over the page reloads to show it as saved. Without JavaScript the forms are sent as
+//   usual and a reload shows the answer.
+// - an upload form with data-parts sends each file in parts of about 700 KB (the tunnel in front of the server
+//   refuses larger requests), shows how far each file has got, and then asks for the files to be taken in.
+const goTo = url => {
+  const u = new URL(url, location.href)
+  if (u.pathname === location.pathname) { location.hash = u.hash; location.reload() } else location.href = u.href
+}
+const el = (tag, cls, t) => { const x = document.createElement(tag); if (cls) x.className = cls; if (t) x.textContent = t; return x }
 document.addEventListener('DOMContentLoaded', () => {
+  for (const x of document.querySelectorAll('.js-only')) x.hidden = false
+  for (const x of document.querySelectorAll('.no-js')) x.hidden = true
   const msgs = document.getElementById('msgs')
-  if (msgs && msgs.lastElementChild) msgs.lastElementChild.scrollIntoView({ block: 'start' })
-  if (!window.fetch || !window.ReadableStream || !window.TextDecoder) return
+  const live = document.querySelector('[data-live]')
+  if (live) live.scrollIntoView({ block: 'end' })
+  else if (msgs && msgs.lastElementChild) msgs.lastElementChild.scrollIntoView({ block: 'start' })
+  if (!window.fetch) return
   const text = document.querySelector('textarea[name="text"]')
   if (text) text.addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); text.form.requestSubmit() }
   })
-  for (const form of document.querySelectorAll('form[data-stream]')) {
+  const lock = () => { for (const b of document.querySelectorAll('form[data-send] button, form[data-parts] button')) b.disabled = true }
+  const unlock = () => { for (const b of document.querySelectorAll('form[data-send] button, form[data-parts] button')) b.disabled = false }
+
+  for (const form of document.querySelectorAll('form[data-send]')) {
     form.addEventListener('submit', async e => {
       if (e.defaultPrevented) return
-      const isUpload = form.enctype === 'multipart/form-data'
       const data = new FormData(form)
-      if (isUpload ? !form.querySelector('input[type=file]').files.length : !String(data.get('text') || '').trim()) return
+      if (!String(data.get('text') || '').trim()) return
       e.preventDefault()
-      for (const b of document.querySelectorAll('form[data-stream] button')) b.disabled = true
-      const el = (tag, cls, t) => { const x = document.createElement(tag); if (cls) x.className = cls; if (t) x.textContent = t; return x }
-      const mine = el('div', 'msg msg-person')
-      mine.append(el('p', 'msg-who', 'You'), el('div', 'msg-body'))
-      mine.lastChild.append(el('p', '', isUpload ? `Adding ${form.querySelector('input[type=file]').files.length} file(s) to the library.` : data.get('text')))
-      const agent = el('div', 'msg msg-agent')
-      const steps = el('ul', 'msg-steps')
-      const live = el('div', 'answer live')
-      live.setAttribute('aria-live', 'polite')
-      const wait = el('p', 'muted', isUpload ? 'Reading the files…' : 'Thinking…')
-      agent.append(steps, live, wait)
-      msgs.append(mine, agent)
-      agent.scrollIntoView({ block: 'end' })
-      let back = location.pathname
+      lock()
       try {
-        const res = await fetch(form.action, { method: 'POST', body: isUpload ? data : new URLSearchParams(data),
-          headers: { Accept: 'application/x-ndjson' }, credentials: 'same-origin' })
-        if (!res.ok || !(res.headers.get('content-type') || '').includes('ndjson')) { location.href = res.url || back; return }
-        const reader = res.body.getReader(), dec = new TextDecoder()
-        let buf = '', para = null
-        for (;;) {
-          const { value, done } = await reader.read()
-          if (done) break
-          buf += dec.decode(value, { stream: true })
-          let i
-          while ((i = buf.indexOf('\n')) >= 0) {
-            const line = buf.slice(0, i); buf = buf.slice(i + 1)
-            if (!line) continue
-            const ev = JSON.parse(line)
-            if (ev.t === 'text') { wait.textContent = ''; if (!para) { para = el('p'); live.append(para) } para.textContent += ev.d }
-            else if (ev.t === 'step') { para = null; steps.append(el('li', '', ev.d)); wait.textContent = 'Working…' }
-            else if (ev.t === 'error') { wait.remove(); agent.append(el('p', 'msg-error', ev.d)) }
-            else if (ev.t === 'done') back = ev.url
-          }
+        const res = await fetch(form.action, { method: 'POST', body: new URLSearchParams(data), headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        const j = await res.json()
+        goTo(j.url)
+      } catch { unlock(); form.submit() }
+    })
+  }
+
+  if (live) {
+    const steps = live.querySelector('.msg-steps'), answer = live.querySelector('.answer'), wait = live.querySelector('.live-wait')
+    wait.textContent = 'Writing…'
+    let shown = ''
+    const show = a => {
+      const key = JSON.stringify(a.parts)
+      if (key === shown) return
+      shown = key
+      const near = window.innerHeight + window.scrollY >= document.body.scrollHeight - 200
+      steps.replaceChildren(...a.parts.filter(p => p.t === 'step').map(p => el('li', '', p.d)))
+      const paras = a.parts.filter(p => p.t === 'text').flatMap(p => p.d.split(/\n{2,}/)).filter(t => t.trim())
+      answer.replaceChildren(...paras.map(t => el('p', '', t)))
+      const err = a.parts.filter(p => p.t === 'error').pop()
+      let e = live.querySelector('.msg-error')
+      if (err && !e) { e = el('p', 'msg-error'); wait.before(e) }
+      if (e) e.textContent = err ? err.d : ''
+      if (near) live.scrollIntoView({ block: 'end' })
+    }
+    const poll = async () => {
+      try {
+        const res = await fetch(live.dataset.live, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
+        if (res.ok) {
+          const a = await res.json()
+          if (!a.answering) { location.hash = 'msgs'; location.reload(); return }
+          show(a)
         }
-      } catch { /* the page reload shows what was saved */ }
-      location.href = back + '#msgs'
-      if (location.pathname === back) location.reload()
+      } catch { /* try again */ }
+      setTimeout(poll, 1000)
+    }
+    lock()
+    setTimeout(poll, 300)
+  }
+
+  for (const form of document.querySelectorAll('form[data-parts]')) {
+    form.addEventListener('submit', async e => {
+      if (e.defaultPrevented) return
+      const input = form.querySelector('input[type=file]')
+      const files = [...input.files]
+      if (!files.length) return
+      e.preventDefault()
+      lock()
+      const csrf = form.querySelector('input[name=csrf]').value
+      const begin = form.dataset.parts
+      const list = form.querySelector('.upload-progress')
+      list.hidden = false
+      list.replaceChildren()
+      const mb = n => { const m = n / 1048576; return m < 10 ? m.toFixed(1) : String(Math.round(m)) }
+      const post = (url, fields) => fetch(url, { method: 'POST', body: new URLSearchParams({ csrf, ...fields }), headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      const ids = []
+      for (const f of files) {
+        const li = el('li', '', `${f.name}: waiting`)
+        list.append(li)
+        f.li = li
+      }
+      const fail = (li, msg) => { li.textContent = msg; li.className = 'msg-error'; unlock() }
+      for (const f of files) {
+        const li = f.li
+        let r, j
+        try { r = await post(begin, { name: f.name, size: f.size }); j = await r.json() } catch { return fail(li, `${f.name}: the server could not be reached. Try again.`) }
+        if (!r.ok) return fail(li, j.error || `${f.name} was refused.`)
+        const id = j.id
+        let off = 0, tries = 0
+        const PART = 700 * 1024
+        while (off < f.size) {
+          li.textContent = `${f.name}: ${mb(off)} of ${mb(f.size)} MB`
+          try {
+            r = await fetch(`${begin}/${id}/part?offset=${off}`, { method: 'POST', body: f.slice(off, off + PART),
+              headers: { 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': csrf, Accept: 'application/json' }, credentials: 'same-origin' })
+            j = r.headers.get('content-type')?.includes('json') ? await r.json() : {}
+          } catch { r = null; j = {} }
+          if (r && r.ok) { off = j.received; tries = 0; continue }
+          if (r && r.status === 409 && typeof j.received === 'number') { off = j.received; continue }   // resume where the server is
+          if (++tries > 4) return fail(li, `${f.name} stopped at ${mb(off)} of ${mb(f.size)} MB: ${j.error || 'a part was refused'}. Try again.`)
+          await new Promise(x => setTimeout(x, 1000 * tries))
+          try { const s = await fetch(`${begin}/${id}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (s.ok) off = (await s.json()).received } catch {}
+        }
+        li.textContent = `${f.name}: ${mb(f.size)} of ${mb(f.size)} MB`
+        ids.push(id)
+      }
+      const last = el('li', '', 'Taking the files in…')
+      list.append(last)
+      try {
+        const r = await post(form.dataset.done, { ids: ids.join(',') })
+        const j = await r.json()
+        if (!r.ok) return fail(last, j.error || 'The files could not be taken in.')
+        goTo(j.url)
+      } catch { fail(last, 'The server could not be reached. Try again.') }
     })
   }
 })

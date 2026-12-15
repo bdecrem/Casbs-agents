@@ -98,10 +98,18 @@ function browser(name) {
   b.follow = async r => {
     let to = r.location, page
     for (let i = 0; i < 5; i++) { page = await b.get(to); if (![301, 302, 303, 307, 308].includes(page.status)) break; to = page.location }
-    page.from = r; page.at = to; return page
+    page.from = r; page.at = to
+    // an answer being written: wait for it as the page's script does, then the page as it is after
+    const live = !b.noWait && page.html.match(/data-live="([^"]+)"/)
+    if (live) {
+      for (let i = 0; i < 300; i++) { const a = await b.get(live[1]); if (!JSON.parse(a.html).answering) break; await new Promise(x => setTimeout(x, 50)) }
+      const again = await b.get(to); again.from = r; again.at = to; return again
+    }
+    return page
   }
   b.open = url => b.follow({ location: url })
   b.forget = () => jar.clear()
+  b.cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
   return b
 }
 
@@ -432,12 +440,13 @@ await step('a message to the assistant: answered, sent the way the plan token ne
   const acc = await O.get('/account')
   expect(has(acc, '1,200</strong> of 100 million'), 'use not on the account page')
 })
-await step('streamed turn with a tool: the question is saved, the thinking block is passed back', async () => {
+await step('a turn with a tool, by the page\'s script: the send returns at once, the answer is read as it is written', async () => {
   await O.get(conv)
-  const r = await O.post(`${conv}/send`, { text: 'Please write the question down.' }, { Accept: 'application/x-ndjson' })
-  const lines = r.html.trim().split('\n').map(l => JSON.parse(l))
-  expect(r.headers.get('content-type').includes('ndjson'), 'not a stream')
-  expect(lines.some(l => l.t === 'step' && /question/.test(l.d)) && lines.some(l => l.t === 'text') && lines.at(-1).t === 'done', `events: ${r.html.slice(0, 300)}`)
+  const r = await O.post(`${conv}/send`, { text: 'Please write the question down.' }, { Accept: 'application/json' })
+  expect(r.status === 200 && r.headers.get('content-type').includes('application/json') && JSON.parse(r.html).url === `${conv}#msgs`, `send answered ${r.status} ${r.html.slice(0, 200)}`)
+  const seen = []
+  for (let i = 0; i < 300; i++) { const a = JSON.parse((await O.get(`${conv}/live`)).html); if (!a.answering) break; seen.push(a); await new Promise(x => setTimeout(x, 20)) }
+  expect(seen.length && seen.every(a => a.by === 'Olga Owner'), 'the answer was not there to read while it was written')
   const b = lastCall()
   const thinking = b.messages.flatMap(m => Array.isArray(m.content) ? m.content : []).filter(c => c.type === 'thinking')
   expect(thinking.length >= 2 && thinking.every(t => t.signature?.startsWith('sig-')), 'thinking blocks not passed back')
@@ -459,6 +468,32 @@ await step('the same file again is skipped as a duplicate', async () => {
   await O.get(`${proj}/library`)
   const r = await O.upload(`${proj}/library/upload`, [{ name: 'copy.pdf', data: tinyPdf(['In the busy months the dockers earned twice as much in the season as farm hands,', 'while in January many stood idle for weeks.', 'Wage books survive for eleven years between 1891 and 1908 at the quays.']) }])
   expect(has(r, 'already in the library and was skipped: copy.pdf'), 'duplicate not reported')
+})
+await step('an answer can be read while it is being written, by the sender, on a reload and by another member', async () => {
+  await O.get(conv)
+  const r = await O.post(`${conv}/send`, { text: 'Please write slowly.' }, { Accept: 'application/json' })
+  expect(r.status === 200, `send ${r.status}`)
+  const lengths = []
+  let mid = null, other = null
+  for (let i = 0; i < 200; i++) {
+    const a = JSON.parse((await O.get(`${conv}/live`)).html)
+    if (!a.answering) break
+    const t = a.parts.filter(p => p.t === 'text').map(p => p.d).join('')
+    if (t && !lengths.includes(t.length)) lengths.push(t.length)
+    if (lengths.length === 2 && !mid) { O.noWait = true; mid = await O.get(conv); O.noWait = false; other = JSON.parse((await M.get(`${conv}/live`)).html) }
+    await new Promise(x => setTimeout(x, 150))
+  }
+  expect(lengths.length >= 3, `the text did not grow while it was written: ${lengths}`)
+  expect(mid && /data-live="[^"]+\/live"/.test(mid.html) && has(mid, 'Sentence 1 of a long answer') && !has(mid, 'Sentence 8 of a long answer'), 'a reload mid-answer does not show the text so far')
+  expect(other?.answering && other.by === 'Olga Owner', 'another member cannot watch the answer')
+  const after = await M.get(conv)
+  expect(has(after, 'Sentence 8 of a long answer') && !/data-live=/.test(after.html), 'the finished answer is not on the page')
+  // a second message while one is being written is refused in plain words
+  await O.post(`${conv}/send`, { text: 'Please write slowly.' }, { Accept: 'application/json' })
+  M.noWait = true; const twice = await M.submit(`${conv}/send`, { text: 'Me too.' }); M.noWait = false
+  await O.open(conv)
+  expect(has(twice, 'The assistant is still answering Olga Owner.'), 'a second message was not refused')
+  const x = await N.get(`${conv}/live`); expect(x.status === 404, `outsider live: ${x.status}`)
 })
 await step('search through the assistant: quotes link to the page; a quote not on it is marked', async () => {
   await M.get(conv)
@@ -671,6 +706,40 @@ await step('approvals: nothing waiting is said plainly; a waiting job is approve
   await O.get('/owners/approvals')
   const a = await O.submit(`/owners/approvals/${id}/approve`, {})
   expect(has(a, 'Approved.') && has(a, 'Approved by Olga Owner') && has(a, 'Nothing is waiting.'), 'not approved')
+})
+await step('a file sent in parts arrives whole; parts out of order, too large, or for someone else are refused', async () => {
+  const lib = await O.get(`${proj}/library`)
+  expect(has(lib, 'up to 900 KB at once') && has(lib, 'up to 200 MB in all') && !has(lib, 'MB at once'), 'the library does not say the true limits')
+  const lines = Array.from({ length: 40 }, (_, k) => `Line ${k + 1}: the harbour ledger for a made-up year, sent in parts.`)
+  const pdf = Buffer.concat([tinyPdf(lines), Buffer.from('%' + 'x'.repeat(2_500_000) + '\n')])
+  const start = await O.post(`${proj}/uploads`, { name: 'ledger-in-parts.pdf', size: String(pdf.length) })
+  const { id } = JSON.parse(start.html)
+  expect(start.status === 200 && /^[\w-]{22}$/.test(id), `begin: ${start.status} ${start.html}`)
+  const part = (b, off, data, token = b.csrf) => fetch(`${ORIGIN}${proj}/uploads/${id}/part?offset=${off}`, { method: 'POST', body: data,
+    headers: { 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': token, Origin: ORIGIN, Cookie: b.cookie() } })
+  const P = 700 * 1024
+  let r = await part(O, P, pdf.subarray(P, 2 * P))
+  expect(r.status === 409 && (await r.json()).received === 0, `out of order: ${r.status}`)
+  r = await part(O, 0, Buffer.alloc(1024 * 1024))
+  expect(r.status === 413, `too large: ${r.status}`)
+  r = await part(M, 0, pdf.subarray(0, P))
+  expect(r.status === 404, `someone else's upload: ${r.status}`)
+  r = await part(O, 0, pdf.subarray(0, P), 'x'.repeat(43))
+  expect(r.status === 403, `without the form token: ${r.status}`)
+  const early = await O.post(`${proj}/uploads/done`, { ids: id }, { Accept: 'application/json' })
+  expect(early.status === 409, `taken in before it was whole: ${early.status}`)
+  for (let off = 0; off < pdf.length; off += P) { r = await part(O, off, pdf.subarray(off, off + P)); expect(r.ok, `part at ${off}: ${r.status}`) }
+  expect((await M.post(`${proj}/uploads/done`, { ids: id }, { Accept: 'application/json' })).status === 404, 'another member took the upload in')
+  const big = await O.post(`${proj}/uploads`, { name: 'huge.pdf', size: String(201 * 1048576) })
+  expect(big.status === 413 && /larger than 200 MB/.test(big.html), `over the total: ${big.status}`)
+  const fin = await O.post(`${proj}/uploads/done`, { ids: id }, { Accept: 'application/json' })
+  expect(fin.status === 200 && JSON.parse(fin.html).url === `${proj}/library`, `done: ${fin.status} ${fin.html.slice(0, 200)}`)
+  const after = await O.get(`${proj}/library`)
+  const doc = after.html.match(/href="[^"]+\/library\/(\d+)">ledger-in-parts<\/a>/)
+  expect(doc, 'the file is not in the library')
+  const file = await fetch(`${ORIGIN}${proj}/library/${doc[1]}/file`, { headers: { Cookie: O.cookie() } })
+  expect(Buffer.from(await file.arrayBuffer()).equals(pdf), 'the file that arrived differs from the one sent')
+  expect(!fs.existsSync(path.join(DATA, 'projects', pid, 'uploads', `${id}.part`)), 'the parts were left behind')
 })
 await step('the owner downloads the project database: one consistent SQLite file', async () => {
   const r = await O.get(`${proj}/settings/download`)

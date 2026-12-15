@@ -114,7 +114,9 @@ for (const width of [1440, 390]) {
   await fill(a, '/projects', { name: 'Dock labour and seasonal wages' }, 'Start project')
   const proj = new URL(a.url()).pathname
   await shot(a, `31-project-new${w}`)
-  const say = async text => { await a.fill('textarea[name="text"]', text); await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Send")')]) }
+  // wait until no answer is being written (the page polls and reloads itself when it ends)
+  const settled = async () => { for (let i = 0; i < 120; i++) { await new Promise(r => setTimeout(r, 250)); try { if (await a.evaluate(() => document.readyState === 'complete' && !document.querySelector('[data-live]'))) return } catch {} } }
+  const say = async text => { await a.fill('textarea[name="text"]', text); await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Send")')]); await settled() }
   await say('I study how dockers in harbour towns were paid compared with farm hands, 1890 to 1910.')
   await say('Yes. Please write the question down.')
   await say('Now write a plan.')
@@ -124,6 +126,13 @@ for (const width of [1440, 390]) {
   fs.writeFileSync(path.join(dir, 'ledgers.csv'), 'id,title,year\n1,Quay wage book,1901\n2,Farm accounts,1902\n2,Farm accounts,1902\n3,Short row\n4,Harbour office letters,1905\n')
   await a.setInputFiles('#f-files', [path.join(dir, 'quay-wages-1901.pdf'), path.join(dir, 'ledgers.csv')])
   await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Upload")')])
+  await settled()
+  // an answer being written
+  await a.fill('textarea[name="text"]', 'Please write slowly.')
+  await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Send")')])
+  await new Promise(r => setTimeout(r, 2200))
+  await shot(a, `31-answer-being-written${w}`)
+  await settled()
   await say('Search the library for what it says about dockers.')
   await a.evaluate(() => window.scrollTo(0, 0))
   await shot(a, `32-project-chat${w}`)

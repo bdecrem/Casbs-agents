@@ -15,6 +15,7 @@
 //   "make a bad chart"   -> make_chart naming a column the query does not have (an error back)
 //   "make a page with <t> and <c>" -> make_document (a page placing table t and chart c, a quote, and raw HTML)
 //   "rename output <n>"  -> revise_output with a new title
+//   "write slowly"       -> a long text answer, sent over about 4 seconds
 //   a reading request (system "You read one source") -> submit, with one true quote and one that is on no page
 //   a job report from the app ("Researcher (the app ...") -> a one-line answer
 //   otherwise            -> a short question back
@@ -40,6 +41,7 @@ export async function startFakeClaude() {
       return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'field not allowed on this model' } }))
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' })
+    let slow = false
     const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
     const msgs = body.messages
     const last = msgs[msgs.length - 1]
@@ -73,7 +75,8 @@ export async function startFakeClaude() {
       const said = msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).reverse().find(b => b.type === 'text' && /^[^:\n]{1,100}: /.test(b.text))?.text || ''
       const tool = (name, input) => out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, name, input })
       const online = said.match(/find online (\S+)/i), collect = said.match(/collect (\d+)/i)
-      if (/^Researcher \(the app/.test(said)) out.push({ type: 'text', text: `The collection ended. ${said.slice(said.indexOf(':') + 2, said.indexOf(':') + 120)}` })
+      if (/write slowly/i.test(said)) { slow = true; out.push({ type: 'text', text: Array.from({ length: 8 }, (_, k) => `Sentence ${k + 1} of a long answer, written slowly.`).join(' ') }) }
+      else if (/^Researcher \(the app/.test(said)) out.push({ type: 'text', text: `The collection ended. ${said.slice(said.indexOf(':') + 2, said.indexOf(':') + 120)}` })
       else if (online) {
         out.push({ type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: 'harbour wage records' } })
         out.push({ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', title: 'Wage records', url: online[1], encrypted_content: 'enc', page_age: null }] })
@@ -101,11 +104,11 @@ export async function startFakeClaude() {
     ev('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '' } })
     ev('content_block_delta', { index: 0, delta: { type: 'signature_delta', signature: `sig-${calls.length}` } })
     ev('content_block_stop', { index: 0 })
-    out.forEach((b, k) => {
+    for (const [k, b] of out.entries()) {
       const i = k + 1
       if (b.type === 'text') {
         ev('content_block_start', { index: i, content_block: { type: 'text', text: '' } })
-        for (const part of b.text.match(/.{1,20}/gs)) ev('content_block_delta', { index: i, delta: { type: 'text_delta', text: part } })
+        for (const part of b.text.match(/.{1,20}/gs)) { ev('content_block_delta', { index: i, delta: { type: 'text_delta', text: part } }); if (slow) await new Promise(r => setTimeout(r, 100)) }
       } else if (b.type === 'web_search_tool_result') {
         ev('content_block_start', { index: i, content_block: b })
       } else {
@@ -114,7 +117,7 @@ export async function startFakeClaude() {
         for (let x = 0; x < j.length; x += 30) ev('content_block_delta', { index: i, delta: { type: 'input_json_delta', partial_json: j.slice(x, x + 30) } })
       }
       ev('content_block_stop', { index: i })
-    })
+    }
     ev('message_delta', { delta: { stop_reason: out.some(b => b.type === 'tool_use') ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 200 } })
     ev('message_stop', {})
     res.end()

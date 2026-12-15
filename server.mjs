@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
-import { PORT, ORIGIN, INVITE_DAYS, UPLOAD_MB, APPROVAL_TOKENS } from './lib/config.mjs'
+import { PORT, ORIGIN, INVITE_DAYS, FORM_UPLOAD_KB, APPROVAL_TOKENS } from './lib/config.mjs'
 import { migrate, db } from './lib/db.mjs'
 import * as auth from './lib/auth.mjs'
 import * as teams from './lib/teams.mjs'
@@ -23,11 +23,12 @@ import { storeFor, closeStore } from './lib/research/store.mjs'
 import { ingest } from './lib/research/ingest.mjs'
 import { turn } from './lib/research/agent.mjs'
 import { connected } from './lib/research/claude.mjs'
-import { busy } from './lib/research/busy.mjs'
+import { busy, answers, startAnswer, endAnswer } from './lib/research/busy.mjs'
+import * as parts from './lib/research/parts.mjs'
 import * as jobs from './lib/jobs.mjs'
 import { runCollection } from './lib/research/collect.mjs'
 import { runReading } from './lib/research/read.mjs'
-import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, sameOrigin, clientIp, sendStatic,
+import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, readRaw, sameOrigin, clientIp, sendStatic,
   SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie } from './lib/http.mjs'
 
 class Moved extends Error { constructor(location, status) { super('moved'); this.location = location; this.status = status } }
@@ -54,8 +55,8 @@ if (cmd === 'users') {
 
 // ---- routes
 const routes = []
-const route = (method, pattern, handler, { signedIn = false, upload = false } = {}) =>
-  routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), handler, signedIn, upload })
+const route = (method, pattern, handler, { signedIn = false, upload = false, raw = false } = {}) =>
+  routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), handler, signedIn, upload, raw })
 
 // a local path to return to after signing in, or ''
 const safeNext = n => (typeof n === 'string' && /^\/(?!\/)[\w\-./]*$/.test(n) && n.length < 200 ? n : '')
@@ -395,11 +396,12 @@ const projectOf = ctx => {
 const ownerOfProject = ctx => { const p = projectOf(ctx); if (!p.is_owner_of_project) throw new HttpError(404, 'not found'); return p }
 const conversationOf = (store, cid) => { const c = store.conversation(cid); if (!c) throw new HttpError(404, 'not found'); return c }
 
+const liveOf = key => answers.get(key) || (busy.has(key) ? { by: busy.get(key), parts: [] } : null)
 function projectPage(ctx, p, conv, status = 200, extra = {}) {
   const store = storeFor(p.public_id)
   page(ctx, status, rv.project({ ...view(ctx), project: p, setup: store.setup(), counts: store.counts(), conversations: store.conversations(), conv,
     messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], store, connected: connected(),
-    busyBy: conv ? busy.get(`${p.public_id}:${conv.id}`) : null, jobs: jobsView(p), ...extra }))
+    live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, jobs: jobsView(p), ...extra }))
 }
 const B = '/:person/:project'
 route('GET', B, ctx => {
@@ -418,60 +420,98 @@ route('POST', `${B}/chat`, ctx => {
   redirect(ctx.res, `${p.path}/chat/${cid}`)
 }, { signedIn: true })
 
-// A turn of the conversation. With JavaScript the browser asks for a stream (one JSON object a line) and shows Claude's
-// words as they come; without it, the form waits for the whole answer and the page reloads.
-function streamTo(ctx) {
-  const wants = String(ctx.req.headers.accept || '').includes('application/x-ndjson')
-  if (!wants) return null
-  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })
-  let open = true
-  ctx.res.on('close', () => { open = false })
-  const send = ev => { if (open) ctx.res.write(JSON.stringify(ev) + '\n') }
-  const beat = setInterval(() => send({ t: 'wait' }), 10e3)
-  return { send, end: url => { clearInterval(beat); send({ t: 'done', url }); if (open) ctx.res.end() } }
+// A turn of the conversation. The POST starts the answer and returns at once; the answer is written in the
+// background into answers (lib/research/busy.mjs), and the page asks for it about once a second at
+// /chat/<cid>/live (short requests, each answered at once). A reload in the middle of an answer, or a second member
+// watching, uses the same path. Without JavaScript the page says the answer is being written; a reload shows it.
+const wantsJson = ctx => String(ctx.req.headers.accept || '').includes('application/json')
+function sendJson(ctx, status, obj) {
+  const body = Buffer.from(JSON.stringify(obj))
+  ctx.res.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store',
+    ...(ctx.setCookies?.length ? { 'Set-Cookie': ctx.setCookies } : {}) })
+  ctx.res.end(body)
 }
-async function runTurn(ctx, p, cid, text) {
+// after a POST from the page's script: the flash for the next page, and where to go
+function finish(ctx, url, message) {
+  if (!wantsJson(ctx)) return message ? done(ctx, url, message) : redirect(ctx.res, url)
+  if (message) auth.setFlash(ctx.session.id, message)
+  sendJson(ctx, 200, { url })
+}
+// starts an answer in the background; returns a reason when one is already being written
+function startTurn(p, user, cid, text) {
   const key = `${p.public_id}:${cid}`
-  const back = `${p.path}/chat/${cid}`
-  if (busy.has(key)) {
-    const s = streamTo(ctx)
-    const msg = `The assistant is still answering ${busy.get(key)}. Wait for that answer, then send yours.`
-    if (s) { s.send({ t: 'error', d: msg }); return s.end(back) }
-    return done(ctx, back, msg)
-  }
-  busy.set(key, ctx.user.name)
-  const s = streamTo(ctx)
-  try { await turn({ store: storeFor(p.public_id), project: p, user: ctx.user, cid, text, emit: s ? s.send : undefined }) }
-  finally { busy.delete(key) }
-  if (s) return s.end(back)
-  redirect(ctx.res, `${back}#msgs`)
+  if (busy.has(key)) return `The assistant is still answering ${busy.get(key)}. Wait for that answer, then send yours.`
+  const emit = startAnswer(key, user.name)
+  turn({ store: storeFor(p.public_id), project: p, user, cid, text, emit })
+    .catch(e => { log('turn failed', p.public_id, cid, e?.stack || e); storeFor(p.public_id).addMessage(cid, { role: 'assistant', kind: 'error', shown: 'Something went wrong while Claude was answering. Try again.', api: 0 }) })
+    .finally(() => endAnswer(key))
+  return null
 }
 const ensureConversation = (ctx, p) => ctx.params.cid ? conversationOf(storeFor(p.public_id), ctx.params.cid).id : storeFor(p.public_id).newConversation(ctx.user.name)
 async function sendHandler(ctx) {
   const p = projectOf(ctx)
   const text = String(ctx.form.text || '').replace(/\r/g, '').trim().slice(0, 20000)
   const cid = ensureConversation(ctx, p)
-  if (!text) return done(ctx, `${p.path}/chat/${cid}`, 'Write a message first.')
-  if (!connected()) return done(ctx, `${p.path}/chat/${cid}`, 'The assistant is not connected on this server yet.')
-  await runTurn(ctx, p, cid, text)
+  const back = `${p.path}/chat/${cid}`
+  if (!text) return finish(ctx, back, 'Write a message first.')
+  if (!connected()) return finish(ctx, back, 'The assistant is not connected on this server yet.')
+  const refused = startTurn(p, ctx.user, cid, text)
+  finish(ctx, `${back}#msgs`, refused)
 }
 route('POST', `${B}/send`, sendHandler, { signedIn: true })
 route('POST', `${B}/chat/:cid/send`, sendHandler, { signedIn: true })
-
-// uploads: from the conversation (the assistant then reports on them) or from the library page
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-async function uploadHandler(ctx, fromChat) {
+// the answer being written in a conversation, for the page to show as it grows
+route('GET', `${B}/chat/:cid/live`, ctx => {
   const p = projectOf(ctx)
+  const c = conversationOf(storeFor(p.public_id), ctx.params.cid)
+  const a = liveOf(`${p.public_id}:${c.id}`)
+  sendJson(ctx, 200, a ? { answering: true, by: a.by, parts: a.parts } : { answering: false })
+}, { signedIn: true })
+
+// uploads: from the conversation (the assistant then reports on them) or from the library page. The page's script
+// sends each file in parts (lib/research/parts.mjs) and then asks for them to be taken in; the plain form, without
+// JavaScript, sends small files in one request.
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+async function takeIn(ctx, p, files, fromChat) {
   const store = storeFor(p.public_id)
-  const files = (ctx.files || []).filter(f => f.field === 'files')
   const cid = fromChat ? ensureConversation(ctx, p) : null
   const back = fromChat ? `${p.path}/chat/${cid}` : `${p.path}/library`
-  if (!files.length) return done(ctx, back, 'Choose one or more files first.')
+  if (!files.length) return finish(ctx, back, 'Choose one or more files first.')
   const r = await ingest(store, files, ctx.user.name)
   log('upload', p.public_id, files.length)
-  if (fromChat && connected()) return runTurn(ctx, p, cid, `I added ${plural(files.length, 'file')} to the library: ${files.map(f => f.filename).join(', ').slice(0, 1500)}.`)
-  done(ctx, back, r.summary)
+  if (fromChat && connected()) return finish(ctx, `${back}#msgs`, startTurn(p, ctx.user, cid, `I added ${plural(files.length, 'file')} to the library: ${files.map(f => f.filename).join(', ').slice(0, 1500)}.`))
+  finish(ctx, back, r.summary)
 }
+const uploadHandler = (ctx, fromChat) => takeIn(ctx, projectOf(ctx), (ctx.files || []).filter(f => f.field === 'files'), fromChat)
+// a new upload in parts: { name, size } -> { id }
+route('POST', `${B}/uploads`, ctx => {
+  const p = projectOf(ctx)
+  try { sendJson(ctx, 200, parts.begin(p.public_id, ctx.user.id, ctx.form.name, ctx.form.size)) }
+  catch (e) { if (e instanceof parts.PartError) return sendJson(ctx, e.status, { error: e.message }); throw e }
+}, { signedIn: true })
+const uploadOf = (ctx, p) => { const u = parts.find(p.public_id, ctx.user.id, ctx.params.id); if (!u) throw new HttpError(404, 'not found'); return u }
+// how much of an upload has arrived (to resume)
+route('GET', `${B}/uploads/:id`, ctx => { const p = projectOf(ctx); const u = uploadOf(ctx, p); sendJson(ctx, 200, { received: u.received, size: u.size }) }, { signedIn: true })
+// one part: the raw bytes, at ?offset=<bytes received so far>
+route('POST', `${B}/uploads/:id/part`, ctx => {
+  const p = projectOf(ctx)
+  const u = uploadOf(ctx, p)
+  try { sendJson(ctx, 200, parts.add(p.public_id, u, ctx.url.searchParams.get('offset'), ctx.body)) }
+  catch (e) { if (e instanceof parts.PartError) return sendJson(ctx, e.status, { error: e.message, ...e.extra }); throw e }
+}, { signedIn: true, raw: true })
+// take the finished uploads in: ids=<id>,<id>; from the conversation (cid) or the library
+async function finishUploads(ctx, fromChat) {
+  const p = projectOf(ctx)
+  const ups = String(ctx.form.ids || '').split(',').filter(Boolean).slice(0, 200).map(id => uploadOf({ ...ctx, params: { ...ctx.params, id } }, p))
+  let files
+  try { files = parts.take(p.public_id, ups) }
+  catch (e) { if (e instanceof parts.PartError) return sendJson(ctx, e.status, { error: e.message }); throw e }
+  try { await takeIn(ctx, p, files, fromChat) }
+  finally { for (const u of ups) parts.remove(p.public_id, u.id) }
+}
+route('POST', `${B}/uploads/done`, ctx => finishUploads(ctx, false), { signedIn: true })
+route('POST', `${B}/chat/:cid/uploads/done`, ctx => finishUploads(ctx, true), { signedIn: true })
+route('POST', `${B}/uploads/done-chat`, ctx => finishUploads(ctx, true), { signedIn: true })
 route('POST', `${B}/upload`, ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
 route('POST', `${B}/chat/:cid/upload`, ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
 route('POST', `${B}/library/upload`, ctx => uploadHandler(ctx, false), { signedIn: true, upload: true })
@@ -752,7 +792,8 @@ const server = http.createServer(async (req, res) => {
     if (method === 'POST') {
       // every state change: from our own origin, with the form's token
       if (!sameOrigin(req)) { log('refused: origin', req.headers.origin || req.headers.referer || '(none)', url.pathname); return page(ctx, 403, views.refused()) }
-      if (r.upload) { const m = await readMultipart(req, UPLOAD_MB * 1048576); ctx.form = m.fields; ctx.files = m.files }
+      if (r.upload) { const m = await readMultipart(req, FORM_UPLOAD_KB * 1024); ctx.form = m.fields; ctx.files = m.files }
+      else if (r.raw) { ctx.body = await readRaw(req, parts.PART_MAX); ctx.form = { csrf: String(req.headers['x-csrf-token'] || '') } }
       else ctx.form = await readForm(req)
       const sent = String(ctx.form.csrf || '')
       if (!ctx.csrf || sent.length !== ctx.csrf.length || !timingSafe(sent, ctx.csrf)) { log('refused: form token', url.pathname); return page(ctx, 403, views.refused()) }
@@ -782,5 +823,7 @@ function timingSafe(a, b) {
 server.headersTimeout = 30e3
 server.requestTimeout = 15 * 60e3     // an upload of many PDFs can take minutes
 jobs.registerRunner('collect', runCollection)
+setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3600e3).unref()
+parts.sweep()
 jobs.registerRunner('read', runReading)
 server.listen(PORT, () => { log(`CASBS Agents on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs() })
