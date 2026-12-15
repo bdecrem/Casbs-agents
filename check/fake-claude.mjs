@@ -8,6 +8,9 @@
 //   contains "propose"   -> calls propose_sources          contains "search" -> calls search_library for "dockers"
 //   contains "added"     -> calls upload_report (the message the app writes after an upload)
 //   contains "query"     -> calls sql
+//   "find online <url>"  -> a web search (server tool, with its result), then propose_sources with that address
+//   "collect <id>"       -> calls start_collection for that source
+//   a job report from the app ("Researcher (the app ...") -> a one-line answer
 //   otherwise            -> a short question back
 // After a tool result it answers in text; after a search it quotes the first hit's page with a link.
 import http from 'node:http'
@@ -45,6 +48,8 @@ export async function startFakeClaude() {
         const h = r.hits?.[0]
         text = h ? `The library has it: "${h.snippet.split(' ').slice(2, 8).join(' ')}" [p. ${h.page}](doc:${h.doc_id}#${h.page}). And "words that are on no page at all" [p. 1](doc:${h.doc_id}#1).`
           : 'The library has nothing on that.'
+      } else if (prev?.name === 'start_collection') {
+        text = result.is_error ? `I could not start it: ${result.content}` : 'The collection has started. I will tell you when it ends.'
       } else if (prev?.name === 'upload_report') {
         const r = JSON.parse(result.content)
         text = `Here is what came in. ${r[0]?.summary || ''}`
@@ -53,7 +58,15 @@ export async function startFakeClaude() {
     } else {
       const said = msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).reverse().find(b => b.type === 'text' && /^[^:\n]{1,100}: /.test(b.text))?.text || ''
       const tool = (name, input) => out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, name, input })
-      if (/question/i.test(said)) tool('save_question', { question: 'How did dockers in harbour towns earn next to farm hands, 1890-1910, for a book chapter on seasonal labour?' })
+      const online = said.match(/find online (\S+)/i), collect = said.match(/collect (\d+)/i)
+      if (/^Researcher \(the app/.test(said)) out.push({ type: 'text', text: `The collection ended. ${said.slice(said.indexOf(':') + 2, said.indexOf(':') + 120)}` })
+      else if (online) {
+        out.push({ type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: 'harbour wage records' } })
+        out.push({ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', title: 'Wage records', url: online[1], encrypted_content: 'enc', page_age: null }] })
+        tool('propose_sources', { sources: [{ title: 'Harbour wage records online', kind: 'website', location: online[1], why: 'Wage tables by year.', estimate: 'a few files', count: 3, online: 'yes', links: [online[1]] }] })
+      }
+      else if (collect) tool('start_collection', { sources: [Number(collect[1])], max_files: 10 })
+      else if (/question/i.test(said)) tool('save_question', { question: 'How did dockers in harbour towns earn next to farm hands, 1890-1910, for a book chapter on seasonal labour?' })
       else if (/plan/i.test(said)) tool('save_plan', { plan: '- Collect the quay wage books.\n- Read each for weekly pay by season.\n- Make a table by year.' })
       else if (/propose/i.test(said)) tool('propose_sources', { sources: [
         { title: 'Quay wage books, 1891-1908', kind: 'archive', location: 'City archive, harbour office collection', why: 'Weekly pay by name and season.', estimate: 'about 40 volumes' },
@@ -73,8 +86,10 @@ export async function startFakeClaude() {
       if (b.type === 'text') {
         ev('content_block_start', { index: i, content_block: { type: 'text', text: '' } })
         for (const part of b.text.match(/.{1,20}/gs)) ev('content_block_delta', { index: i, delta: { type: 'text_delta', text: part } })
+      } else if (b.type === 'web_search_tool_result') {
+        ev('content_block_start', { index: i, content_block: b })
       } else {
-        ev('content_block_start', { index: i, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } })
+        ev('content_block_start', { index: i, content_block: { type: b.type, id: b.id, name: b.name, input: {} } })
         const j = JSON.stringify(b.input)
         for (let x = 0; x < j.length; x += 30) ev('content_block_delta', { index: i, delta: { type: 'input_json_delta', partial_json: j.slice(x, x + 30) } })
       }

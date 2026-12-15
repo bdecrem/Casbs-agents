@@ -4,6 +4,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import net from 'node:net'
+import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
@@ -14,10 +15,26 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'casbs-agents-check-'))
 const port = await new Promise(r => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)) }) })
 const ORIGIN = `http://localhost:${port}`
 const fake = await startFakeClaude()
+// a small web site to collect from: a page listing three files (one of them barred by robots.txt), a refused address
+const site = http.createServer((req, res) => {
+  const send = (status, type, body) => { res.writeHead(status, { 'content-type': type }); res.end(body) }
+  site.hits.push(req.url)
+  if (req.url === '/robots.txt') return send(200, 'text/plain', 'User-agent: *\nDisallow: /private/\n')
+  if (req.url === '/records') return send(200, 'text/html', `<html><head><title>Harbour records</title></head><body><nav>Menu</nav><h1>Records</h1>
+    <ul><li><a href="/files/wages-1901.pdf">Wages 1901</a></li><li><a href="files/ships.csv">Ships</a></li><li><a href="/private/secret.pdf">Kept</a></li></ul></body></html>`)
+  if (req.url === '/files/wages-1901.pdf') return send(200, 'application/pdf', tinyPdf(['Quay wages for 1901', 'A docker earned twenty shillings a week in summer.']))
+  if (req.url === '/files/ships.csv') return send(200, 'text/csv', 'ship,year,tons\nAurora,1901,300\nHope,1902,450\n')
+  if (req.url === '/notes') return send(200, 'text/html', `<html><head><title>Notes on the quays</title><script>evil()</script></head><body><p>${'The dockers of the harbour worked by the tide. '.repeat(40)}</p></body></html>`)
+  send(403, 'text/plain', 'no')
+})
+site.hits = []
+await new Promise(r => site.listen(0, '127.0.0.1', r))
+const SITE = `http://127.0.0.1:${site.address().port}`
 const TOKEN_FILE = path.join(DATA, 'claude-token')
 fs.writeFileSync(TOKEN_FILE, 'fake-token\n', { mode: 0o600 })
 const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN, CASBS_AGENTS_TRUST_PROXY: '1',
-  CASBS_AGENTS_OWNERS: 'owner@example.org', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: TOKEN_FILE }
+  CASBS_AGENTS_OWNERS: 'owner@example.org', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: TOKEN_FILE,
+  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50' }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
 let serverLog = ''
 server.stdout.on('data', d => { serverLog += d })
@@ -470,6 +487,39 @@ await step('proposed sources: members approve or decline; outsiders cannot; the 
   const told = lastCall().messages.at(-1).content.map(c => c.text || '').join(' ')
   expect(/approved the proposed source "Quay wage books/.test(told) && /declined/.test(told), 'the agent was not told')
 })
+await step('collecting: the agent searches the web and proposes; only approved sources are collected, politely', async () => {
+  await M.get(conv)
+  const r = await M.submit(`${conv}/send`, { text: `Please find online ${SITE}/records` })
+  expect(has(r, 'Searched the web for') && has(r, 'Harbour wage records online') && has(r, 'Online'), 'no web search or proposal')
+  const id = [...r.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1)
+  // not approved yet: the agent is refused
+  const early = await M.submit(`${conv}/send`, { text: `Now collect ${id}` })
+  expect(has(early, 'I could not start it') && has(early, 'not approved yet'), 'collected without approval')
+  expect(!site.hits.includes('/records'), 'fetched before approval')
+  await M.submit(`${proj}/sources/${id}/approve`, {})
+  await M.get(conv)
+  const go = await M.submit(`${conv}/send`, { text: `Now collect ${id}` })
+  expect(has(go, 'The collection has started') && has(go, 'Collection 1'), 'not started')
+  let job
+  for (let i = 0; i < 100; i++) { job = await M.get(`${proj}/jobs/1`); if (/Finished/.test(job.html)) break; await new Promise(r => setTimeout(r, 100)) }
+  expect(has(job, 'Finished') && has(job, '1 PDF (1 page)') && has(job, '1 spreadsheet'), `job: ${job.html.match(/<h1[\s\S]*?<\/section>/)?.[0]?.slice(0, 600)}`)
+  expect(has(job, 'barred by the site') || has(job, 'robots.txt'), 'the robots.txt refusal is not listed')
+  expect(site.hits.includes('/robots.txt') && !site.hits.includes('/private/secret.pdf'), `hits: ${site.hits}`)
+  const lib = await M.get(`${proj}/library`)
+  expect(has(lib, 'From 127.0.0.1, collection 1') && has(lib, 'wages-1901.pdf'), 'library does not show where it came from')
+  // the agent tells the conversation when it ends
+  let c
+  for (let i = 0; i < 50; i++) { c = await M.get(conv); if (/The collection ended/.test(c.html)) break; await new Promise(r => setTimeout(r, 100)) }
+  expect(has(c, 'The collection ended') && has(c, 'Collection 1 (Harbour wage records online) has finished'), 'no report in the conversation')
+  // outsiders cannot see the job; a refused site stops; a web page comes in as text
+  expect((await N.get(`${proj}/jobs/1`)).status === 404, 'outsider sees the job')
+})
+await step('collecting: addresses that are not public are refused', async () => {
+  process.env.CASBS_AGENTS_ORIGIN = ORIGIN; process.env.CASBS_AGENTS_DATA = DATA
+  const { checkUrl } = await import('../lib/research/fetcher.mjs')
+  for (const u of ['http://127.0.0.1:9/', 'http://10.1.2.3/', 'http://[::1]/', 'http://169.254.169.254/latest', 'file:///etc/passwd', 'http://user:pw@example.org/', 'http://[::ffff:127.0.0.1]/'])
+    expect(await checkUrl(u).then(() => false, () => true), `${u} was allowed`)
+})
 await step('the plan: written by the agent, signed off by a member', async () => {
   await M.get(conv)
   const r = await M.submit(`${conv}/send`, { text: 'Write a plan.' })
@@ -496,7 +546,7 @@ await step('approvals: nothing waiting is said plainly; a waiting job is approve
   expect(has(empty, 'Nothing is waiting.'), 'empty state missing')
   const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
   const p = main.prepare('SELECT id FROM projects WHERE public_id = ?').get(pid)
-  main.prepare("INSERT INTO jobs (project_id, user_id, kind, description, estimate_tokens, created_at) VALUES (?, 1, 'read', 'Read 2,000 papers', 60000000, ?)").run(p.id, new Date().toISOString())
+  main.prepare("INSERT INTO jobs (project_id, n, user_id, kind, lane, title, spec, estimate_tokens, status, created_at) VALUES (?, 99, 1, 'read', 'claude', 'Read 2,000 papers', '{}', 60000000, 'waiting', ?)").run(p.id, new Date().toISOString())
   main.close()
   const w = await O.get('/owners/approvals')
   expect(has(w, 'Read 2,000 papers') && has(w, '60 million'), 'job not listed')
@@ -579,6 +629,7 @@ await step('delete the project: wrong name refused, then gone with its folder', 
 
 server.kill()
 fake.close()
+site.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 if (failed) { console.log(`\n${failed} failed. Server log:\n${serverLog}`); process.exit(1) }
 console.log('\nall steps passed')

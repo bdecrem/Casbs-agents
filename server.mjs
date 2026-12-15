@@ -19,6 +19,9 @@ import { storeFor, closeStore } from './lib/research/store.mjs'
 import { ingest } from './lib/research/ingest.mjs'
 import { turn } from './lib/research/agent.mjs'
 import { connected } from './lib/research/claude.mjs'
+import { busy } from './lib/research/busy.mjs'
+import * as jobs from './lib/jobs.mjs'
+import { runCollection } from './lib/research/collect.mjs'
 import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, sameOrigin, clientIp, sendStatic,
   SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie } from './lib/http.mjs'
 
@@ -367,7 +370,6 @@ const projectOf = ctx => {
 }
 const ownerOfProject = ctx => { const p = projectOf(ctx); if (!p.is_owner_of_project) throw new HttpError(404, 'not found'); return p }
 const conversationOf = (store, cid) => { const c = store.conversation(cid); if (!c) throw new HttpError(404, 'not found'); return c }
-const busy = new Map()          // "<project>:<conversation>" -> the name of the person whose message is being answered
 
 function projectPage(ctx, p, conv, status = 200, extra = {}) {
   const store = storeFor(p.public_id)
@@ -477,7 +479,8 @@ route('GET', `${B}/library`, ctx => {
   const p = projectOf(ctx)
   const store = storeFor(p.public_id)
   const q = String(ctx.url.searchParams.get('q') || '').slice(0, 200)
-  page(ctx, 200, rv.library({ ...view(ctx), project: p, docs: store.documents(), uploads: store.uploads(), q, results: q ? store.search(q, 50) : null, counts: store.counts() }))
+  page(ctx, 200, rv.library({ ...view(ctx), project: p, docs: store.documents(), uploads: store.uploads(), q, results: q ? store.search(q, 50) : null, counts: store.counts(),
+    jobNos: new Map(jobs.jobsOf(p.id, 1000).map(j => [j.id, j.n])) }))
 }, { signedIn: true })
 route('GET', `${B}/library/:doc`, ctx => {
   const p = projectOf(ctx)
@@ -488,7 +491,7 @@ route('GET', `${B}/library/:doc`, ctx => {
   const n = Number(ctx.url.searchParams.get('page')) || (all[0]?.page ?? 1)
   const pg = all.find(x => x.page === n) || null
   const idx = all.findIndex(x => x.page === n)
-  const total = d.kind === 'pdf' ? d.pages : { prev: idx > 0 ? all[idx - 1].page : 0, next: idx >= 0 && idx < all.length - 1 ? all[idx + 1].page : 0 }
+  const total = d.kind !== 'table' ? d.pages : { prev: idx > 0 ? all[idx - 1].page : 0, next: idx >= 0 && idx < all.length - 1 ? all[idx + 1].page : 0 }
   page(ctx, 200, rv.reader({ ...view(ctx), project: p, doc: d, page: n, total, text: pg ? pg.text : null, quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600) }))
 }, { signedIn: true })
 route('GET', `${B}/library/:doc/file`, ctx => {
@@ -500,6 +503,23 @@ route('GET', `${B}/library/:doc/file`, ctx => {
   ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/octet-stream', 'Content-Length': f.data.length, 'Cache-Control': 'no-store',
     'Content-Disposition': `attachment; filename="${f.filename.replace(/[^\w.\- ]+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.filename)}` })
   ctx.res.end(Buffer.from(f.data))
+}, { signedIn: true })
+
+// jobs: collections and reading jobs, with where each stands
+const withLine = j => ['queued', 'running'].includes(j.status) ? { ...j, line: jobs.placeInLine(j) } : j
+const jobsView = p => jobs.jobsOf(p.id, 10).map(withLine)
+const jobOf = (ctx, p) => { const j = jobs.jobOf(p.id, ctx.params.n); if (!j) throw new HttpError(404, 'not found'); return j }
+route('GET', `${B}/jobs/:n`, ctx => {
+  const p = projectOf(ctx)
+  const j = jobOf(ctx, p)
+  page(ctx, 200, rv.job({ ...view(ctx), project: p, job: withLine(j), items: storeFor(p.public_id).items(j.id) }))
+}, { signedIn: true })
+route('POST', `${B}/jobs/:n/cancel`, ctx => {
+  const p = projectOf(ctx)
+  const j = jobOf(ctx, p)
+  if (!jobs.cancelJob(j)) return done(ctx, `${p.path}/jobs/${j.n}`, 'This job has already ended.')
+  storeFor(p.public_id).addNote(`${ctx.user.name} stopped ${j.kind === 'collect' ? 'collection' : 'reading job'} ${j.n} (${j.title}).`)
+  done(ctx, `${p.path}/jobs/${j.n}`, j.status === 'running' ? 'The job stops after the item it is on.' : 'The job is stopped.')
 }, { signedIn: true })
 
 // outputs: the agent makes none yet (slice E)
@@ -605,7 +625,6 @@ route('POST', '/:person', ctx => {
   redirect(ctx.res, p.path)
 }, { signedIn: true })
 
-const jobsView = () => []
 
 // ---- helpers for handlers
 function page(ctx, status, htmlString, headers = {}) {
@@ -681,4 +700,5 @@ function timingSafe(a, b) {
 }
 server.headersTimeout = 30e3
 server.requestTimeout = 15 * 60e3     // an upload of many PDFs can take minutes
-server.listen(PORT, () => log(`CASBS Agents on http://localhost:${PORT} (public address ${ORIGIN})`))
+jobs.registerRunner('collect', runCollection)
+server.listen(PORT, () => { log(`CASBS Agents on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs() })

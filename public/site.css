@@ -247,6 +247,9 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .msg-steps { list-style: none; margin: -8px 0 0; padding: 0; font-size: 15px; color: var(--muted); }
 .msg-steps:empty { display: none; }
 .msg-steps li + li { margin-top: 2px; }
+.msg-event { margin: 0; font-size: 15px; color: var(--muted); }
+.proposal-links { list-style: none; margin: 4px 0 0; padding: 0; font-size: 15px; overflow-wrap: anywhere; }
+.job-items td { overflow-wrap: anywhere; }
 .msg-error { color: var(--error); font-weight: 600; margin-top: 8px; }
 .answer { overflow-wrap: anywhere; }
 .answer p, .answer ul, .answer ol, .answer blockquote, .answer .table-wrap { margin: 0 0 16px; }

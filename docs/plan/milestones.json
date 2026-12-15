@@ -5,22 +5,56 @@
       "name": "Part 1: Researcher",
       "can": "Fellows do their research with an assistant over their own sources.",
       "pieces": [
-        { "name": "Accounts and teams", "state": "done", "date": "2026-12-11", "commit": "d553e7c",
-          "can": "People make an account, start a team and invite colleagues with a link." },
-        { "name": "Projects, owners and limits", "state": "done", "date": "2026-12-14", "commit": "9a6eef3",
-          "can": "A fellow starts a project and adds team members. Owners set each person's monthly Claude allowance and each project's model and effort." },
-        { "name": "The chat, setup and library", "state": "done", "date": "2026-12-14", "commit": "9a6eef3",
-          "can": "A fellow describes the research to the assistant, which writes the question and plan; uploaded files are searchable page by page and quotes link to their page." },
-        { "name": "Addresses", "state": "done", "date": "2026-12-14", "commit": "ad34e98",
-          "can": "Every person and project has a readable address, /person/project, and old links keep working." },
-        { "name": "Collecting from the web with sign-off", "state": "in progress", "date": "2026-12-14",
-          "can": "The assistant proposes sources; the ones a member approves are fetched into the library." },
-        { "name": "Reading each source, with quote checks and approvals", "state": "not started",
-          "can": "The assistant reads every source with the same brief and returns a table, each quote checked against its page; large jobs wait for an owner." },
-        { "name": "Tables, charts and pages", "state": "not started",
-          "can": "The assistant makes tables, charts and pages a fellow can open and share with the team." },
-        { "name": "Email when a job is done", "state": "not started",
-          "can": "A fellow can leave a long job and get an email when it ends." }
+        {
+          "name": "Accounts and teams",
+          "state": "done",
+          "date": "2026-12-11",
+          "commit": "d553e7c",
+          "can": "People make an account, start a team and invite colleagues with a link."
+        },
+        {
+          "name": "Projects, owners and limits",
+          "state": "done",
+          "date": "2026-12-14",
+          "commit": "9a6eef3",
+          "can": "A fellow starts a project and adds team members. Owners set each person's monthly Claude allowance and each project's model and effort."
+        },
+        {
+          "name": "The chat, setup and library",
+          "state": "done",
+          "date": "2026-12-14",
+          "commit": "9a6eef3",
+          "can": "A fellow describes the research to the assistant, which writes the question and plan; uploaded files are searchable page by page and quotes link to their page."
+        },
+        {
+          "name": "Addresses",
+          "state": "done",
+          "date": "2026-12-14",
+          "commit": "ad34e98",
+          "can": "Every person and project has a readable address, /person/project, and old links keep working."
+        },
+        {
+          "name": "Collecting from the web with sign-off",
+          "state": "done",
+          "date": "2026-12-14",
+          "can": "The assistant searches the web and proposes sources; the ones a member approves are fetched into the library as a job people can leave, politely and only from public addresses."
+        },
+        {
+          "name": "Reading each source, with quote checks and approvals",
+          "state": "in progress",
+          "can": "The assistant reads every source with the same brief and returns a table, each quote checked against its page; large jobs wait for an owner.",
+          "date": "2026-12-14"
+        },
+        {
+          "name": "Tables, charts and pages",
+          "state": "not started",
+          "can": "The assistant makes tables, charts and pages a fellow can open and share with the team."
+        },
+        {
+          "name": "Email when a job is done",
+          "state": "not started",
+          "can": "A fellow can leave a long job and get an email when it ends."
+        }
       ]
     },
     {
@@ -35,15 +69,71 @@
     }
   ],
   "documents": [
-    { "name": "v3", "title": "Plan v3", "date": "2026-12-14", "by": "Written from Bart's Dec 14 decisions; Parts 2 and 3 by Luke", "current": true,
-      "files": [{ "file": "v3-plan-2026-12-14.md" }] },
-    { "name": "addresses", "title": "Addresses", "date": "2026-12-14", "by": "Bart",
-      "files": [{ "file": "addresses.md" }] },
-    { "name": "v2", "title": "Plan v2", "date": "2026-12-13", "by": "Luke (scope) and Bart (build plan)",
-      "files": [{ "file": "v2-researcher-2026-12-13.md", "label": "Scope" }, { "file": "v2-build-plan-2026-12-13.md", "label": "Build plan" }] },
-    { "name": "v1", "title": "Plan v1", "date": "2026-12-11", "by": "Bart",
-      "files": [{ "file": "v1-researcher-2026-12-11.md" }] },
-    { "name": "living", "title": "The working files as they are today", "by": "Bart and Luke, still changing", "live": true,
-      "files": [{ "file": "../RESEARCHER.md", "label": "RESEARCHER.md" }, { "file": "../BUILD-PLAN.md", "label": "BUILD-PLAN.md" }] }
+    {
+      "name": "v3",
+      "title": "Plan v3",
+      "date": "2026-12-14",
+      "by": "Written from Bart's Dec 14 decisions; Parts 2 and 3 by Luke",
+      "current": true,
+      "files": [
+        {
+          "file": "v3-plan-2026-12-14.md"
+        }
+      ]
+    },
+    {
+      "name": "addresses",
+      "title": "Addresses",
+      "date": "2026-12-14",
+      "by": "Bart",
+      "files": [
+        {
+          "file": "addresses.md"
+        }
+      ]
+    },
+    {
+      "name": "v2",
+      "title": "Plan v2",
+      "date": "2026-12-13",
+      "by": "Luke (scope) and Bart (build plan)",
+      "files": [
+        {
+          "file": "v2-researcher-2026-12-13.md",
+          "label": "Scope"
+        },
+        {
+          "file": "v2-build-plan-2026-12-13.md",
+          "label": "Build plan"
+        }
+      ]
+    },
+    {
+      "name": "v1",
+      "title": "Plan v1",
+      "date": "2026-12-11",
+      "by": "Bart",
+      "files": [
+        {
+          "file": "v1-researcher-2026-12-11.md"
+        }
+      ]
+    },
+    {
+      "name": "living",
+      "title": "The working files as they are today",
+      "by": "Bart and Luke, still changing",
+      "live": true,
+      "files": [
+        {
+          "file": "../RESEARCHER.md",
+          "label": "RESEARCHER.md"
+        },
+        {
+          "file": "../BUILD-PLAN.md",
+          "label": "BUILD-PLAN.md"
+        }
+      ]
+    }
   ]
 }

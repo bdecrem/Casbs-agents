@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
 import net from 'node:net'
+import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startFakeClaude, tinyPdf } from './fake-claude.mjs'
@@ -22,9 +23,21 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'casbs-agents-shots-'))
 const port = await new Promise(r => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)) }) })
 const ORIGIN = `http://localhost:${port}`
 const fake = await startFakeClaude()
+// a small web site to collect from
+const site = http.createServer((req, res) => {
+  const send = (type, body) => { res.writeHead(200, { 'content-type': type }); res.end(body) }
+  if (req.url === '/robots.txt') return send('text/plain', 'User-agent: *\nDisallow: /private/\n')
+  if (req.url === '/records') return send('text/html', '<title>Harbour records</title><ul><li><a href="/files/wages-1901.pdf">Wages</a></li><li><a href="/files/ships.csv">Ships</a></li><li><a href="/private/kept.pdf">Kept</a></li></ul>')
+  if (req.url === '/files/wages-1901.pdf') return send('application/pdf', tinyPdf(['Quay wages for 1901', 'A docker earned twenty shillings a week in summer.']))
+  if (req.url === '/files/ships.csv') return send('text/csv', 'ship,year,tons\nAurora,1901,300\nHope,1902,450\n')
+  res.writeHead(404); res.end()
+})
+await new Promise(r => site.listen(0, '127.0.0.1', r))
+const SITE = `http://127.0.0.1:${site.address().port}`
 fs.writeFileSync(path.join(DATA, 'claude-token'), 'fake-token\n', { mode: 0o600 })
 const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN,
-  CASBS_AGENTS_OWNERS: 'margaret.w@example.edu,margaret.p@example.edu', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: path.join(DATA, 'claude-token') }
+  CASBS_AGENTS_OWNERS: 'margaret.w@example.edu,margaret.p@example.edu', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: path.join(DATA, 'claude-token'),
+  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50' }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: 'ignore' })
 for (let i = 0; i < 50; i++) { try { if ((await fetch(`${ORIGIN}/health`)).ok) break } catch {} await new Promise(r => setTimeout(r, 100)) }
 
@@ -128,6 +141,20 @@ for (const width of [1440, 390]) {
   await shot(a, `42-account-use${w}`, '/account')
   await shot(a, `43-plan${w}`, '/owners/plan')
   await shot(a, `44-plan-v2${w}`, '/owners/plan/v2')
+  // collecting: find online, approve, collect, the job page, the report in the conversation
+  await a.goto(ORIGIN + proj)
+  await say(`Please find online ${SITE}/records`)
+  const src = await a.evaluate(() => [...document.querySelectorAll('form[action$="/approve"]')].at(-1).getAttribute('action'))
+  await a.goto(ORIGIN + proj)
+  await Promise.all([a.waitForLoadState('load'), a.click(`form[action="${src}"] button`)])
+  await a.goto(ORIGIN + proj)
+  await say(`Now collect ${src.match(/sources\/(\d+)/)[1]}`)
+  await new Promise(r => setTimeout(r, 3000))
+  await shot(a, `45-job${w}`, `${base}/jobs/1`)
+  await a.goto(ORIGIN + proj)
+  await a.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await shot(a, `46-chat-collected${w}`)
+  await shot(a, `47-library-collected${w}`, `${base}/library`)
 
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
@@ -144,5 +171,6 @@ for (const width of [1440, 390]) {
 await browser.close()
 server.kill()
 fake.close()
+site.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 console.log(`${shots.length} screenshots in ${OUT}`)

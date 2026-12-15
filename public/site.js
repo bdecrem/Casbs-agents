@@ -92,3 +92,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   n.addEventListener('input', show); show()
 })
+
+// a job that is still running: reload its page every few seconds, unless the person is reading further down
+document.addEventListener('DOMContentLoaded', () => {
+  const r = document.querySelector('[data-reload]')
+  if (!r) return
+  setTimeout(() => { if (window.scrollY < 400 && !document.hidden) location.reload(); else setTimeout(() => location.reload(), 30000) }, Number(r.dataset.reload) * 1000)
+})

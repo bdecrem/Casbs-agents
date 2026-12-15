@@ -28,6 +28,10 @@ All from the environment. The server stops at start when a required one is missi
 | `CASBS_AGENTS_CLAUDE_TOKEN_FILE` | none | Path to a file holding the Claude sign-in token, read at every call (so a renewed token needs no restart). Without it the assistant shows as not connected; uploads and the library still work. |
 | `CASBS_AGENTS_CLAUDE_URL` | Anthropic's Messages API | Only for checks: `check/flow.mjs` and `check/shots.mjs` point it at the stand-in in `check/fake-claude.mjs`. |
 | `CASBS_AGENTS_UPLOAD_MB` | `200` | The most one upload may hold, in MB. |
+| `CASBS_AGENTS_COLLECT_DELAY_MS` | `3000` | The least time between two requests to one site when collecting sources (a site's own crawl delay wins when longer). |
+| `CASBS_AGENTS_COLLECT_ALLOW_HOSTS` | none | Only for checks: `host:port` pairs a collection may fetch from although they are not public (the checks' local test site). Never set it on a real server. |
+| `CASBS_AGENTS_INKLING_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Inkling 2 Mini, for reading each source. |
+| `CASBS_AGENTS_INKLING_KEY_FILE` | none | Path to the file holding Inkling's key, read at each call. Never the key itself. |
 
 ## Admin commands
 
