@@ -619,7 +619,7 @@ route('GET', `${B}/jobs/:n`, ctx => {
   const store = storeFor(p.public_id)
   page(ctx, 200, rv.job({ ...view(ctx), project: p, job: withLine(j), items: j.kind === 'papers' ? [] : store.items(j.id),
     results: j.kind === 'read' ? rv.readingResults(p.path, j, store.readings(j.id))
-      : j.kind === 'papers' ? rv.paperResults(p.path, j, store.paperFinds(j.id), store.paperCounts(j.id)) : null }))
+      : j.kind === 'papers' ? rv.paperResults(p.path, j, store.paperFinds(j.id)) : null }))
 }, { signedIn: true })
 route('GET', `${B}/jobs/:n/results.csv`, ctx => {
   const p = projectOf(ctx)

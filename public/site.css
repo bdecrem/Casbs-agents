@@ -340,7 +340,10 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .msg-event { margin: 0; font-size: 15px; color: var(--soft); }
 .proposal-links { list-style: none; margin: 4px 0 0; padding: 0; font-size: 15px; overflow-wrap: anywhere; }
 .job-items td { overflow-wrap: anywhere; }
-.docs.readings td:not(:first-child), .docs.job-items td:not(:first-child) { white-space: normal; }
+.docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child) { white-space: normal; }
+.docs.papers td[data-label="Study"] { color: var(--ink); }
+.docs.papers td[data-label="DOI"] { white-space: nowrap; }
+.docs.papers td[data-label="DOI"] .sub { white-space: normal; }
 .docs.readings td[data-label="Reading"] { color: var(--ink); }
 .readings td p { margin: 0 0 8px; }
 .findings { margin: 0 0 8px; padding-left: 20px; }
@@ -594,7 +597,8 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .docs td, .people td { border: 0; padding: 0; }
   .docs td:not(:first-child) { display: inline; width: auto; font-size: 15px; }
   .docs td[data-label="Size"]::after { content: " · "; }
-  .docs.readings td:not(:first-child), .docs.job-items td:not(:first-child) { display: block; margin-top: 4px; }
+  .docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child) { display: block; margin-top: 4px; }
+  .docs.papers td[data-label="DOI"] { white-space: normal; overflow-wrap: anywhere; }
   .people td + td { margin-top: 8px; }
   .steps td { width: 72px; }
   .steps thead th { font-size: 13px; }
