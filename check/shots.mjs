@@ -142,8 +142,8 @@ for (const width of [1440, 390]) {
   await shot(a, `40-owner-projects${w}`, '/owners/projects')
   await shot(a, `41-owner-approvals${w}`, '/owners/approvals')
   await shot(a, `42-account-use${w}`, '/account')
-  await shot(a, `43-plan${w}`, '/owners/plan')
-  await shot(a, `44-plan-v2${w}`, '/owners/plan/v2')
+  await shot(a, `43-docs${w}`, '/owners/docs')
+  await shot(a, `44-docs-v2${w}`, '/owners/docs/v2')
   // collecting: find online, approve, collect, the job page, the report in the conversation
   await a.goto(ORIGIN + proj)
   await say(`Please find online ${SITE}/records`)

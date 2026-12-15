@@ -69,12 +69,9 @@ file in public/ or a new page name on ola.cx goes into that list in the same com
 `former_names` and redirect, for members only; to anyone else a project they are not in answers the same 404 as one
 that does not exist.
 
-## The plan page
+## Docs
 
-`/owners/plan` (owners only) shows `docs/plan/milestones.json` and the documents it lists. Whoever starts or finishes
-a milestone (or a piece of one) changes its `state` and `date` there in the same commit, from what was actually
-committed and deployed, not from intentions. A new version of the plan is a new file in `docs/plan/` and a new entry
-under `documents`; old versions are never edited.
+To add a document to `/owners/docs`, put its Markdown file in `docs/plan/` and add one entry (name, title, date, by, files) to `docs/plan/index.json`; the page lists everything newest first.
 
 ## Jobs and collecting
 

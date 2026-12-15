@@ -449,15 +449,8 @@ table.docs, table.steps, table.people { width: 100%; border-collapse: collapse; 
 @media (max-width: 760px) { .block > table.docs:last-child tr:last-child { border-bottom: 0; } }
 .tabs + p.muted { margin-bottom: 40px; }
 
-/* ---- the plan (owners): milestones as a numbered list, the plan's documents as readable text */
-.milestones { list-style: none; padding: 0; margin: 32px 0 0; max-width: 760px; }
-.milestones > li { padding: 24px 0; border-top: 1px solid var(--rule); }
-.milestones > li:first-child { border-top: 0; padding-top: 0; }
-.milestones h3 { font-size: 21px; margin: 0 0 8px; }
-.milestones p { margin: 0; }
-.pieces { margin: 16px 0 0; padding-left: 24px; }
-.pieces li + li { margin-top: 12px; }
-.state { color: var(--muted); }
+/* ---- Docs (owners): a list of links, then each document as readable text */
+.docs-list > li:first-child { border-top: 0; }
 .doc { max-width: 760px; overflow-wrap: anywhere; }
 .doc h2 { font-size: 26px; margin: 48px 0 16px; }
 .doc h3 { font-size: 21px; margin: 32px 0 12px; }

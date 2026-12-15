@@ -7,6 +7,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { execFileSync } from 'node:child_process'
 import { PORT, ORIGIN, INVITE_DAYS, UPLOAD_MB, APPROVAL_TOKENS } from './lib/config.mjs'
 import { migrate, db } from './lib/db.mjs'
 import * as auth from './lib/auth.mjs'
@@ -326,21 +327,37 @@ route('POST', '/owners/projects/:pid/claude', ctx => {
   log('claude model', p.public_id, ctx.form.model, ctx.form.effort)
   done(ctx, '/owners/projects', `${p.name} now runs on ${projects.MODELS[ctx.form.model]} at ${projects.EFFORT_LABELS[ctx.form.effort].toLowerCase()} effort.`)
 }, { signedIn: true })
-// the plan: milestones and the plan's documents, read from docs/plan/ on each visit (a commit changes them)
-const PLAN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'docs', 'plan')
-const readPlan = () => JSON.parse(fs.readFileSync(path.join(PLAN_DIR, 'milestones.json'), 'utf8'))
-route('GET', '/owners/plan', ctx => { ownerOnly(ctx); page(ctx, 200, ov.plan({ ...view(ctx), plan: readPlan() })) }, { signedIn: true })
-route('GET', '/owners/plan/:doc', ctx => {
+// Docs: the plan's documents, newest first, listed in docs/plan/index.json and read on each visit (a commit changes
+// them). An entry dated "git" is a working file that keeps changing: its date is its last commit.
+const DOCS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'docs', 'plan')
+const gitDates = new Map()
+function lastChange(file) {
+  if (!gitDates.has(file)) {
+    let d = null
+    try { d = execFileSync('git', ['log', '-1', '--format=%cs', '--', file], { cwd: DOCS_DIR, encoding: 'utf8' }).trim() || null } catch {}
+    gitDates.set(file, d || new Date(fs.statSync(file).mtime).toISOString().slice(0, 10))
+  }
+  return gitDates.get(file)
+}
+const docFile = f => {
+  const file = path.resolve(DOCS_DIR, f.file)
+  if (!file.startsWith(path.dirname(DOCS_DIR) + path.sep) || !file.endsWith('.md')) throw new HttpError(404, 'not found')   // only docs/*.md
+  return file
+}
+function readDocs() {
+  const list = JSON.parse(fs.readFileSync(path.join(DOCS_DIR, 'index.json'), 'utf8'))
+    .map((d, i) => ({ ...d, i, live: d.date === 'git', date: d.date === 'git' ? lastChange(docFile(d.files[0])) : d.date }))
+  return list.sort((a, b) => b.date.localeCompare(a.date) || a.i - b.i)
+}
+route('GET', '/owners/docs', ctx => { ownerOnly(ctx); page(ctx, 200, ov.docs({ ...view(ctx), docs: readDocs() })) }, { signedIn: true })
+route('GET', '/owners/docs/:doc', ctx => {
   ownerOnly(ctx)
-  const doc = readPlan().documents.find(d => d.name === ctx.params.doc)
+  const doc = readDocs().find(d => d.name === ctx.params.doc)
   if (!doc) throw new HttpError(404, 'not found')
-  const parts = doc.files.map((f, i) => {
-    const file = path.resolve(PLAN_DIR, f.file)
-    if (!file.startsWith(path.dirname(PLAN_DIR) + path.sep) || !file.endsWith('.md')) throw new HttpError(404, 'not found')   // only docs/*.md
-    return { id: `part-${i + 1}`, label: f.label || doc.title, text: fs.readFileSync(file, 'utf8') }
-  })
-  page(ctx, 200, ov.planDoc({ ...view(ctx), doc, parts }))
+  const parts = doc.files.map((f, i) => ({ id: `part-${i + 1}`, label: f.label || doc.title, text: fs.readFileSync(docFile(f), 'utf8') }))
+  page(ctx, 200, ov.doc({ ...view(ctx), doc, parts }))
 }, { signedIn: true })
+route('GET', '/owners/plan(?<rest>/[^/]+)?', ctx => { ownerOnly(ctx); throw new Moved(`/owners/docs${ctx.params.rest || ''}`, 301) }, { signedIn: true })
 route('GET', '/owners/approvals', ctx => { ownerOnly(ctx); page(ctx, 200, ov.approvals({ ...view(ctx), waiting: projects.jobs('waiting'), decided: projects.jobs('decided'), size: APPROVAL_TOKENS })) }, { signedIn: true })
 route('POST', '/owners/approvals/:id/(?<act>approve|decline)', ctx => {
   ownerOnly(ctx)

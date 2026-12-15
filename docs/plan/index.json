@@ -1,0 +1,73 @@
+[
+  {
+    "name": "addresses",
+    "title": "Addresses",
+    "date": "2026-12-14",
+    "by": "Bart",
+    "files": [
+      {
+        "file": "addresses.md"
+      }
+    ]
+  },
+  {
+    "name": "v3",
+    "title": "Plan v3",
+    "date": "2026-12-14",
+    "by": "Bart's Dec 14 decisions; Parts 2 and 3 by Luke",
+    "files": [
+      {
+        "file": "v3-plan-2026-12-14.md"
+      }
+    ]
+  },
+  {
+    "name": "v2",
+    "title": "Plan v2",
+    "date": "2026-12-13",
+    "by": "Luke (scope) and Bart (build plan)",
+    "files": [
+      {
+        "file": "v2-researcher-2026-12-13.md",
+        "label": "Scope"
+      },
+      {
+        "file": "v2-build-plan-2026-12-13.md",
+        "label": "Build plan"
+      }
+    ]
+  },
+  {
+    "name": "v1",
+    "title": "Plan v1",
+    "date": "2026-12-11",
+    "by": "Bart",
+    "files": [
+      {
+        "file": "v1-researcher-2026-12-11.md"
+      }
+    ]
+  },
+  {
+    "name": "researcher",
+    "title": "RESEARCHER.md, the working description",
+    "by": "Bart and Luke",
+    "date": "git",
+    "files": [
+      {
+        "file": "../RESEARCHER.md"
+      }
+    ]
+  },
+  {
+    "name": "build-plan",
+    "title": "BUILD-PLAN.md, the working build plan",
+    "by": "Bart and Luke",
+    "date": "git",
+    "files": [
+      {
+        "file": "../BUILD-PLAN.md"
+      }
+    ]
+  }
+]
