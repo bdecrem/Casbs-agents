@@ -16,7 +16,9 @@
 //   "make a page with <t> and <c>" -> make_document (a page placing table t and chart c, a quote, and raw HTML)
 //   "rename output <n>"  -> revise_output with a new title
 //   "log the decision" -> log_decision    "log the earlier decision" -> log_decision quoting an earlier message
-//   "at step <n>, done <a,b>" -> set_plan_progress (at n, those steps done; "done" optional)
+//   "write the coding plan" -> save_plan with sections as bold numbered lines and a coding sheet's fields as bullets
+//   "mark progress" -> set_plan_progress: section 1 here, its first line done, the other sections todo
+//   "mark a wrong step" -> set_plan_progress naming a line the plan does not have (an error back)
 //   "log a decision nobody made" -> log_decision quoting words no one wrote (an error back)
 //   "write slowly"       -> a long text answer, sent over about 4 seconds
 //   a reading request (system "You read one source") -> submit, with one true quote and one that is on no page
@@ -24,6 +26,27 @@
 //   otherwise            -> a short question back
 // After a tool result it answers in text; after a search it quotes the first hit's page with a link.
 import http from 'node:http'
+
+// a plan in the shape real ones take: numbered sections as bold lines, things to do under them, and a coding sheet
+// whose bullets describe fields (not steps). Made up.
+export const CODING_PLAN = `**1. Collect**
+- Wage books: uploaded (212 rows). Two rows are the same book; one is kept.
+- Ada uploads the scans. Each scan is matched to its row.
+
+**2. Coding sheet (draft, to be refined after the pilot)**
+One row per entry. Each field gets a value plus the exact quote.
+- **Payer**: who pays
+- **Amount**: what is paid
+- **Season**: when it is paid
+
+**3. Pilot**
+- Code twenty entries by hand and compare.
+
+**4. Full run**
+- Code every entry.
+
+**5. Outputs**
+- A table of pay by season.`
 
 const IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude."
 
@@ -70,6 +93,8 @@ export async function startFakeClaude() {
       } else if (/^(make_|revise_)/.test(prev?.name || '')) {
         const r = result.is_error ? null : JSON.parse(result.content)
         text = result.is_error ? `That did not work: ${result.content}` : r.started ? `Inkling 2 Mini is making it: job ${r.job}.` : `Made it: output ${r.id}.`
+      } else if (prev?.name === 'set_plan_progress') {
+        text = result.is_error ? `I could not mark it: ${result.content}` : 'I marked where we are.'
       } else if (prev?.name === 'log_decision') {
         text = result.is_error ? `I could not log it: ${result.content}` : 'I logged that decision.'
       } else if (prev?.name === 'upload_report') {
@@ -98,7 +123,10 @@ export async function startFakeClaude() {
       else if (/make a page with (\d+) and (\d+)/i.test(said)) { const [, t, c] = said.match(/make a page with (\d+) and (\d+)/i); tool('make_document', { kind: 'page', title: 'What the library holds', markdown: `## The documents\n\nThe PDFs, with their pages:\n\n{{table ${t}}}\n\n## By kind\n\n{{chart ${c}}}\n\n## A source\n\nThe wage book says "the dockers earned twice as much" [p. 1](doc:1#1), and "a sentence on no page at all" [p. 1](doc:1#1).\n\n<script>alert(1)</script><b>not bold</b>` }) }
       else if (/rename output (\d+)/i.test(said)) tool('revise_output', { id: Number(said.match(/rename output (\d+)/i)[1]), title: 'Documents of each kind' })
       else if (/read all/i.test(said)) tool('start_reading', { title: 'Dockers and pay', brief: 'Find what each source says about how dockers were paid, by season, and quote it.', documents: { all: true } })
-      else if (/at step (\d+)/i.test(said)) tool('set_plan_progress', { at: Number(said.match(/at step (\d+)/i)[1]), done: (said.match(/done ([\d,]+)/i)?.[1] || '').split(',').filter(Boolean).map(Number) })
+      else if (/write the coding plan/i.test(said)) tool('save_plan', { plan: CODING_PLAN })
+      else if (/mark progress/i.test(said)) tool('set_plan_progress', { steps: [{ starts: '1. Collect', state: 'here' }, { starts: 'Wage books', state: 'done' }, { starts: 'Ada uploads the scans', state: 'todo' },
+        { starts: '2. Coding sheet', state: 'todo' }, { starts: '3. Pilot', state: 'todo' }, { starts: '4. Full run', state: 'todo' }, { starts: '5. Outputs', state: 'todo' }] })
+      else if (/mark a wrong step/i.test(said)) tool('set_plan_progress', { steps: [{ starts: '7. Nothing like this', state: 'here' }] })
       else if (collect) tool('start_collection', { sources: [Number(collect[1])], max_files: 10 })
       else if (/question/i.test(said)) tool('save_question', { question: 'How did dockers in harbour towns earn next to farm hands, 1890-1910, for a book chapter on seasonal labour?' })
       else if (/plan/i.test(said)) tool('save_plan', { plan: '- Collect the quay wage books.\n- Read each for weekly pay by season.\n- Make a table by year.' })

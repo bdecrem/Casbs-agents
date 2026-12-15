@@ -119,15 +119,21 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .side.info .fold > summary:hover h2, .side.info .fold > summary:hover::before { color: var(--ink); border-left-color: var(--ink); }
 .side.info .fold > summary h2 { margin: 0; }
 .side.info .fold:not([open]) { padding-bottom: 20px; }
-/* a plan with several steps: a check box per step (state only, set by the assistant), the current step marked */
-.plan.has-steps > ul, .plan.has-steps > ol { list-style: none; padding-left: 0; }
-.plan li.step { position: relative; padding-left: 26px; }
-.plan li.step > .box { position: absolute; left: 0; top: 4px; width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid var(--soft); border-radius: 3px; }
-.plan li.step.done > .box { background: var(--accent); border-color: var(--accent); }
-.plan li.step.done > .box::after { content: ""; position: absolute; left: 3.5px; top: 0.5px; width: 4px; height: 8px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.plan li.step.done { color: var(--soft); }
-.plan li.step-here { margin: 8px -8px; padding: 8px 8px 8px 34px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--ink); }
-.plan li.step-here > .box { left: 8px; top: 10px; }
+/* the plan's steps, as the assistant named them: a check box (state only), the line the work is at marked; lines it did
+   not name are drawn as before. A paragraph or heading moves over for its box; a list item puts it where its bullet was. */
+.plan .step { position: relative; }
+.plan p.step, .plan .step:is(h3, h4, h5) { padding-left: 26px; }
+.plan li.step { list-style: none; }
+.plan .step > .box { position: absolute; left: 0; top: 4px; width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid var(--soft); border-radius: 3px; }
+.plan li.step > .box { left: -22px; }
+.plan .step.done > .box { background: var(--accent); border-color: var(--accent); }
+.plan .step.done > .box::after { content: ""; position: absolute; left: 3.5px; top: 0.5px; width: 4px; height: 8px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.plan .step.done { color: var(--soft); }
+.plan .step-here { margin: 4px -8px 12px; padding: 8px 8px 8px 34px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--ink); }
+.plan p.step-here, .plan .step-here:is(h3, h4, h5) { padding-left: 34px; }
+.plan .step-here > .box { left: 8px; top: 10px; }
+.plan li.step-here { margin-left: -32px; padding-left: 32px; }
+.plan li.step-here > .box { left: 10px; }
 .plan .here { display: block; font-size: 12px; font-weight: 600; color: var(--accent); line-height: 18px; }
 .side.paper { padding: 24px 0 0; }
 .side.paper .bar { padding: 0 40px 16px; margin: 0; }
