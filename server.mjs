@@ -391,6 +391,8 @@ route('POST', '/owners/approvals/:id/(?<act>approve|decline)', ctx => {
 route('GET', '/health', ctx => sendText(ctx.res, 200, 'ok'))
 route('GET', '/robots.txt', ctx => sendText(ctx.res, 200, 'User-agent: *\nDisallow: /\nAllow: /$\nAllow: /signin\nAllow: /signup\n'))
 route('GET', '/favicon.ico', ctx => sendStatic(ctx.req, ctx.res, 'favicon.ico') || page(ctx, 404, views.notFound(ctx)))
+// phones ask for these at the top of the site, whatever the page's links say
+for (const name of ['apple-touch-icon.png', 'apple-touch-icon-precomposed.png']) route('GET', `/${name}`, ctx => sendStatic(ctx.req, ctx.res, 'apple-touch-icon.png') || page(ctx, 404, views.notFound(ctx)))
 route('GET', '/static/(?<file>.+)', ctx => sendStatic(ctx.req, ctx.res, decodeURIComponent(ctx.params.file)) || page(ctx, 404, views.notFound(ctx)))
 
 // -- Researcher. A project lives at /<owner's handle>/<slug> (docs/RESEARCHER.md, "Addresses"); these routes are
