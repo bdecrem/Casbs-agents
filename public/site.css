@@ -192,6 +192,7 @@ fieldset.optional > .hint { margin: 0; padding: 4px 0 24px; font-size: 15px; }
 .rows.compact .row { padding: 12px 0; }
 .sub { display: block; font-size: 14px; color: var(--muted); }
 .plain { margin: 0 0 16px; padding-left: 20px; }
+.side-block { margin-top: 48px; }
 
 .block { padding: 40px 0; border-top: 1px solid var(--rule); }
 .block.first { border-top: 0; padding-top: 0; }

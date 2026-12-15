@@ -20,7 +20,7 @@ All from the environment. The server stops at start when a required one is missi
 
 | Setting | Default | What it is |
 |---|---|---|
-| `CASBS_AGENTS_ORIGIN` | required | The public address, e.g. `https://agents.example.org`. Used in links the server prints; every POST must come from it; an `https` origin makes the session cookie `Secure` (and `__Host-` prefixed). |
+| `CASBS_AGENTS_ORIGIN` | required | The public addresses, comma-separated, e.g. `https://casbs.ola.cx,https://casbs-agents.tunn3l.sh`. The first is the site's own and is used in links the server prints (invitations, resets); a POST must come from one of them; an `https` first address makes the session cookie `Secure` (and `__Host-` prefixed). |
 | `PORT` | `4810` | The port the server listens on. |
 | `CASBS_AGENTS_DATA` | `./data` | The folder for the SQLite file `casbs-agents.db` (WAL mode). Gitignored. |
 | `CASBS_AGENTS_TRUST_PROXY` | off | `1` when the server sits behind a tunnel or proxy: the client's address is then read from `X-Forwarded-For` (used by the sign-in lockout). |

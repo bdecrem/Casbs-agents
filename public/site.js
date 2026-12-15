@@ -79,3 +79,16 @@ document.addEventListener('DOMContentLoaded', () => {
     })
   }
 })
+
+// - sign-up: the name in addresses suggested from the name as it is typed (the server makes the same choice when the
+//   field is left empty, so this only shows it)
+document.addEventListener('DOMContentLoaded', () => {
+  const h = document.querySelector('[data-handle-for]')
+  const n = h && document.getElementById(h.dataset.handleFor)
+  if (!n) return
+  const show = () => {
+    const w = n.value.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().match(/[a-z0-9]+/g) || []
+    h.placeholder = w.length ? w[0].slice(0, 30) : ''
+  }
+  n.addEventListener('input', show); show()
+})

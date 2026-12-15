@@ -21,7 +21,7 @@ No secrets, keys, passwords, real people's data or database files in it. Setting
 
 - Passwords: scrypt with a per-user salt, at least 10 characters, compared in constant time.
 - Sessions: a random 32-byte token in an HttpOnly, SameSite=Lax cookie (Secure and `__Host-` over https); only its SHA-256 is stored; 30 days, renewed on use; signing out deletes the row. A new password ends every other session.
-- Every state change is a POST, refused unless Origin (or Referer) is `CASBS_AGENTS_ORIGIN` and the form carries the session's CSRF token (signed out: the token in the form cookie). New forms must include `csrfField(csrf)`.
+- Every state change is a POST, refused unless Origin (or Referer) is one of the addresses in `CASBS_AGENTS_ORIGIN` and the form carries the session's CSRF token (signed out: the token in the form cookie). New forms must include `csrfField(csrf)`.
 - Sign-in gives one message for an unknown email and a wrong password; ten wrong tries for one email or from one address in ten minutes lock it for ten minutes. The client address comes from `X-Forwarded-For` only when `CASBS_AGENTS_TRUST_PROXY=1`.
 - Emails are stored lower-cased and unique. Every query a page shows is filtered by what the signed-in person may see; a team, invitation or other id that is not theirs answers 404, never 403.
 - Tokens in links (invitations, resets) are stored only as hashes, are single-use and expire.
@@ -59,3 +59,12 @@ Requested-by: Luke's agent
 
 Work Bart asked for carries no such line. To list them: `git log --grep='^Requested-by: Luke'`.
 The same rule holds for work on this project in any other repo.
+
+## Addresses
+
+A person's page is `/<handle>`, a project `/<handle>/<slug>` with `/chat/<n>`, `/library`, `/library/<n>`, `/outputs`,
+`/settings` under it (docs/RESEARCHER.md, "Addresses"). Those routes are registered last in server.mjs, so any word the
+site uses itself must be in `lib/names.mjs` (RESERVED), which also refuses it as a handle. A new first path word, a new
+file in public/ or a new page name on ola.cx goes into that list in the same commit. Old handles and slugs live in
+`former_names` and redirect, for members only; to anyone else a project they are not in answers the same 404 as one
+that does not exist.

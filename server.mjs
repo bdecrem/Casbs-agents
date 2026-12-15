@@ -20,6 +20,7 @@ import { connected } from './lib/research/claude.mjs'
 import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, sameOrigin, clientIp, sendStatic,
   SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie } from './lib/http.mjs'
 
+class Moved extends Error { constructor(location, status) { super('moved'); this.location = location; this.status = status } }
 const log = (...a) => console.log(new Date().toISOString().slice(0, 19), ...a)
 migrate()
 
@@ -50,19 +51,19 @@ const route = (method, pattern, handler, { signedIn = false, upload = false } = 
 const safeNext = n => (typeof n === 'string' && /^\/(?!\/)[\w\-./]*$/.test(n) && n.length < 200 ? n : '')
 const STATUS_OK = 'active'
 
-route('GET', '/', ctx => ctx.user ? redirect(ctx.res, '/home') : page(ctx, 200, views.landing()))
+route('GET', '/', ctx => ctx.user ? redirect(ctx.res, `/${ctx.user.handle}`) : page(ctx, 200, views.landing()))
 route('GET', '/b', ctx => page(ctx, 200, views.landingB()))   // direction B of the landing page, for comparison; see views.landingB
 
 // -- sign up, sign in, sign out
 route('GET', '/signup', ctx => {
-  if (ctx.user) return redirect(ctx.res, '/home')
+  if (ctx.user) return redirect(ctx.res, `/${ctx.user.handle}`)
   const token = ctx.url.searchParams.get('invite')
   const invitation = token ? teams.invitationFor(token) : null
   if (token && !invitation) return page(ctx, 404, views.invitationGone(ctx))
   page(ctx, 200, views.signup({ csrf: ctx.csrf, invitation: invitation && { ...invitation, token } }))
 })
 route('POST', '/signup', async ctx => {
-  if (ctx.user) return redirect(ctx.res, '/home')
+  if (ctx.user) return redirect(ctx.res, `/${ctx.user.handle}`)
   const f = ctx.form
   const invitation = f.invite ? teams.invitationFor(f.invite) : null
   if (f.invite && !invitation) return page(ctx, 404, views.invitationGone(ctx))
@@ -75,23 +76,30 @@ route('POST', '/signup', async ctx => {
   else if (auth.userByEmail(email)) errors.email = 'There is already an account with this email. Sign in instead.'
   const pwError = auth.checkPassword(f.password)
   if (pwError) errors.password = pwError
+  const handle = String(f.handle || '').trim() ? String(f.handle).trim().toLowerCase() : ''
+  const he = handle ? auth.handleProblem(handle) : ''
+  if (he) errors.handle = he
   const again = () => page(ctx, 422, views.signup({ csrf: ctx.csrf, values: { ...f, email }, errors, invitation: invitation && { ...invitation, token: f.invite } }))
   if (Object.keys(errors).length) return again()
   // When CASBS affiliation is checked (phase 2), admissionFor() in lib/auth.mjs decides the new account's status.
   let user
-  try { user = auth.createUser({ email, name: p.name, password: f.password, fellowship_year: p.fellowship_year, affiliation: p.affiliation, invitation }) }
-  catch (e) { if (/UNIQUE/.test(e.message)) { errors.email = 'There is already an account with this email. Sign in instead.'; return again() } throw e }
+  try { user = auth.createUser({ email, name: p.name, password: f.password, fellowship_year: p.fellowship_year, affiliation: p.affiliation, handle: handle || null, invitation }) }
+  catch (e) {
+    if (/users\.handle|users_handle/.test(e.message)) { errors.handle = 'Someone else has that name. Choose another.'; return again() }
+    if (/UNIQUE/.test(e.message)) { errors.email = 'There is already an account with this email. Sign in instead.'; return again() }
+    throw e
+  }
   log('sign-up', user.id)
   const s = startSession(ctx, user)
   if (invitation && user.status === STATUS_OK) {
     const pid = teams.accept(invitation, user)
     if (pid) { auth.setFlash(s.id, `You joined ${invitation.team_name}.`); return redirect(ctx.res, `/teams/${pid}`, s.headers) }
   }
-  redirect(ctx.res, '/home', s.headers)
+  redirect(ctx.res, `/${user.handle}`, s.headers)
 })
 
 route('GET', '/signin', ctx => {
-  if (ctx.user) return redirect(ctx.res, safeNext(ctx.url.searchParams.get('next')) || '/home')
+  if (ctx.user) return redirect(ctx.res, safeNext(ctx.url.searchParams.get('next')) || `/${ctx.user.handle}`)
   page(ctx, 200, views.signin({ csrf: ctx.csrf, next: safeNext(ctx.url.searchParams.get('next')) }))
 })
 route('POST', '/signin', ctx => {
@@ -106,7 +114,7 @@ route('POST', '/signin', ctx => {
   if (ctx.session) auth.endSession(ctx.session.id)
   const s = startSession(ctx, r.user)
   log('sign-in', r.user.id)
-  redirect(ctx.res, next || '/home', s.headers)
+  redirect(ctx.res, next || `/${r.user.handle}`, s.headers)
 })
 route('POST', '/signout', ctx => {
   if (ctx.session) auth.endSession(ctx.session.id)
@@ -129,11 +137,10 @@ route('POST', '/reset/:token', ctx => {
   log('password reset', user.id)
   const s = startSession(ctx, user)
   auth.setFlash(s.id, 'Your new password is set.')
-  redirect(ctx.res, '/home', s.headers)
+  redirect(ctx.res, `/${user.handle}`, s.headers)
 })
 
 // -- home
-route('GET', '/home', ctx => page(ctx, 200, views.home({ ...view(ctx), teams: teams.teamsOf(ctx.user.id) })), { signedIn: true })
 
 // -- account
 const accountPage = (ctx, status, extra = {}) => page(ctx, status, views.account({ ...view(ctx), sessions: auth.sessionsOf(ctx.user.id),
@@ -143,8 +150,12 @@ const monthName = () => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Lo
 route('GET', '/account', ctx => accountPage(ctx, 200), { signedIn: true })
 route('POST', '/account/profile', ctx => {
   const p = auth.profileInput(ctx.form)
+  const handle = String(ctx.form.handle ?? ctx.user.handle).trim().toLowerCase()
+  const he = auth.handleProblem(handle, ctx.user.id)
+  if (he) p.errors.handle = he
   if (Object.keys(p.errors).length) return accountPage(ctx, 422, { errors: p.errors, values: ctx.form })
   auth.updateProfile(ctx.user.id, p)
+  auth.setHandle(ctx.user.id, handle)
   done(ctx, '/account', 'Profile saved.')
 }, { signedIn: true })
 route('POST', '/account/email', ctx => {
@@ -273,21 +284,67 @@ route('POST', '/join/:token', ctx => {
   done(ctx, `/teams/${pid}`, `You joined ${inv.team_name}.`)
 }, { signedIn: true })
 
-// -- Researcher: projects
-route('GET', '/projects', ctx => page(ctx, 200, rv.projects({ ...view(ctx), projects: projects.projectsOf(ctx.user.id) })), { signedIn: true })
-route('POST', '/projects', ctx => {
-  const name = projects.cleanName(ctx.form.name)
-  if (!name) return page(ctx, 422, rv.projects({ ...view(ctx), projects: projects.projectsOf(ctx.user.id), error: 'Give the project a name.' }))
-  const pid = projects.createProject(ctx.user.id, name)
-  storeFor(pid)
-  log('project created', pid)
-  redirect(ctx.res, `/p/${pid}`)
+// -- the old addresses (before Dec 14): /p/<id>/... and /owner/... move permanently to the new ones, for the people
+// who may see them; for anyone else they answer 404 like everything else they may not see
+const OLD = [[/^$/, ''], [/^\/c\/(\d+)$/, '/chat/$1'], [/^\/library$/, '/library'], [/^\/docs\/(\d+)$/, '/library/$1'],
+  [/^\/docs\/(\d+)\/file$/, '/library/$1/file'], [/^\/settings$/, '/settings'], [/^\/download$/, '/settings/download']]
+route('GET', '/p/:pid(?<rest>(?:/[^/]+)*)', ctx => {
+  const p = projects.projectFor(ctx.user.id, ctx.params.pid)
+  const m = p && OLD.find(([re]) => re.test(ctx.params.rest))
+  if (!m) throw new HttpError(404, 'not found')
+  throw new Moved(`${p.path}${ctx.params.rest.replace(m[0], m[1])}${ctx.url.search}`, 301)
+}, { signedIn: true })
+route('GET', '/owner(?<rest>/projects|/approvals)?', ctx => { ownerOnly(ctx); throw new Moved(`/owners${ctx.params.rest || ''}`, 301) }, { signedIn: true })
+route('GET', '/(?<to>home|projects)', ctx => redirect(ctx.res, `/${ctx.user.handle}`), { signedIn: true })
+
+// -- owners only (everyone else: 404)
+const ownerOnly = ctx => { if (!projects.isOwner(ctx.user)) throw new HttpError(404, 'not found') }
+const monthLong = () => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', month: 'long', year: 'numeric' }).format(new Date())
+route('GET', '/owners', ctx => { ownerOnly(ctx); page(ctx, 200, ov.people({ ...view(ctx), people: projects.usersWithUse(), month: monthLong() })) }, { signedIn: true })
+route('POST', '/owners/limit', ctx => {
+  ownerOnly(ctx)
+  const who = auth.userById(Number(ctx.form.user))
+  if (!who) throw new HttpError(404, 'not found')
+  const m = Number(String(ctx.form.millions || '').replace(/,/g, '').trim())
+  if (!Number.isFinite(m) || m < 0 || m > 100000) return page(ctx, 422, ov.people({ ...view(ctx), people: projects.usersWithUse(), month: monthLong(), errors: { [who.id]: 'Write a number of millions, e.g. 100.' } }))
+  projects.setLimit(who.id, Math.round(m * 1e6))
+  log('limit', who.id, Math.round(m * 1e6))
+  done(ctx, '/owners', `${who.name} now has ${m.toLocaleString('en-US')} million tokens a month.`)
+}, { signedIn: true })
+route('GET', '/owners/projects', ctx => { ownerOnly(ctx); page(ctx, 200, ov.projects({ ...view(ctx), projects: projects.allProjects(), month: monthLong() })) }, { signedIn: true })
+route('POST', '/owners/projects/:pid/claude', ctx => {
+  ownerOnly(ctx)
+  const p = projects.projectByPid(ctx.params.pid)
+  if (!p) throw new HttpError(404, 'not found')
+  if (!projects.setClaude(p.id, ctx.form.model, ctx.form.effort, ctx.user.id)) throw new HttpError(422, 'Choose a model and an effort from the lists.')
+  log('claude model', p.public_id, ctx.form.model, ctx.form.effort)
+  done(ctx, '/owners/projects', `${p.name} now runs on ${projects.MODELS[ctx.form.model]} at ${projects.EFFORT_LABELS[ctx.form.effort].toLowerCase()} effort.`)
+}, { signedIn: true })
+route('GET', '/owners/approvals', ctx => { ownerOnly(ctx); page(ctx, 200, ov.approvals({ ...view(ctx), waiting: projects.jobs('waiting'), decided: projects.jobs('decided'), size: APPROVAL_TOKENS })) }, { signedIn: true })
+route('POST', '/owners/approvals/:id/(?<act>approve|decline)', ctx => {
+  ownerOnly(ctx)
+  if (!projects.decideJob(Number(ctx.params.id), ctx.params.act === 'approve', ctx.user.id)) throw new HttpError(404, 'not found')
+  done(ctx, '/owners/approvals', ctx.params.act === 'approve' ? 'Approved.' : 'Declined.')
 }, { signedIn: true })
 
-// the project for a member, or 404
+route('GET', '/health', ctx => sendText(ctx.res, 200, 'ok'))
+route('GET', '/robots.txt', ctx => sendText(ctx.res, 200, 'User-agent: *\nDisallow: /\nAllow: /$\nAllow: /signin\nAllow: /signup\n'))
+route('GET', '/favicon.ico', ctx => sendStatic(ctx.req, ctx.res, 'favicon.ico') || page(ctx, 404, views.notFound(ctx)))
+route('GET', '/static/(?<file>.+)', ctx => sendStatic(ctx.req, ctx.res, decodeURIComponent(ctx.params.file)) || page(ctx, 404, views.notFound(ctx)))
+
+// -- Researcher. A project lives at /<owner's handle>/<slug> (docs/RESEARCHER.md, "Addresses"); these routes are
+// registered after every other route, so a word the site uses itself is never read as a person (lib/names.mjs).
+// Anything about a project someone is not in answers 404, the same as a project that does not exist.
+
+// the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
 const projectOf = ctx => {
-  const p = projects.projectFor(ctx.user.id, ctx.params.pid)
-  if (!p) throw new HttpError(404, 'not found')
+  const r = projects.resolveProject(ctx.user.id, ctx.params.person, ctx.params.project)
+  if (!r) throw new HttpError(404, 'not found')
+  if (r.redirect) {
+    const rest = ctx.url.pathname.split('/').slice(3).join('/')
+    throw new Moved(`${r.redirect}${rest ? `/${rest}` : ''}${ctx.url.search}`, ctx.req.method === 'POST' ? 308 : 301)
+  }
+  const p = r.project
   p.is_owner_of_project = p.owner_id === ctx.user.id
   return p
 }
@@ -299,22 +356,23 @@ function projectPage(ctx, p, conv, status = 200, extra = {}) {
   const store = storeFor(p.public_id)
   page(ctx, status, rv.project({ ...view(ctx), project: p, setup: store.setup(), counts: store.counts(), conversations: store.conversations(), conv,
     messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], store, connected: connected(),
-    busyBy: conv ? busy.get(`${p.public_id}:${conv.id}`) : null, ...extra }))
+    busyBy: conv ? busy.get(`${p.public_id}:${conv.id}`) : null, jobs: jobsView(p), ...extra }))
 }
-route('GET', '/p/:pid', ctx => {
+const B = '/:person/:project'
+route('GET', B, ctx => {
   const p = projectOf(ctx)
   const last = storeFor(p.public_id).conversations()[0]
-  if (last) return redirect(ctx.res, `/p/${p.public_id}/c/${last.id}`)
+  if (last) return redirect(ctx.res, `${p.path}/chat/${last.id}`)
   projectPage(ctx, p, null)
 }, { signedIn: true })
-route('GET', '/p/:pid/c/:cid', ctx => {
+route('GET', `${B}/chat/:cid`, ctx => {
   const p = projectOf(ctx)
   projectPage(ctx, p, conversationOf(storeFor(p.public_id), ctx.params.cid))
 }, { signedIn: true })
-route('POST', '/p/:pid/c', ctx => {
+route('POST', `${B}/chat`, ctx => {
   const p = projectOf(ctx)
   const cid = storeFor(p.public_id).newConversation(ctx.user.name)
-  redirect(ctx.res, `/p/${p.public_id}/c/${cid}`)
+  redirect(ctx.res, `${p.path}/chat/${cid}`)
 }, { signedIn: true })
 
 // A turn of the conversation. With JavaScript the browser asks for a stream (one JSON object a line) and shows Claude's
@@ -331,7 +389,7 @@ function streamTo(ctx) {
 }
 async function runTurn(ctx, p, cid, text) {
   const key = `${p.public_id}:${cid}`
-  const back = `/p/${p.public_id}/c/${cid}`
+  const back = `${p.path}/chat/${cid}`
   if (busy.has(key)) {
     const s = streamTo(ctx)
     const msg = `The assistant is still answering ${busy.get(key)}. Wait for that answer, then send yours.`
@@ -350,12 +408,12 @@ async function sendHandler(ctx) {
   const p = projectOf(ctx)
   const text = String(ctx.form.text || '').replace(/\r/g, '').trim().slice(0, 20000)
   const cid = ensureConversation(ctx, p)
-  if (!text) return done(ctx, `/p/${p.public_id}/c/${cid}`, 'Write a message first.')
-  if (!connected()) return done(ctx, `/p/${p.public_id}/c/${cid}`, 'The assistant is not connected on this server yet.')
+  if (!text) return done(ctx, `${p.path}/chat/${cid}`, 'Write a message first.')
+  if (!connected()) return done(ctx, `${p.path}/chat/${cid}`, 'The assistant is not connected on this server yet.')
   await runTurn(ctx, p, cid, text)
 }
-route('POST', '/p/:pid/send', sendHandler, { signedIn: true })
-route('POST', '/p/:pid/c/:cid/send', sendHandler, { signedIn: true })
+route('POST', `${B}/send`, sendHandler, { signedIn: true })
+route('POST', `${B}/chat/:cid/send`, sendHandler, { signedIn: true })
 
 // uploads: from the conversation (the assistant then reports on them) or from the library page
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -364,33 +422,33 @@ async function uploadHandler(ctx, fromChat) {
   const store = storeFor(p.public_id)
   const files = (ctx.files || []).filter(f => f.field === 'files')
   const cid = fromChat ? ensureConversation(ctx, p) : null
-  const back = fromChat ? `/p/${p.public_id}/c/${cid}` : `/p/${p.public_id}/library`
+  const back = fromChat ? `${p.path}/chat/${cid}` : `${p.path}/library`
   if (!files.length) return done(ctx, back, 'Choose one or more files first.')
   const r = await ingest(store, files, ctx.user.name)
   log('upload', p.public_id, files.length)
   if (fromChat && connected()) return runTurn(ctx, p, cid, `I added ${plural(files.length, 'file')} to the library: ${files.map(f => f.filename).join(', ').slice(0, 1500)}.`)
   done(ctx, back, r.summary)
 }
-route('POST', '/p/:pid/upload', ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
-route('POST', '/p/:pid/c/:cid/upload', ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
-route('POST', '/p/:pid/library/upload', ctx => uploadHandler(ctx, false), { signedIn: true, upload: true })
+route('POST', `${B}/upload`, ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
+route('POST', `${B}/chat/:cid/upload`, ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
+route('POST', `${B}/library/upload`, ctx => uploadHandler(ctx, false), { signedIn: true, upload: true })
 
 // proposed sources and the plan: any member decides
-route('POST', '/p/:pid/sources/:sid/(?<act>approve|decline)', ctx => {
+route('POST', `${B}/sources/:sid/(?<act>approve|decline)`, ctx => {
   const p = projectOf(ctx)
   const store = storeFor(p.public_id)
   const s = store.proposal(ctx.params.sid)
   if (!s) throw new HttpError(404, 'not found')
   const approve = ctx.params.act === 'approve'
-  const back = s.conversation_id ? `/p/${p.public_id}/c/${s.conversation_id}#source-${s.id}` : `/p/${p.public_id}`
+  const back = s.conversation_id ? `${p.path}/chat/${s.conversation_id}#source-${s.id}` : p.path
   if (!store.decideProposal(s.id, approve, ctx.user.name)) return done(ctx, back, `${s.title} was already ${s.status}.`)
   store.addNote(`${ctx.user.name} ${approve ? 'approved' : 'declined'} the proposed source "${s.title}" (id ${s.id}).`)
   redirect(ctx.res, back)
 }, { signedIn: true })
-route('POST', '/p/:pid/plan/sign', ctx => {
+route('POST', `${B}/plan/sign`, ctx => {
   const p = projectOf(ctx)
   const store = storeFor(p.public_id)
-  const back = /^\/p\/[\w-]+(\/c\/\d+)?$/.test(ctx.form.back || '') && ctx.form.back.startsWith(`/p/${p.public_id}`) ? ctx.form.back : `/p/${p.public_id}`
+  const back = /^\/chat\/\d+$/.test(String(ctx.form.back || '').slice(p.path.length)) && ctx.form.back.startsWith(p.path) ? ctx.form.back : p.path
   if (!store.setup().plan) throw new HttpError(404, 'not found')
   store.set('plan_status', 'signed', ctx.user.name)
   store.addNote(`${ctx.user.name} signed off on the plan.`)
@@ -398,25 +456,25 @@ route('POST', '/p/:pid/plan/sign', ctx => {
 }, { signedIn: true })
 
 // the library and the reader
-route('GET', '/p/:pid/library', ctx => {
+route('GET', `${B}/library`, ctx => {
   const p = projectOf(ctx)
   const store = storeFor(p.public_id)
   const q = String(ctx.url.searchParams.get('q') || '').slice(0, 200)
   page(ctx, 200, rv.library({ ...view(ctx), project: p, docs: store.documents(), uploads: store.uploads(), q, results: q ? store.search(q, 50) : null, counts: store.counts() }))
 }, { signedIn: true })
-route('GET', '/p/:pid/docs/:doc', ctx => {
+route('GET', `${B}/library/:doc`, ctx => {
   const p = projectOf(ctx)
   const store = storeFor(p.public_id)
   const d = store.document(ctx.params.doc)
   if (!d) throw new HttpError(404, 'not found')
   const all = store.pagesOf(d.id)
-  let n = Number(ctx.url.searchParams.get('page')) || (all[0]?.page ?? 1)
+  const n = Number(ctx.url.searchParams.get('page')) || (all[0]?.page ?? 1)
   const pg = all.find(x => x.page === n) || null
   const idx = all.findIndex(x => x.page === n)
   const total = d.kind === 'pdf' ? d.pages : { prev: idx > 0 ? all[idx - 1].page : 0, next: idx >= 0 && idx < all.length - 1 ? all[idx + 1].page : 0 }
   page(ctx, 200, rv.reader({ ...view(ctx), project: p, doc: d, page: n, total, text: pg ? pg.text : null, quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600) }))
 }, { signedIn: true })
-route('GET', '/p/:pid/docs/:doc/file', ctx => {
+route('GET', `${B}/library/:doc/file`, ctx => {
   const p = projectOf(ctx)
   const store = storeFor(p.public_id)
   const d = store.document(ctx.params.doc)
@@ -427,65 +485,74 @@ route('GET', '/p/:pid/docs/:doc/file', ctx => {
   ctx.res.end(Buffer.from(f.data))
 }, { signedIn: true })
 
+// outputs: the agent makes none yet (slice E)
+route('GET', `${B}/outputs`, ctx => page(ctx, 200, rv.outputs({ ...view(ctx), project: projectOf(ctx) })), { signedIn: true })
+route('GET', `${B}/outputs/:n`, ctx => { projectOf(ctx); throw new HttpError(404, 'not found') }, { signedIn: true })
+
 // settings
 function settingsPage(ctx, p, status = 200, extra = {}) {
   const fresh = { ...projects.projectById(p.id), role: p.role, is_owner_of_project: p.is_owner_of_project }
-  fresh.owner_name = projects.membersOf(p.id).find(m => m.role === 'owner')?.name
   const setBy = fresh.claude_set_by ? auth.userById(fresh.claude_set_by)?.name : null
   page(ctx, status, rv.settings({ ...view(ctx), project: fresh, members: projects.membersOf(p.id), candidates: p.is_owner_of_project ? projects.candidatesFor(fresh) : [],
     canEdit: p.is_owner_of_project, canSetClaude: projects.isOwner(ctx.user), setBy, used: projects.projectUsedThisMonth(p.id), ...extra }))
 }
-route('GET', '/p/:pid/settings', ctx => settingsPage(ctx, projectOf(ctx)), { signedIn: true })
-route('POST', '/p/:pid/settings/steps', ctx => {
+route('GET', `${B}/settings`, ctx => settingsPage(ctx, projectOf(ctx)), { signedIn: true })
+route('POST', `${B}/settings/steps`, ctx => {
   const p = ownerOfProject(ctx)
-  if (!projects.setSteps(p.id, ctx.form)) return done(ctx, `/p/${p.public_id}/settings`, 'Choose a model for every step.')
-  done(ctx, `/p/${p.public_id}/settings`, 'Saved.')
+  if (!projects.setSteps(p.id, ctx.form)) return done(ctx, `${p.path}/settings`, 'Choose a model for every step.')
+  done(ctx, `${p.path}/settings`, 'Saved.')
 }, { signedIn: true })
-route('POST', '/p/:pid/settings/claude', ctx => {
+route('POST', `${B}/settings/claude`, ctx => {
   const p = projectOf(ctx)
   if (!projects.isOwner(ctx.user)) throw new HttpError(404, 'not found')
   if (!projects.setClaude(p.id, ctx.form.model, ctx.form.effort, ctx.user.id)) throw new HttpError(422, 'Choose a model and an effort from the lists.')
   log('claude model', p.public_id, ctx.form.model, ctx.form.effort)
-  done(ctx, `/p/${p.public_id}/settings`, 'Saved.')
+  done(ctx, `${p.path}/settings`, 'Saved.')
 }, { signedIn: true })
-route('POST', '/p/:pid/members', ctx => {
+route('POST', `${B}/members`, ctx => {
   const p = ownerOfProject(ctx)
   const id = Number(ctx.form.user)
   if (!projects.addMember(projects.projectById(p.id), id)) throw new HttpError(404, 'not found')
-  done(ctx, `/p/${p.public_id}/settings`, `${auth.userById(id).name} is now in the project.`)
+  done(ctx, `${p.path}/settings`, `${auth.userById(id).name} is now in the project.`)
 }, { signedIn: true })
-route('POST', '/p/:pid/members/remove', ctx => {
+route('POST', `${B}/members/remove`, ctx => {
   const p = ownerOfProject(ctx)
   const who = projects.membersOf(p.id).find(m => m.id === Number(ctx.form.user))
   if (!who || !projects.removeMember(p, who.id)) throw new HttpError(404, 'not found')
-  done(ctx, `/p/${p.public_id}/settings`, `${who.name} is no longer in the project.`)
+  done(ctx, `${p.path}/settings`, `${who.name} is no longer in the project.`)
 }, { signedIn: true })
-route('POST', '/p/:pid/leave', ctx => {
+route('POST', `${B}/leave`, ctx => {
   const p = projectOf(ctx)
-  if (p.is_owner_of_project) return done(ctx, `/p/${p.public_id}/settings`, 'You own this project. Delete it instead.')
+  if (p.is_owner_of_project) return done(ctx, `${p.path}/settings`, 'You own this project. Delete it instead.')
   projects.removeMember(p, ctx.user.id)
-  done(ctx, '/projects', `You left ${p.name}.`)
+  done(ctx, `/${ctx.user.handle}`, `You left ${p.name}.`)
 }, { signedIn: true })
-route('POST', '/p/:pid/rename', ctx => {
+route('POST', `${B}/rename`, ctx => {
   const p = ownerOfProject(ctx)
   const name = projects.cleanName(ctx.form.name)
-  if (!name) return settingsPage(ctx, p, 422, { errors: { name: 'Give the project a name.' }, values: { name: '' } })
+  const slug = String(ctx.form.slug ?? p.slug).trim().toLowerCase()
+  const errors = {}
+  if (!name) errors.name = 'Give the project a name.'
+  const se = projects.slugProblem(p, slug)
+  if (se) errors.slug = se
+  if (Object.keys(errors).length) return settingsPage(ctx, p, 422, { errors, values: { name: ctx.form.name, slug } })
   projects.renameProject(p.id, name)
-  done(ctx, `/p/${p.public_id}/settings`, 'Renamed.')
+  projects.setSlug(p, slug)
+  done(ctx, `/${p.owner_handle}/${slug}/settings`, 'Saved.')
 }, { signedIn: true })
-route('POST', '/p/:pid/delete', ctx => {
+route('POST', `${B}/delete`, ctx => {
   const p = ownerOfProject(ctx)
   if (String(ctx.form.confirm || '').trim() !== p.name) return settingsPage(ctx, p, 422, { errors: { delete: `Type ${p.name} exactly to confirm.` } })
   closeStore(p.public_id)
   projects.deleteProject(p)
   log('project deleted', p.public_id)
-  done(ctx, '/projects', `${p.name} is deleted.`)
+  done(ctx, `/${ctx.user.handle}`, `${p.name} is deleted.`)
 }, { signedIn: true })
-route('GET', '/p/:pid/download', ctx => {
+route('GET', `${B}/settings/download`, ctx => {
   const p = ownerOfProject(ctx)
   const file = storeFor(p.public_id).snapshot()
   const size = fs.statSync(file).size
-  const name = `${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'}-${new Date().toISOString().slice(0, 10)}.db`
+  const name = `${p.slug}-${new Date().toISOString().slice(0, 10)}.db`
   ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/vnd.sqlite3', 'Content-Length': size, 'Cache-Control': 'no-store',
     'Content-Disposition': `attachment; filename="${name}"` })
   const rs = fs.createReadStream(file)
@@ -495,40 +562,33 @@ route('GET', '/p/:pid/download', ctx => {
   log('download', p.public_id, size)
 }, { signedIn: true })
 
-// -- owners only (everyone else: 404)
-const ownerOnly = ctx => { if (!projects.isOwner(ctx.user)) throw new HttpError(404, 'not found') }
-const monthLong = () => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', month: 'long', year: 'numeric' }).format(new Date())
-route('GET', '/owner', ctx => { ownerOnly(ctx); page(ctx, 200, ov.people({ ...view(ctx), people: projects.usersWithUse(), month: monthLong() })) }, { signedIn: true })
-route('POST', '/owner/limit', ctx => {
-  ownerOnly(ctx)
-  const who = auth.userById(Number(ctx.form.user))
-  if (!who) throw new HttpError(404, 'not found')
-  const m = Number(String(ctx.form.millions || '').replace(/,/g, '').trim())
-  if (!Number.isFinite(m) || m < 0 || m > 100000) return page(ctx, 422, ov.people({ ...view(ctx), people: projects.usersWithUse(), month: monthLong(), errors: { [who.id]: 'Write a number of millions, e.g. 100.' } }))
-  projects.setLimit(who.id, Math.round(m * 1e6))
-  log('limit', who.id, Math.round(m * 1e6))
-  done(ctx, '/owner', `${who.name} now has ${m.toLocaleString('en-US')} million tokens a month.`)
+// a person's page: their projects as far as you are in them; your own also starts new projects
+function personPage(ctx, owner, status = 200, extra = {}) {
+  const self = owner.id === ctx.user.id
+  page(ctx, status, rv.person({ ...view(ctx), owner, projects: self ? projects.projectsOf(owner.id) : projects.visibleProjectsOf(owner.id, ctx.user.id),
+    teams: self ? teams.teamsOf(owner.id) : [], ...extra }))
+}
+route('GET', '/:person', ctx => {
+  const h = ctx.params.person
+  if (h === ctx.user.handle) return personPage(ctx, ctx.user)
+  const owner = auth.userByHandle(h)
+  const visible = o => o && (o.id === ctx.user.id || projects.visibleProjectsOf(o.id, ctx.user.id).length > 0)
+  if (owner) { if (!visible(owner)) throw new HttpError(404, 'not found'); return personPage(ctx, owner) }
+  const moved = auth.userByFormerHandle(h)
+  if (!visible(moved)) throw new HttpError(404, 'not found')
+  throw new Moved(`/${moved.handle}`, 301)
 }, { signedIn: true })
-route('GET', '/owner/projects', ctx => { ownerOnly(ctx); page(ctx, 200, ov.projects({ ...view(ctx), projects: projects.allProjects(), month: monthLong() })) }, { signedIn: true })
-route('POST', '/owner/projects/:pid/claude', ctx => {
-  ownerOnly(ctx)
-  const p = projects.projectByPid(ctx.params.pid)
-  if (!p) throw new HttpError(404, 'not found')
-  if (!projects.setClaude(p.id, ctx.form.model, ctx.form.effort, ctx.user.id)) throw new HttpError(422, 'Choose a model and an effort from the lists.')
-  log('claude model', p.public_id, ctx.form.model, ctx.form.effort)
-  done(ctx, '/owner/projects', `${p.name} now runs on ${projects.MODELS[ctx.form.model]} at ${projects.EFFORT_LABELS[ctx.form.effort].toLowerCase()} effort.`)
-}, { signedIn: true })
-route('GET', '/owner/approvals', ctx => { ownerOnly(ctx); page(ctx, 200, ov.approvals({ ...view(ctx), waiting: projects.jobs('waiting'), decided: projects.jobs('decided'), size: APPROVAL_TOKENS })) }, { signedIn: true })
-route('POST', '/owner/approvals/:id/(?<act>approve|decline)', ctx => {
-  ownerOnly(ctx)
-  if (!projects.decideJob(Number(ctx.params.id), ctx.params.act === 'approve', ctx.user.id)) throw new HttpError(404, 'not found')
-  done(ctx, '/owner/approvals', ctx.params.act === 'approve' ? 'Approved.' : 'Declined.')
+route('POST', '/:person', ctx => {
+  if (ctx.params.person !== ctx.user.handle) throw new HttpError(404, 'not found')
+  const name = projects.cleanName(ctx.form.name)
+  if (!name) return personPage(ctx, ctx.user, 422, { error: 'Give the project a name.' })
+  const p = projects.createProject(ctx.user.id, name)
+  storeFor(p.public_id)
+  log('project created', p.public_id)
+  redirect(ctx.res, p.path)
 }, { signedIn: true })
 
-route('GET', '/health', ctx => sendText(ctx.res, 200, 'ok'))
-route('GET', '/robots.txt', ctx => sendText(ctx.res, 200, 'User-agent: *\nDisallow: /join/\nDisallow: /reset/\nDisallow: /teams\nDisallow: /account\nDisallow: /p/\nDisallow: /projects\nDisallow: /owner\n'))
-route('GET', '/favicon.ico', ctx => sendStatic(ctx.req, ctx.res, 'favicon.ico') || page(ctx, 404, views.notFound(ctx)))
-route('GET', '/static/(?<file>.+)', ctx => sendStatic(ctx.req, ctx.res, decodeURIComponent(ctx.params.file)) || page(ctx, 404, views.notFound(ctx)))
+const jobsView = () => []
 
 // ---- helpers for handlers
 function page(ctx, status, htmlString, headers = {}) {
@@ -591,6 +651,7 @@ const server = http.createServer(async (req, res) => {
     await r.handler(ctx)
   } catch (e) {
     if (res.headersSent) return res.end()
+    if (e instanceof Moved) { res.writeHead(e.status, { ...SECURITY_HEADERS, Location: e.location, 'Cache-Control': 'no-store' }); return res.end() }
     if (e instanceof HttpError && e.status === 404) return page(ctx, 404, views.notFound({ user: ctx.user, csrf: ctx.csrf }))
     if (e instanceof HttpError) return page(ctx, e.status, views.message({ title: 'That did not work', text: e.message, user: ctx.user, csrf: ctx.csrf }))
     log('error', req.method, url.pathname, e?.stack || e)

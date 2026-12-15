@@ -65,15 +65,22 @@ function browser(name) {
   b.post = (url, fields, headers) => go('POST', url, fields, headers)
   b.upload = async (url, files, headers = {}) => {
     const r = await go('POST', url, {}, headers, files)
-    if (r.status === 303) { const page = await b.get(r.location); page.from = r; page.at = r.location; return page }
+    if (r.status === 303) return b.follow(r)
     return r
   }
   // POST, then follow the redirect with a GET (as a browser does)
   b.submit = async (url, fields, headers) => {
     const r = await b.post(url, fields, headers)
-    if (r.status === 303) { const to = r.location; const page = await b.get(to); page.from = r; page.at = to; return page }
+    if (r.status === 303) return b.follow(r)
     return r
   }
+  // follow redirects with GETs, as a browser does; page.at is where it ended
+  b.follow = async r => {
+    let to = r.location, page
+    for (let i = 0; i < 5; i++) { page = await b.get(to); if (![301, 302, 303, 307, 308].includes(page.status)) break; to = page.location }
+    page.from = r; page.at = to; return page
+  }
+  b.open = url => b.follow({ location: url })
   b.forget = () => jar.clear()
   return b
 }
@@ -109,7 +116,7 @@ await step('landing page answers, with the security headers', async () => {
 await step('sign up A', async () => {
   await A.get('/signup')
   const r = await A.submit('/signup', { name: 'Ada Fellow', email: 'Ada@Example.org', password: PW_A, fellowship_year: '2026-27', affiliation: 'University of Somewhere' })
-  expect(r.at === '/home' && r.status === 200, `ended at ${r.at} ${r.status}`)
+  expect(r.at === '/ada' && r.status === 200, `ended at ${r.at} ${r.status}`)
   expect(has(r, 'Ada Fellow'), 'name not on home')
 })
 await step('sign-up with a short password is refused with a message', async () => {
@@ -132,7 +139,7 @@ await step('wrong password is refused, same message as an unknown email', async 
 })
 await step('sign in A (email in another case)', async () => {
   const r = await A.submit('/signin', { email: 'ADA@example.org', password: PW_A })
-  expect(r.at === '/home', `ended at ${r.at}`)
+  expect(r.at === '/ada', `ended at ${r.at}`)
 })
 await step('change profile', async () => {
   await A.get('/account')
@@ -236,7 +243,7 @@ await step('a POST without the form token is refused', async () => {
 })
 await step('a foreign team id answers 404', async () => {
   const look = await C.get(teamUrl)
-  await C.get('/home')
+  await C.get('/account')
   const rename = await C.post(`${teamUrl}/rename`, { name: 'Taken over' })
   const invite = await C.post(`${teamUrl}/invitations`, { email: '' })
   const made = await C.get('/no/such/page')
@@ -254,9 +261,9 @@ await step('changing the password ends the other sessions', async () => {
   const r = await A2.submit('/account/password', { current: PW_A, password: 'a brand new password' })
   expect(has(r, 'Password changed'), 'not changed')
   const old = await A.get('/home')
-  expect(old.status === 303, `the other session is still signed in: ${old.status}`)
+  expect(old.status === 303 && old.location.startsWith('/signin'), `the other session is still signed in: ${old.status}`)
   await A.get('/signin'); const back = await A.submit('/signin', { email: 'ada@example.org', password: 'a brand new password' })
-  expect(back.at === '/home', 'new password does not work')
+  expect(back.at === '/ada', 'new password does not work')
 })
 await step('the lockout engages after ten wrong tries for one email', async () => {
   const X = browser('x')
@@ -274,7 +281,7 @@ await step('the lockout engages after ten wrong tries from one address', async (
   expect(r.status === 429, `status ${r.status}`)
   const Z = browser('z'); await Z.get('/signin')
   const other = await Z.submit('/signin', { email: 'bea@elsewhere.net', password: PW_B })
-  expect(other.at === '/home', 'another address is locked too')
+  expect(other.at === '/bea', 'another address is locked too')
 })
 await step('password reset through the admin link', async () => {
   const out = execFileSync(process.execPath, ['--no-warnings', 'server.mjs', 'reset-password', 'BEA@elsewhere.net'], { cwd: ROOT, env, encoding: 'utf8' })
@@ -287,11 +294,11 @@ await step('password reset through the admin link', async () => {
   const short = await R.post(p, { password: 'short' })
   expect(short.status === 422, 'short password accepted')
   const r = await R.submit(p, { password: 'reset and remembered' })
-  expect(r.at === '/home' && has(r, 'Your new password is set.'), `ended at ${r.at}`)
+  expect(r.at === '/bea' && has(r, 'Your new password is set.'), `ended at ${r.at}`)
   const again = await browser('r2').get(p)
   expect(again.status === 404, 'link works twice')
   const oldSession = await B.get('/home')
-  expect(oldSession.status === 303, 'older session survived the reset')
+  expect(oldSession.status === 303 && oldSession.location.startsWith('/signin'), 'older session survived the reset')
   const users = execFileSync(process.execPath, ['--no-warnings', 'server.mjs', 'users'], { cwd: ROOT, env, encoding: 'utf8' })
   expect(users.includes('bea@elsewhere.net') && users.includes('3 accounts'), `users: ${users}`)
 })
@@ -314,9 +321,9 @@ const O = browser('owner'), M = browser('member'), N = browser('outsider')
 let pid = '', proj = '', conv = ''
 const lastCall = () => fake.calls[fake.calls.length - 1]?.body
 await step('owner, member and outsider sign up; the member joins the owner\'s team', async () => {
-  for (const [x, n, e] of [[O, 'Olga Owner', 'owner@example.org'], [M, 'Mo Member', 'mo@example.org'], [N, 'Nia Outsider', 'nia@example.org']]) {
+  for (const [x, n, e, h] of [[O, 'Olga Owner', 'owner@example.org', 'olga'], [M, 'Mo Member', 'mo@example.org', 'mo-member'], [N, 'Nia Outsider', 'nia@example.org', 'nia']]) {
     await x.get('/signup'); const r = await x.submit('/signup', { name: n, email: e, password: 'long enough password' })
-    expect(r.at === '/home', `${n} ended at ${r.at}`)
+    expect(r.at === `/${h}`, `${n} ended at ${r.at}`)
   }
   await O.get('/teams'); const t = await O.submit('/teams', { name: 'Harbour group' })
   const inv = await O.submit(`${t.at}/invitations`, { email: '' })
@@ -325,28 +332,29 @@ await step('owner, member and outsider sign up; the member joins the owner\'s te
   expect(has(j, 'You joined Harbour group'), 'member did not join')
 })
 await step('owner pages: owners see them, everyone else gets 404', async () => {
-  const home = await O.get('/home')
-  expect(has(home, 'href="/owner"'), 'owner has no Owners link')
-  const m = await M.get('/home')
-  expect(!has(m, 'href="/owner"'), 'member has an Owners link')
-  for (const u of ['/owner', '/owner/projects', '/owner/approvals']) {
+  const home = await O.get('/olga')
+  expect(has(home, 'href="/owners"'), 'owner has no Owners link')
+  const m = await M.get('/mo-member')
+  expect(!has(m, 'href="/owners"'), 'member has an Owners link')
+  for (const u of ['/owners', '/owners/projects', '/owners/approvals']) {
     const r = await M.get(u); expect(r.status === 404, `${u} answered ${r.status} to a member`)
     const o = await O.get(u); expect(o.status === 200, `${u} answered ${o.status} to the owner`)
   }
-  const people = await O.get('/owner')
+  const people = await O.get('/owners')
   expect(has(people, 'Mo Member') && has(people, 'value="100"'), 'people or default limit missing')
-  await M.get('/home')
-  const lim = await M.post('/owner/limit', { user: '1', millions: '999' })
+  await M.get('/account')
+  const lim = await M.post('/owners/limit', { user: '1', millions: '999' })
   expect(lim.status === 404, `member set a limit: ${lim.status}`)
 })
 await step('create a project; an outsider gets 404 everywhere in it', async () => {
-  await O.get('/projects')
-  const r = await O.submit('/projects', { name: 'Harbour wages' })
-  expect(/^\/p\/[\w-]{12}$/.test(r.at) && has(r, 'Harbour wages') && has(r, 'Describe your project'), `ended at ${r.at}`)
-  proj = r.at; pid = proj.split('/')[2]
+  await O.get('/olga')
+  const r = await O.submit('/olga', { name: 'Harbour wages' })
+  expect(r.at === '/olga/harbour-wages' && has(r, 'Harbour wages') && has(r, 'Describe your project'), `ended at ${r.at}`)
+  proj = r.at
+  { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); pid = main.prepare("SELECT public_id FROM projects WHERE slug = 'harbour-wages'").get().public_id; main.close() }
   expect(fs.existsSync(path.join(DATA, 'projects', pid, 'project.db')), 'no project database file')
-  await N.get('/home')
-  for (const u of ['', '/settings', '/library', '/download', '/c/1', '/docs/1']) {
+  await N.get('/account')
+  for (const u of ['', '/settings', '/library', '/settings/download', '/chat/1', '/library/1', '/outputs']) {
     const x = await N.get(proj + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`)
   }
   const send = await N.post(`${proj}/send`, { text: 'let me in' })
@@ -361,7 +369,7 @@ await step('the project owner adds a team member; the member cannot change setti
   expect(bad.status === 404, `added someone outside the teams: ${bad.status}`)
   const r = await O.submit(`${proj}/members`, { user: id })
   expect(has(r, 'Mo Member is now in the project.'), 'not added')
-  const list = await M.get('/projects')
+  const list = await M.get('/mo-member')
   expect(has(list, 'Harbour wages'), 'member does not see the project')
   const ms = await M.get(`${proj}/settings`)
   expect(ms.status === 200 && has(ms, 'Claude Opus 5.5') && has(ms, 'Medium') && !has(ms, 'name="model"') && !has(ms, 'Download the database'), 'member settings view wrong')
@@ -369,12 +377,12 @@ await step('the project owner adds a team member; the member cannot change setti
     ['/settings/claude', { model: 'claude-fable-5-2', effort: 'high' }], ['/rename', { name: 'Mine now' }], ['/delete', { confirm: 'Harbour wages' }]]) {
     const x = await M.post(proj + u, f); expect(x.status === 404, `member ${u}: ${x.status}`)
   }
-  const d = await M.get(`${proj}/download`)
+  const d = await M.get(`${proj}/settings/download`)
   expect(d.status === 404, `member downloaded: ${d.status}`)
 })
 await step('only owners set the Claude model; a project owner who is not one cannot', async () => {
-  await M.get('/projects')
-  const own = await M.submit('/projects', { name: 'Mo alone' })
+  await M.get('/mo-member')
+  const own = await M.submit('/mo-member', { name: 'Mo alone' })
   const mine = own.at
   const x = await M.post(`${mine}/settings/claude`, { model: 'claude-fable-5-2', effort: 'max' })
   expect(x.status === 404, `member set the model on their own project: ${x.status}`)
@@ -392,7 +400,7 @@ await step('only owners set the Claude model; a project owner who is not one can
 await step('a message to the assistant: answered, sent the way the plan token needs, metered', async () => {
   await O.get(proj)
   const r = await O.submit(`${proj}/send`, { text: 'Hello, I study harbour towns.' })
-  expect(/^\/p\/[\w-]+\/c\/\d+#msgs$/.test(r.at) && has(r, 'Tell me more') && has(r, 'Hello, I study harbour towns.'), `ended at ${r.at}: ${(r.html.match(/<section class="chat"[\s\S]{0,1500}/) || [''])[0]}`)
+  expect(/^\/olga\/harbour-wages\/chat\/\d+#msgs$/.test(r.at) && has(r, 'Tell me more') && has(r, 'Hello, I study harbour towns.'), `ended at ${r.at}: ${(r.html.match(/<section class="chat"[\s\S]{0,1500}/) || [''])[0]}`)
   conv = r.at.replace('#msgs', '')
   const b = lastCall()
   expect(b.model === 'claude-fable-5-2' && b.output_config?.effort === 'high' && b.system.length === 2 && b.stream === true, 'request shape wrong')
@@ -470,10 +478,10 @@ await step('the plan: written by the agent, signed off by a member', async () =>
   expect(has(s, 'Signed off by Mo Member'), 'not signed')
 })
 await step('over the monthly limit: refused in plain words, no call to Claude', async () => {
-  const people = await O.get('/owner')
+  const people = await O.get('/owners')
   const mid = people.html.match(/name="user" value="(\d+)">\s*<label class="visually-hidden" for="limit-\d+">Monthly allowance for Mo Member/)?.[1]
   expect(mid, 'no limit form for the member')
-  const set = await O.submit('/owner/limit', { user: mid, millions: '0.001' })
+  const set = await O.submit('/owners/limit', { user: mid, millions: '0.001' })
   expect(has(set, 'Mo Member now has 0.001 million tokens a month.'), 'limit not set')
   const before = fake.calls.length
   await M.get(conv)
@@ -481,41 +489,81 @@ await step('over the monthly limit: refused in plain words, no call to Claude', 
   expect(has(r, 'You have used your Claude allowance for this month') && fake.calls.length === before, 'not refused')
   const acc = await M.get('/account')
   expect(has(acc, 'of 1,000 tokens'), 'limit not shown to the member')
-  await O.submit('/owner/limit', { user: mid, millions: '100' })
+  await O.submit('/owners/limit', { user: mid, millions: '100' })
 })
 await step('approvals: nothing waiting is said plainly; a waiting job is approved by an owner only', async () => {
-  const empty = await O.get('/owner/approvals')
+  const empty = await O.get('/owners/approvals')
   expect(has(empty, 'Nothing is waiting.'), 'empty state missing')
   const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
   const p = main.prepare('SELECT id FROM projects WHERE public_id = ?').get(pid)
   main.prepare("INSERT INTO jobs (project_id, user_id, kind, description, estimate_tokens, created_at) VALUES (?, 1, 'read', 'Read 2,000 papers', 60000000, ?)").run(p.id, new Date().toISOString())
   main.close()
-  const w = await O.get('/owner/approvals')
+  const w = await O.get('/owners/approvals')
   expect(has(w, 'Read 2,000 papers') && has(w, '60 million'), 'job not listed')
-  const id = w.html.match(/\/owner\/approvals\/(\d+)\/approve/)[1]
-  await M.get('/home')
-  const m = await M.post(`/owner/approvals/${id}/approve`, {})
+  const id = w.html.match(/\/owners\/approvals\/(\d+)\/approve/)[1]
+  await M.get('/account')
+  const m = await M.post(`/owners/approvals/${id}/approve`, {})
   expect(m.status === 404, `member approved: ${m.status}`)
-  await O.get('/owner/approvals')
-  const a = await O.submit(`/owner/approvals/${id}/approve`, {})
+  await O.get('/owners/approvals')
+  const a = await O.submit(`/owners/approvals/${id}/approve`, {})
   expect(has(a, 'Approved.') && has(a, 'Approved by Olga Owner') && has(a, 'Nothing is waiting.'), 'not approved')
 })
 await step('the owner downloads the project database: one consistent SQLite file', async () => {
-  const r = await O.get(`${proj}/download`)
+  const r = await O.get(`${proj}/settings/download`)
   expect(r.status === 200 && r.html.startsWith('SQLite format 3') && /attachment; filename="harbour-wages-/.test(r.headers.get('content-disposition')), `status ${r.status}`)
   const leftovers = fs.readdirSync(os.tmpdir()).filter(f => f.startsWith(`casbs-project-${pid}`))
   expect(!leftovers.length, 'the copy was not removed')
 })
 await step('owner pages list the project with its model', async () => {
-  const r = await O.get('/owner/projects')
+  const r = await O.get('/owners/projects')
   expect(has(r, 'Harbour wages') && /<option value="claude-fable-5-2" selected>/.test(r.html), 'project not listed')
+})
+await step('addresses: words the site uses are refused, old addresses move, nobody learns of a project they are not in', async () => {
+  for (const h of ['owners', 'takt', 'signin', 'og.png', 'olga', 'x', 'Bad Name']) {
+    const D = browser(`h-${h}`); await D.get('/signup')
+    const r = await D.post('/signup', { name: 'Hal Handle', email: `hal.${Math.random().toString(36).slice(2, 8)}@example.org`, password: 'long enough password', handle: h })
+    expect(r.status === 422 && /id="f-handle-error"/.test(r.html), `handle ${h} answered ${r.status}`)
+  }
+  const old = await O.get(`/p/${pid}/settings`)
+  expect(old.status === 301 && old.location === `${proj}/settings`, `old project address: ${old.status} ${old.location}`)
+  const oldDoc = await O.get(`/p/${pid}/docs/1?page=1`)
+  expect(oldDoc.status === 301 && oldDoc.location === `${proj}/library/1?page=1`, `old reader address: ${oldDoc.location}`)
+  const oldOwner = await O.get('/owner/approvals')
+  expect(oldOwner.status === 301 && oldOwner.location === '/owners/approvals', 'old owner address')
+  for (const [x, u] of [[M, '/owner'], [N, `/p/${pid}`], [N, `/p/${pid}/settings`]]) { const r = await x.get(u); expect(r.status === 404, `${u}: ${r.status}`) }
+  // to an outsider, a person whose projects they are not in and a project they are not in look like nothing at all
+  const a = await N.get('/olga'), b = await N.get('/nobody-at-all'), c = await N.get(proj), d = await N.get('/olga/no-such-project')
+  expect([a, b, c, d].every(r => r.status === 404) && a.html === b.html && c.html === d.html, 'an outsider can tell the person or the project exists')
+  const seen = await M.get('/olga')
+  expect(seen.status === 200 && has(seen, 'Harbour wages') && !has(seen, 'New project'), 'a member does not see the shared project on the owner\'s page')
+  // a new project address: the old one moves for members, stays 404 for others
+  await O.get(`${proj}/settings`)
+  const taken = await O.post(`${proj}/rename`, { name: 'Harbour wages', slug: 'Not A Slug' })
+  expect(taken.status === 422, 'a bad project address was accepted')
+  const r = await O.submit(`${proj}/rename`, { name: 'Harbour wages', slug: 'harbour-pay' })
+  expect(r.at === '/olga/harbour-pay/settings' && has(r, 'Saved.'), `ended at ${r.at}`)
+  const moved = await M.get(`${proj}/library?q=dock`)
+  expect(moved.status === 301 && moved.location === '/olga/harbour-pay/library?q=dock', `old slug: ${moved.status} ${moved.location}`)
+  expect((await N.get(proj)).status === 404, 'old slug redirects an outsider')
+  // a new handle: the old one moves for those who may see it and stays reserved for its owner
+  await O.get('/account')
+  const h = await O.submit('/account/profile', { name: 'Olga Owner', handle: 'olga-o' })
+  expect(has(h, 'Profile saved.'), 'handle not saved')
+  proj = '/olga-o/harbour-pay'
+  const m1 = await M.get('/olga'), m2 = await M.get('/olga/harbour-wages/settings'), n1 = await N.get('/olga')
+  expect(m1.status === 301 && m1.location === '/olga-o' && m2.status === 301 && m2.location === `${proj}/settings` && n1.status === 404, `old handle: ${m1.location} ${m2.location} ${n1.status}`)
+  const E = browser('e'); await E.get('/signup')
+  const grab = await E.post('/signup', { name: 'Olga Other', email: 'other.olga@example.org', password: 'long enough password', handle: 'olga' })
+  expect(grab.status === 422, 'someone else took a former handle')
+  const mine = await O.get('/olga')
+  expect(mine.status === 301 && mine.location === '/olga-o', 'owner is not sent to the new handle')
 })
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })
   expect(wrong.status === 422, `status ${wrong.status}`)
   const r = await O.submit(`${proj}/delete`, { confirm: 'Harbour wages' })
-  expect(r.at === '/projects' && has(r, 'Harbour wages is deleted.'), `ended at ${r.at}`)
+  expect(r.at === '/olga-o' && has(r, 'Harbour wages is deleted.'), `ended at ${r.at}`)
   const gone = await M.get(proj)
   expect(gone.status === 404 && !fs.existsSync(path.join(DATA, 'projects', pid)), 'project still there')
 })
