@@ -187,6 +187,12 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .shot .a { font-size: 22px; margin-top: 16px; letter-spacing: -0.01em; }
 .shot .c { color: var(--soft); margin-top: 16px; font-size: 14px; }
 .shot .folio { font-family: "Instrument Sans", sans-serif; font-size: 13px; color: var(--paper-soft); margin-bottom: 16px; }
+/* one example per look, stacked in one grid cell so the frame keeps the height of the longest; visibility hides the
+   others from screen readers too, and the change rides the look's own transition */
+.shot { display: grid; }
+.shot-frame { grid-area: 1 / 1; visibility: hidden; }
+[data-theme="light"] .shot-frame[data-look="light"], [data-theme="house"] .shot-frame[data-look="house"],
+[data-theme="dark"] .shot-frame[data-look="dark"], html:not([data-theme]) .shot-frame[data-look="house"] { visibility: visible; }
 
 /* ---- buttons */
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 0; }
