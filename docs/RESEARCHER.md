@@ -89,6 +89,14 @@ says something else, this section wins, as the Dec 11 section does. His words ar
    is on its cited page is checked by code, with no model. So five model settings, and Inkling's default is
    reading each source.
 
+9. **Who pays, limits and owners** (terminal, the same evening). "i pay for claude." Each user has a monthly
+   limit of Claude tokens, 100 million by default: "in the user database, we should have a field for that, and
+   we can change that per user. and it's shown in the Settings." A single job over 50 million tokens waits for
+   an owner's approval: "for jobs >50 million tokens, owners (bart and luke) approval is needed this needs to
+   be in the UI, and we need to have a concept of owners (bart and luke)." So: an owner role on accounts (Bart
+   and Luke), owners can change a user's limit, and a screen where owners see and approve waiting jobs. For
+   scale: reading all 1,682 GAMI papers once on Opus is about 20 million tokens.
+
 What this changes in the plans below (the agent's reading, not Bart's words):
 
 - The engine setting no longer picks who runs the whole chat. Opus always runs the loop; the setting picks who
