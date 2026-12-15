@@ -18,6 +18,7 @@ as the project chooses. Five slices, each ending with something a person can try
   owner downloads the file (a consistent copy). Someone outside the project gets 404 for every address in it.
 - Project settings: Inkling 2 Mini or Claude for each of five steps (the conversation, finding sources, reading
   each source, analysis, charts and pages; Inkling by default only for reading), changed by the project's owner.
+  As built, only reading each source can be switched; the other four run on Claude and the page says so.
   The Claude model and effort per project (Opus 5.5 at medium by default) are changed only by site owners, and
   shown read-only to members with who changed them and when.
 - An approvals screen for owners: a job estimated above 50 million tokens waits there. The `jobs` table exists;
@@ -55,6 +56,12 @@ estimate before it starts; above 50 million tokens it waits on the owners' appro
 
 Tables (CSV, Excel), charts and web pages made by the agent from the project's data, stored in the project file,
 shown in the conversation and downloadable. The "charts and pages" step chooses the model.
+
+Built (Dec 14): tables, charts (bar, stacked bar, line, scatter, histogram, drawn as SVG by the server from a
+query's rows), documents and pages (the agent's Markdown with tables and charts placed in it), at
+`/<person>/<project>/outputs`, with CSV, SVG and Markdown downloads, the query under "How this was made", and a
+"Run it again" button. A reading job's results also become a table. Not built: Excel downloads. Only "reading each
+source" can run on Inkling so far; the settings page shows the other four steps as Claude, and they run on Claude.
 
 ## Not in these slices
 

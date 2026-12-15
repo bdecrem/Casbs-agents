@@ -16,6 +16,9 @@ import * as views from './lib/views.mjs'
 import * as projects from './lib/projects.mjs'
 import * as rv from './lib/views/researcher.mjs'
 import * as ov from './lib/views/owner.mjs'
+import * as outv from './lib/views/outputs.mjs'
+import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
+import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
 import { ingest } from './lib/research/ingest.mjs'
 import { turn } from './lib/research/agent.mjs'
@@ -554,9 +557,55 @@ route('POST', `${B}/jobs/:n/cancel`, ctx => {
   done(ctx, `${p.path}/jobs/${j.n}`, j.status === 'running' ? 'The job stops after the item it is on.' : 'The job is stopped.')
 }, { signedIn: true })
 
-// outputs: the agent makes none yet (slice E)
-route('GET', `${B}/outputs`, ctx => page(ctx, 200, rv.outputs({ ...view(ctx), project: projectOf(ctx) })), { signedIn: true })
-route('GET', `${B}/outputs/:n`, ctx => { projectOf(ctx); throw new HttpError(404, 'not found') }, { signedIn: true })
+// outputs: tables, charts, documents and pages the agent made (lib/research/outputs.mjs)
+route('GET', `${B}/outputs`, ctx => { const p = projectOf(ctx); page(ctx, 200, outv.list({ ...view(ctx), project: p, outputs: storeFor(p.public_id).outputs() })) }, { signedIn: true })
+const outputOf = (ctx, p, store) => { const o = /^\d+$/.test(ctx.params.n) ? store.output(ctx.params.n) : null; if (!o) throw new HttpError(404, 'not found'); return o }
+route('GET', `${B}/outputs/:n`, ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const o = outputOf(ctx, p, store)
+  const conv = o.conversation_id ? store.conversation(o.conversation_id) : null
+  const uses = o.kind === 'document' || o.kind === 'page' ? [...new Set([...o.spec.markdown.matchAll(/^\s*\{\{\s*(?:table|chart)\s+(\d+)\s*\}\}\s*$/gm)].map(m => Number(m[1])))].map(id => store.output(id)).filter(Boolean) : []
+  const dir = ctx.url.searchParams.get('dir') === 'desc' ? 'desc' : 'asc'
+  page(ctx, 200, outv.output({ ...view(ctx), project: p, o, store, conv, uses, sort: ctx.url.searchParams.get('sort'), dir }))
+}, { signedIn: true })
+function download(ctx, type, name, body) {
+  const buf = Buffer.from(body)
+  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${name}"` })
+  ctx.res.end(buf)
+}
+const fileName = (p, o, ext) => `${p.slug}-${o.kind}-${o.id}-${o.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'output'}.${ext}`
+route('GET', `${B}/outputs/:n/data.csv`, ctx => {
+  const p = projectOf(ctx)
+  const o = outputOf(ctx, p, storeFor(p.public_id))
+  if (!o.result) throw new HttpError(404, 'not found')
+  download(ctx, 'text/csv; charset=utf-8', fileName(p, o, 'csv'), '\ufeff' + outputCsv(o.result.columns, o.result.rows))
+}, { signedIn: true })
+route('GET', `${B}/outputs/:n/chart.svg`, ctx => {
+  const p = projectOf(ctx)
+  const o = outputOf(ctx, p, storeFor(p.public_id))
+  if (o.kind !== 'chart' || !o.result) throw new HttpError(404, 'not found')
+  let svg
+  try { svg = drawChart({ ...o.spec, title: o.title }, chartShape(o.spec, o.result.columns, o.result.rows)) } catch { throw new HttpError(404, 'not found') }
+  download(ctx, 'image/svg+xml; charset=utf-8', fileName(p, o, 'svg'), `<?xml version="1.0" encoding="UTF-8"?>\n${svg}`)
+}, { signedIn: true })
+route('GET', `${B}/outputs/:n/document.md`, ctx => {
+  const p = projectOf(ctx)
+  const o = outputOf(ctx, p, storeFor(p.public_id))
+  if (o.kind !== 'document' && o.kind !== 'page') throw new HttpError(404, 'not found')
+  download(ctx, 'text/markdown; charset=utf-8', fileName(p, o, 'md'), `# ${o.title}\n\n${o.spec.markdown}\n`)
+}, { signedIn: true })
+route('POST', `${B}/outputs/:n/rerun`, async ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const o = outputOf(ctx, p, store)
+  if (o.kind !== 'table' && o.kind !== 'chart') throw new HttpError(404, 'not found')
+  const r = await evaluateOutput(store, o.kind, o.spec)
+  if (r.error && !r.result) store.setOutputResult(o.id, o.result, r.error)          // keep the rows from the run before
+  else store.setOutputResult(o.id, r.result, r.error || null)
+  log('output rerun', p.public_id, o.id, r.error ? 'failed' : 'ok')
+  done(ctx, `${p.path}/outputs/${o.id}`, r.error ? 'The query ran, but did not work. The reason is shown below.' : 'Ran it again on the library as it is now.')
+}, { signedIn: true })
 
 // settings
 function settingsPage(ctx, p, status = 200, extra = {}) {

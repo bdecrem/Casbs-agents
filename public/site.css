@@ -29,6 +29,14 @@
   --page: #ffffff;
   --bark: #3a1d12;        /* the footer band: redwood siding in shade; its text #e7dfda is 11:1 */
   --gutter: 32px;
+  /* chart series, in this order (checked with the dataviz palette validator: colour-blind safe as neighbours; the
+     ochre is under 3:1 on white, so every chart has its numbers in a table beside it). lib/research/chart.mjs reads these. */
+  --chart-1: #8a3b22;
+  --chart-2: #2f7fb0;
+  --chart-3: #e0a030;
+  --chart-4: #3f8f5a;
+  --chart-5: #7a5aa6;
+  --chart-6: #d0607f;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -467,3 +475,45 @@ table.docs, table.steps, table.people { width: 100%; border-collapse: collapse; 
 .doc th, .doc td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--rule); }
 .doc-file { border-top: 1px solid var(--rule); padding-top: 32px; }
 .doc-parts { display: flex; gap: 24px; margin: 0 0 24px; }
+
+/* ---- outputs: what the assistant made (tables, charts, documents, pages) */
+.outputs-list { max-width: 900px; }
+.output-made { margin: -8px 0 32px; }
+.output-table { overflow-x: auto; margin: 0 0 16px; }
+.output-table table { border-collapse: collapse; font-size: 15px; }
+.output-table th { text-align: left; font-size: 14px; font-weight: 600; color: var(--muted); padding: 0 16px 8px 0; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
+.output-table th a { color: inherit; text-decoration: none; }
+.output-table th a:hover { color: var(--ink); text-decoration: underline; }
+.output-table th[aria-sort] a { color: var(--ink); }
+.output-table th[aria-sort="ascending"] a::after { content: " \2191"; }
+.output-table th[aria-sort="descending"] a::after { content: " \2193"; }
+.output-table td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; max-width: 480px; }
+.output-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.output-chart { margin: 0 0 16px; max-width: 760px; }
+.chart-frame { overflow-x: auto; }
+.chart-frame svg { display: block; width: 100%; min-width: 560px; height: auto; }
+.output-chart figcaption { color: var(--muted); font-size: 15px; margin-top: 8px; }
+.chart-data { margin-top: 16px; }
+.chart-data summary { cursor: pointer; color: var(--muted); font-size: 15px; margin-bottom: 12px; }
+.output-downloads { margin: 0 0 48px; font-size: 15px; }
+.how-made { border-top: 1px solid var(--rule); padding-top: 24px; max-width: 760px; }
+.how-made h2 { font-size: 19px; margin: 0 0 8px; }
+.query { background: var(--wash); padding: 12px 16px; overflow-x: auto; font-size: 14px; margin: 0 0 16px; white-space: pre-wrap; }
+.uses { list-style: none; padding: 0; margin: 0; }
+.uses li { margin: 0 0 16px; }
+.page-sections ul { list-style: none; padding: 0; margin: 0 0 32px; display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 15px; }
+.embed { margin: 24px 0 32px; }
+.embed-title { font-weight: 600; margin: 0 0 8px; }
+.output-doc .output-table table { font-size: 14px; }
+
+@media print {
+  header, footer, nav, .crumb, .output-downloads, .how-made form, .chart-data, .flash { display: none !important; }
+  body { color: #000; }
+  .output-doc, .output-chart, .how-made { max-width: none; }
+  .embed, .output-chart, .output-table tr { break-inside: avoid; }
+  .doc a.cite { color: inherit; text-decoration: none; }
+  .doc a.cite::after { content: " (" attr(href) ")"; font-size: 11px; color: #555; word-break: break-all; }
+}
+.output-doc table { border-collapse: collapse; font-size: 15px; }
+.output-doc th { text-align: left; font-weight: 600; border-bottom: 1px solid var(--ink); padding: 6px 12px 6px 0; vertical-align: bottom; }
+.output-doc td { border-bottom: 1px solid var(--rule); padding: 8px 12px 8px 0; vertical-align: top; }

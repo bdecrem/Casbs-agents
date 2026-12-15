@@ -408,6 +408,10 @@ await step('only owners set the Claude model; a project owner who is not one can
   expect(x.status === 404, `member set the model on their own project: ${x.status}`)
   const steps = await M.submit(`${mine}/settings/steps`, { step_conversation: 'claude', step_sources: 'claude', step_reading: 'claude', step_analysis: 'claude', step_artifacts: 'inkling' })
   expect(has(steps, 'Saved.'), 'project owner could not set the steps')
+  // only "reading each source" can be Inkling; the page says so for the rest, and nothing else is stored as Inkling
+  expect((steps.html.match(/Inkling 2 Mini is not available for this step yet\./g) || []).length === 4 && /name="fixed_artifacts" value="claude" checked disabled/.test(steps.html), 'steps page does not say what runs where')
+  { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); const row = main.prepare("SELECT step_artifacts, step_conversation FROM projects WHERE name = 'Mo alone'").get(); main.close()
+    expect(row.step_artifacts === 'claude' && row.step_conversation === 'claude', `stored ${JSON.stringify(row)}`) }
   await M.get(`${mine}/settings`)
   const del = await M.submit(`${mine}/delete`, { confirm: 'Mo alone' })
   expect(has(del, 'Mo alone is deleted.'), 'not deleted')
@@ -540,6 +544,61 @@ await step('reading on Inkling: one call per document, every quote checked, resu
   expect(has(told, 'Reading job 2 (Dockers and pay) has finished'), 'no report in the conversation')
   const q = await M.get(`${proj}/library`)
   expect(q.status === 200, 'library')
+})
+await step('outputs: a table, a chart from its query, a page placing both; members see them, outsiders get 404; model HTML is text', async () => {
+  await M.get(conv)
+  const t = await M.submit(`${conv}/send`, { text: 'Please make a table of the PDFs.' })
+  const tl = t.html.match(/Made a table: <a href="([^"]+\/outputs\/(\d+))">PDFs and their pages<\/a>/)
+  expect(tl, `no link to the table: ${t.html.match(/<ul class="msg-steps">[\s\S]{0,300}/g)?.at(-1)}`)
+  const c = await M.submit(`${conv}/send`, { text: 'Now make a chart by kind.' })
+  const cl = c.html.match(/Made a chart: <a href="([^"]+\/outputs\/(\d+))">Documents by kind<\/a>/)
+  expect(cl, 'no link to the chart')
+  const bad = await M.submit(`${conv}/send`, { text: 'Make a bad chart.' })
+  expect(has(bad, 'Could not make a chart.') && has(bad, 'the query has no column'), 'a bad chart was not refused with its reason')
+  const pg = await M.submit(`${conv}/send`, { text: `Make a page with ${tl[2]} and ${cl[2]}.` })
+  const pl = pg.html.match(/Made a page: <a href="([^"]+\/outputs\/(\d+))">What the library holds<\/a>/)
+  expect(pl, 'no link to the page')
+  // the list, for a member; 404 for an outsider on every address
+  const list = await O.get(`${proj}/outputs`)
+  expect(has(list, 'PDFs and their pages') && has(list, 'Documents by kind') && has(list, 'What the library holds') && has(list, 'Reading job 2: Dockers and pay'), 'list')
+  for (const u of ['/outputs', `/outputs/${cl[2]}`, `/outputs/${cl[2]}/chart.svg`, `/outputs/${cl[2]}/data.csv`, `/outputs/${pl[2]}/document.md`, '/outputs/999']) {
+    const x = await N.get(proj + u); expect(x.status === 404, `${u} answered ${x.status} to an outsider`)
+  }
+  const nx = await N.post(`${proj}/outputs/${cl[2]}/rerun`, {}); expect(nx.status === 404, `outsider rerun: ${nx.status}`)
+  // the table: sortable, the query shown, a CSV
+  const tp = await O.get(`${tl[1]}?sort=Pages&dir=desc`)
+  expect(tp.status === 200 && has(tp, 'How this was made') && has(tp, 'FROM documents WHERE kind = &#39;pdf&#39;') && has(tp, 'aria-sort="descending"') && has(tp, 'Asked for by Mo Member'), 'table page')
+  const tcsv = await O.get(`${tl[1]}/data.csv`)
+  expect(tcsv.status === 200 && tcsv.html.includes('Document,Pages'), 'table csv')
+  // the chart: every bar is a row of the query, run here on the project file
+  const db = new DatabaseSync(path.join(DATA, 'projects', pid, 'project.db'), { readOnly: true })
+  const rows = db.prepare('SELECT kind AS k, count(*) AS n FROM documents GROUP BY kind ORDER BY kind').all()
+  db.close()
+  const svg = await O.get(`${cl[1]}/chart.svg`)
+  expect(svg.status === 200 && svg.headers.get('content-type').startsWith('image/svg+xml') && !/<script|on\w+=/i.test(svg.html), 'svg')
+  const drawn = [...svg.html.matchAll(/<path d="[^"]+" fill="#[0-9a-f]{6}"><title>([^<]+): ([\d,]+)<\/title>/g)].map(m => [m[1], Number(m[2].replace(/,/g, ''))])
+  expect(rows.length > 1 && JSON.stringify(drawn) === JSON.stringify(rows.map(r => [r.k, r.n])), `chart ${JSON.stringify(drawn)} vs query ${JSON.stringify(rows)}`)
+  const ccsv = await O.get(`${cl[1]}/data.csv`)
+  expect(rows.every(r => ccsv.html.includes(`${r.k},${r.n}`)), 'chart csv')
+  // the page: both placed, the quote checked, the model's HTML shown as text
+  const pp = await M.get(pl[1])
+  expect(has(pp, 'class="output-chart"') && has(pp, 'class="table-wrap output-table"') && has(pp, '<nav class="page-sections"'), `page does not place the outputs: ${pp.html.match(/<article[\s\S]{0,1500}/)?.[0]}`)
+  expect(has(pp, '&lt;script&gt;alert(1)&lt;/script&gt;&lt;b&gt;not bold&lt;/b&gt;') && !has(pp, '<script>alert') && !has(pp, '<b>not bold'), 'model HTML reached the page')
+  expect(has(pp, 'not found in this document') && /<a class="cite" href="[^"]+\/library\/1\?page=1/.test(pp.html), 'quotes not checked on the page')
+  expect(has(pp, 'PDFs and their pages') && has(pp, 'come from these queries'), 'page does not show where its numbers come from')
+  const md = await M.get(`${pl[1]}/document.md`)
+  expect(md.status === 200 && md.html.startsWith('# What the library holds') && md.html.includes(`{{chart ${cl[2]}}}`), 'markdown download')
+  // revise, then run again after the library changes
+  const rv = await M.submit(`${conv}/send`, { text: `Rename output ${cl[2]} please.` })
+  expect(has(rv, 'Revised a chart: <a') && has(rv, 'Documents of each kind'), 'revise')
+  await O.get(cl[1])
+  const rr = await O.submit(`${cl[1]}/rerun`, {})
+  expect(has(rr, 'Ran it again on the library as it is now.') && has(rr, 'Revised by Mo Member'), 'rerun')
+  // metered by step
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const st = main.prepare("SELECT step, count(*) AS n FROM usage WHERE step IN ('analysis', 'artifacts') GROUP BY step").all()
+  main.close()
+  expect(st.length === 2, `usage by step: ${JSON.stringify(st)}`)
 })
 await step('reading on Claude: a large job waits for an owner and runs once approved; past the allowance it is refused', async () => {
   await O.get(`${proj}/settings`)

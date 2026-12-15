@@ -11,6 +11,10 @@
 //   "find online <url>"  -> a web search (server tool, with its result), then propose_sources with that address
 //   "collect <id>"       -> calls start_collection for that source
 //   "read all"           -> calls start_reading over every document
+//   "make a table"       -> make_table (PDFs and their pages)     "make a chart" -> make_chart (documents by kind, bars)
+//   "make a bad chart"   -> make_chart naming a column the query does not have (an error back)
+//   "make a page with <t> and <c>" -> make_document (a page placing table t and chart c, a quote, and raw HTML)
+//   "rename output <n>"  -> revise_output with a new title
 //   a reading request (system "You read one source") -> submit, with one true quote and one that is on no page
 //   a job report from the app ("Researcher (the app ...") -> a one-line answer
 //   otherwise            -> a short question back
@@ -58,6 +62,8 @@ export async function startFakeClaude() {
         text = result.is_error ? `I could not start it: ${result.content}` : `The reading job has started. ${JSON.parse(result.content).status}.`
       } else if (prev?.name === 'start_collection') {
         text = result.is_error ? `I could not start it: ${result.content}` : 'The collection has started. I will tell you when it ends.'
+      } else if (/^(make_|revise_)/.test(prev?.name || '')) {
+        text = result.is_error ? `That did not work: ${result.content}` : `Made it: output ${JSON.parse(result.content).id}.`
       } else if (prev?.name === 'upload_report') {
         const r = JSON.parse(result.content)
         text = `Here is what came in. ${r[0]?.summary || ''}`
@@ -73,6 +79,11 @@ export async function startFakeClaude() {
         out.push({ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', title: 'Wage records', url: online[1], encrypted_content: 'enc', page_age: null }] })
         tool('propose_sources', { sources: [{ title: 'Harbour wage records online', kind: 'website', location: online[1], why: 'Wage tables by year.', estimate: 'a few files', count: 3, online: 'yes', links: [online[1]] }] })
       }
+      else if (/make a table/i.test(said)) tool('make_table', { title: 'PDFs and their pages', query: `SELECT title AS "Document", pages AS "Pages" FROM documents WHERE kind = 'pdf' ORDER BY title`, note: 'Every PDF in the library.' })
+      else if (/make a bad chart/i.test(said)) tool('make_chart', { title: 'Broken', chart_kind: 'bar', query: 'SELECT kind, count(*) AS n FROM documents GROUP BY kind', x: 'nothing', y: ['n'], x_label: 'Kind', y_label: 'Documents', note: 'x' })
+      else if (/make a chart/i.test(said)) tool('make_chart', { title: 'Documents by kind', chart_kind: 'bar', query: `SELECT kind AS "Kind", count(*) AS "Documents" FROM documents GROUP BY kind ORDER BY kind`, x: 'Kind', y: ['Documents'], x_label: 'Kind', y_label: 'Documents', note: 'How many documents of each kind the library holds.' })
+      else if (/make a page with (\d+) and (\d+)/i.test(said)) { const [, t, c] = said.match(/make a page with (\d+) and (\d+)/i); tool('make_document', { kind: 'page', title: 'What the library holds', markdown: `## The documents\n\nThe PDFs, with their pages:\n\n{{table ${t}}}\n\n## By kind\n\n{{chart ${c}}}\n\n## A source\n\nThe wage book says "the dockers earned twice as much" [p. 1](doc:1#1), and "a sentence on no page at all" [p. 1](doc:1#1).\n\n<script>alert(1)</script><b>not bold</b>` }) }
+      else if (/rename output (\d+)/i.test(said)) tool('revise_output', { id: Number(said.match(/rename output (\d+)/i)[1]), title: 'Documents of each kind' })
       else if (/read all/i.test(said)) tool('start_reading', { title: 'Dockers and pay', brief: 'Find what each source says about how dockers were paid, by season, and quote it.', documents: { all: true } })
       else if (collect) tool('start_collection', { sources: [Number(collect[1])], max_files: 10 })
       else if (/question/i.test(said)) tool('save_question', { question: 'How did dockers in harbour towns earn next to farm hands, 1890-1910, for a book chapter on seasonal labour?' })
