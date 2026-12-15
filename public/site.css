@@ -374,6 +374,10 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .proposal-title { font-weight: 650; }
 .proposal-actions { display: flex; gap: 12px; margin-top: 12px; }
 .proposal-decided { font-size: 15px; color: var(--soft); margin-top: 8px; }
+.key-steps { margin: 8px 0 12px; padding-left: 22px; font-size: 15px; }
+.key-steps li { margin-bottom: 4px; }
+.key-form { margin-top: 8px; max-width: 28rem; }
+.key-form + form { margin-top: 8px; }
 
 .composer { margin-top: 40px; }
 .composer-row { display: flex; justify-content: flex-end; margin-top: 12px; }

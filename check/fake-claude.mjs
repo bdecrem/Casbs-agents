@@ -12,6 +12,8 @@
 //   "collect <id>"       -> calls start_collection for that source
 //   "find the papers in <doc>" -> propose_finding_papers over that sheet (Title, Authors, Year, DOI)
 //   "start the paper search <id>" -> start_finding_papers for that proposal
+//   "try again the rows of paper search <n>" -> propose_finding_papers with retry_from_job
+//   "ask for an Elsevier key" -> ask_for_key
 //   "read all"           -> calls start_reading over every document
 //   "make a table"       -> make_table (PDFs and their pages)     "make a chart" -> make_chart (documents by kind, bars)
 //   "make a bad chart"   -> make_chart naming a column the query does not have (an error back)
@@ -92,6 +94,8 @@ export async function startFakeClaude() {
         text = result.is_error ? `I could not start it: ${result.content}` : `The reading job has started. ${JSON.parse(result.content).status}.`
       } else if (prev?.name === 'propose_finding_papers') {
         text = result.is_error ? `I could not propose it: ${result.content}` : `I proposed it: ${JSON.parse(result.content).proposed.rows} rows.`
+      } else if (prev?.name === 'ask_for_key') {
+        text = result.is_error ? `I could not ask: ${result.content}` : 'I asked for the key.'
       } else if (prev?.name === 'start_finding_papers') {
         text = result.is_error ? `I could not start it: ${result.content}` : `The paper search has started: job ${JSON.parse(result.content).job}.`
       } else if (prev?.name === 'start_collection') {
@@ -119,6 +123,8 @@ export async function startFakeClaude() {
         out.push({ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', title: 'Wage records', url: online[1], encrypted_content: 'enc', page_age: null }] })
         tool('propose_sources', { sources: [{ title: 'Harbour wage records online', kind: 'website', location: online[1], why: 'Wage tables by year.', estimate: 'a few files', count: 3, online: 'yes', links: [online[1]] }] })
       }
+      else if (/try again the rows of paper search (\d+)/i.test(said)) tool('propose_finding_papers', { retry_from_job: Number(said.match(/paper search (\d+)/i)[1]), why: 'Now that we have a key.' })
+      else if (/ask for an elsevier key/i.test(said)) tool('ask_for_key', { service: 'Elsevier', unlocks: 'The Elsevier papers the search could not get.', why: 'They have no free copy.' })
       else if (/find the papers in (\d+)/i.test(said)) tool('propose_finding_papers', { table: Number(said.match(/find the papers in (\d+)/i)[1]), title_column: 'Title', authors_column: 'Authors', year_column: 'Year', doi_column: 'DOI', why: 'To read each study in full.' })
       else if (/start the paper search (\d+)/i.test(said)) tool('start_finding_papers', { proposal: Number(said.match(/start the paper search (\d+)/i)[1]) })
       else if (/log the earlier decision/i.test(said)) tool('log_decision', { decision: 'Fields a record does not give are written as not stated, never inferred.', why: 'Guessing would hide gaps in the records.', quote: 'write not stated rather than infer' })
@@ -209,15 +215,16 @@ export async function startFakeInkling() {
 }
 
 // A one-page PDF with the given lines of text, written by hand (no package), for upload checks.
-export function tinyPdf(lines) {
+export function tinyPdf(lines, pages = 1) {
   const esc = s => s.replace(/[\\()]/g, '\\$&')
   const stream = `BT /F1 12 Tf 72 720 Td 16 TL ${lines.map(l => `(${esc(l)}) Tj T*`).join(' ')} ET`
+  const kids = Array.from({ length: pages }, (_, i) => `${5 + i} 0 R`).join(' ')
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Type /Pages /Kids [${kids}] /Count ${pages} >>`,
     `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ...Array.from({ length: pages }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>'),
   ]
   let out = '%PDF-1.4\n'
   const offsets = []

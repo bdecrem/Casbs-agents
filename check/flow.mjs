@@ -19,6 +19,8 @@ const fake = await startFakeClaude()
 const site = http.createServer((req, res) => {
   const send = (status, type, body) => { res.writeHead(status, { 'content-type': type }); res.end(body) }
   site.hits.push(req.url)
+  site.visits.push({ url: req.url, ua: String(req.headers['user-agent'] || ''), key: req.headers['x-els-apikey'] || null })
+  if (req.url.startsWith('/pub/')) return publisher(req, res, send)
   if (req.url === '/robots.txt') return send(200, 'text/plain', 'User-agent: *\nDisallow: /private/\n')
   if (req.url === '/records') return send(200, 'text/html', `<html><head><title>Harbour records</title></head><body><nav>Menu</nav><h1>Records</h1>
     <ul><li><a href="/files/wages-1901.pdf">Wages 1901</a></li><li><a href="files/ships.csv">Ships</a></li><li><a href="/private/secret.pdf">Kept</a></li></ul></body></html>`)
@@ -28,7 +30,7 @@ const site = http.createServer((req, res) => {
   if (req.url === '/notes') return send(200, 'text/html', `<html><head><title>Notes on the quays</title><script>evil()</script></head><body><p>${'The dockers of the harbour worked by the tide. '.repeat(40)}</p></body></html>`)
   send(403, 'text/plain', 'no')
 })
-site.hits = []
+site.hits = []; site.visits = []
 // stand-ins for the lookup services and the open copies a paper search finds (CASBS_AGENTS_PAPER_LOOKUP_URL points
 // here). Made-up studies and DOIs. The OpenAlex answer for 10.5555/slow.5 is held while site.hold is set, so the
 // check can restart the server in the middle of the search.
@@ -52,25 +54,69 @@ const paperSite = (req, res, send) => {
   if (p.startsWith('/lookup/s2/graph/v1/paper/DOI:')) return p.endsWith('10.5555/shut.6') ? json({ openAccessPdf: { url: `${SITE}/closed/shut.pdf` } }) : json({ error: 'not found' }, 404)
   if (p === '/lookup/epmc/search') return /slow\.5/.test(u.searchParams.get('query') || '')
     ? json({ resultList: { result: [{ fullTextUrlList: { fullTextUrl: [{ documentStyle: 'pdf', availabilityCode: 'OA', url: pdfAt('slow.pdf') }] } }] } }) : json({ resultList: { result: [] } })
-  if (p.startsWith('/lookup/doi/')) return send(200, 'text/html', '<html><head><title>An article</title></head><body><p>Subscribe to read.</p></body></html>')
+  if (p.startsWith('/lookup/doi/')) {
+    const doi = p.slice('/lookup/doi/'.length).toLowerCase()
+    const at = { '10.5555/press.21': `${SITE}/pub/article/press.21`, '10.5555/walled.22': `${SITE}/pub/article/walled.22`,
+      '10.5555/guarded.23': `${GUARD}/pub/article/guarded.23`, '10.5555/guarded.24': `${GUARD}/pub/article/guarded.24` }[doi]
+    if (at) { res.writeHead(302, { location: at }); return res.end() }
+    return send(200, 'text/html', '<html><head><title>An article</title></head><body><p>Subscribe to read.</p></body></html>')
+  }
+  // Elsevier's Article Retrieval API: the key in its header; one paper whole, one only as a one-page preview
+  if (p.startsWith('/lookup/elsevier/content/article/doi/')) {
+    if (req.headers['x-els-apikey'] !== ELS_KEY) return json({ error: 'APIKEY_INVALID' }, 401)
+    const doi = p.slice('/lookup/elsevier/content/article/doi/'.length)
+    if (doi === '10.1016/kept.25') return send(200, 'application/pdf', tinyPdf(['Ledgers kept by the company', 'C. Clerk, 2011'], 3))
+    if (doi === '10.1016/preview.26') return send(200, 'application/pdf', tinyPdf(['A preview of the ledgers', 'First page only']))
+    return json({ error: 'RESOURCE_NOT_FOUND' }, 404)
+  }
   if (p === '/oa/tide.pdf') return send(200, 'application/pdf', tinyPdf(['Tidal rhythms of dock-', 'labour in harbour towns', 'A. Quill and B. Marsh, 2003']))
   if (p === '/oa/quay.pdf') return send(200, 'application/pdf', tinyPdf(['A different paper altogether', 'about the price of rope']))
   if (p === '/oa/slow.pdf') return send(200, 'application/pdf', tinyPdf(['THE NIGHT LEDGERS OF', 'SLOW HARBOURS', 'An account in three parts']))
   return json({ error: 'not here' }, 404)
 }
 site.hold = false; site.held = []
+// a publisher's site, opened by the browser: an article whose page lists a recommended article's PDF before its own,
+// and one whose PDF link gives the abstract (no access)
+const publisher = (req, res, send) => {
+  const page = (title, body) => send(200, 'text/html', `<html><head><title>${title}</title></head><body>${body}</body></html>`)
+  if (req.url === '/pub/article/press.21') return page('Pressing matters of the harbour board', '<h1>Pressing matters of the harbour board</h1><aside><p>Recommended</p><a href="/pub/pdf/rec.77.pdf">PDF</a></aside><p>Abstract: made up.</p><a href="/pub/article/press.21/pdf">Download PDF</a>')
+  if (req.url === '/pub/article/press.21/pdf') return send(200, 'application/pdf', tinyPdf(['Pressing matters of the', 'harbour board', 'P. Press, 2012']))
+  if (req.url === '/pub/pdf/rec.77.pdf') return send(200, 'application/pdf', tinyPdf(['A recommended article', 'about something else']))
+  if (req.url === '/pub/article/walled.22') return page('Walls around the reading room', '<h1>Walls around the reading room</h1><p>Abstract: made up.</p><a href="/pub/article/walled.22/pdf">PDF</a>')
+  if (req.url === '/pub/article/walled.22/pdf') return page('Walls around the reading room: abstract', '<p>Abstract: made up.</p><p>Buy this article to read it.</p><a href="/pub/article/walled.22/pdf">PDF</a>')
+  send(404, 'text/plain', 'no')
+}
+// a second publisher, which answers every article with a "Validate User" page
+const guard = http.createServer((req, res) => {
+  guard.visits.push({ url: req.url, ua: String(req.headers['user-agent'] || '') })
+  if (req.url === '/robots.txt') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('User-agent: *\nAllow: /\n') }
+  res.writeHead(200, { 'content-type': 'text/html' })
+  res.end('<html><head><title>Validate User</title></head><body><p>Please confirm that you are not a robot.</p><form><input name="answer"></form></body></html>')
+})
+guard.visits = []
+await new Promise(r => guard.listen(0, '127.0.0.1', r))
+const GUARD = `http://127.0.0.1:${guard.address().port}`
+const ELS_KEY = 'made-up-els-key-0000-7Q4z'
 await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
+// a browser on this machine for the institution's access, or none (that step then says it was skipped);
+// CASBS_AGENTS_BROWSER=none runs the check as on a machine without one
+const BROWSER = process.env.CASBS_AGENTS_BROWSER === 'none' ? null : [process.env.CASBS_AGENTS_BROWSER,
+  ...['chromium_headless_shell'].flatMap(k => { const d = path.join(os.homedir(), 'Library/Caches/ms-playwright'); try { return fs.readdirSync(d).filter(n => n.startsWith(k)).sort().reverse().map(n => path.join(d, n, 'chrome-headless-shell-mac-arm64/chrome-headless-shell')) } catch { return [] } }),
+  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(b => b && fs.existsSync(b)) || null
 const inkling = await startFakeInkling()
 fs.writeFileSync(path.join(DATA, 'inkling-key'), 'fake-inkling-key\n', { mode: 0o600 })
 const TOKEN_FILE = path.join(DATA, 'claude-token')
 fs.writeFileSync(TOKEN_FILE, 'fake-token\n', { mode: 0o600 })
+delete process.env.CASBS_AGENTS_BROWSER        // the check's own process imports the settings too
 const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN, CASBS_AGENTS_TRUST_PROXY: '1',
   CASBS_AGENTS_OWNERS: 'owner@example.org', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: TOKEN_FILE,
-  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50',
+  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: `${SITE.replace('http://', '')},${GUARD.replace('http://', '')}`, CASBS_AGENTS_COLLECT_DELAY_MS: '50',
   CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'), CASBS_AGENTS_APPROVAL_TOKENS: '30000',
   CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup` }
 delete env.CASBS_AGENTS_CONTACT_EMAIL         // without a contact address, Unpaywall is never asked
+delete env.CASBS_AGENTS_BROWSER               // the browser is turned on later, with a restart
+delete env.CASBS_AGENTS_LIBRARY_PROXY
 let server, serverLog = ''
 async function startServer() {
   server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -1078,6 +1124,116 @@ await step('finding papers: the server restarts in the middle; rows done stay do
   const told = await waitFor(M, cv, new RegExp(`Paper search ${paperJob} \\(Papers for studies\\) has finished`))
   expect(has(told, `Paper search ${paperJob} (Papers for studies) has finished`), 'no report in the conversation')
 })
+// ---- the institution's access (a browser on this machine, hidden) and a key the agent asks for
+let accessJob = 0
+const studies2 = 'Title,Authors,Year,DOI\n' +
+  'Pressing matters of the harbour board,"Press, P.",2012,10.5555/press.21\n' +
+  'Walls around the reading room,"Wall, W.",2013,10.5555/walled.22\n' +
+  'Guarded quays of the north,"Guard, G.",2014,10.5555/guarded.23\n' +
+  'Guarded quays of the south,"Guard, G.",2015,10.5555/guarded.24\n' +
+  'Ledgers kept by the company,"Clerk, C.",2011,10.1016/kept.25\n' +
+  'A preview of the ledgers,"Clerk, C.",2016,10.1016/preview.26\n'
+const hasq = (r, t) => has(r, t) || has(r, t.replace(/'/g, '&#39;'))      // the page escapes apostrophes
+const finds = n => {
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const id = main.prepare('SELECT j.id FROM jobs j JOIN projects p ON p.id = j.project_id WHERE p.public_id = ? AND j.n = ?').get(pid, n)?.id
+  main.close()
+  const d = projDb(); const f = Object.fromEntries(d.prepare('SELECT row, outcome, source, doc_id, url, reason FROM paper_finds WHERE job_id = ?').all(id).map(r => [r.row, r])); d.close(); return f
+}
+await step(`the institution's access: the proposal says so; a browser gets an article's own PDF, reports no access and stops at a site's check${BROWSER ? '' : ' (skipped: no browser found)'}`, async () => {
+  if (!BROWSER) console.log('      skipped: no browser found')
+  else {
+    env.CASBS_AGENTS_BROWSER = BROWSER
+    env.CASBS_AGENTS_BROWSER_GAP_S = '0'
+    server.kill()
+    await new Promise(r => server.exitCode !== null || server.signalCode ? r() : server.once('exit', r))
+    await startServer()
+  }
+  const cv = proj + conv.slice(conv.indexOf('/chat/'))
+  await O.get(cv)
+  await O.upload(`${cv}/upload`, [{ name: 'studies-two.csv', data: Buffer.from(studies2) }])
+  let sheet
+  { const d = projDb(); sheet = d.prepare("SELECT id FROM documents WHERE filename = 'studies-two.csv'").get().id; d.close() }
+  await M.get(cv)
+  const r = await M.submit(`${cv}/send`, { text: `Please find the papers in ${sheet}` })
+  expect(has(r, 'I proposed it: 6 rows.'), 'not proposed')
+  expect(BROWSER ? hasq(r, "fetched through the institution's access") && has(r, 'never signs in') : has(r, 'Only free copies will be fetched'), 'the proposal does not say how papers without a free copy are fetched')
+  const id = [...r.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1)
+  await M.submit(`${proj}/sources/${id}/approve`, {})
+  await M.get(cv)
+  const go = await M.submit(`${cv}/send`, { text: `Now start the paper search ${id}` })
+  accessJob = Number([...go.html.matchAll(/The paper search has started: job (\d+)\./g)].at(-1)?.[1])
+  expect(accessJob, 'not started')
+  const job = await waitFor(M, `${proj}/jobs/${accessJob}`, /Finished/, 600)
+  expect(has(job, 'Finished') && has(job, '6 of 6 rows'), `job: ${job.html.match(/<p[^>]*>[^<]*(Running|Finished|In line)[^<]*/)?.[0]}`)
+  const f = finds(accessJob)
+  expect(f[6]?.outcome === 'needs_key' && f[7]?.outcome === 'needs_key', `Elsevier rows: ${JSON.stringify([f[6], f[7]])}`)
+  expect(!site.visits.some(v => v.url.startsWith('/lookup/elsevier')), 'Elsevier was asked without a key')
+  if (!BROWSER) {
+    expect([2, 3, 4, 5].every(k => f[k]?.outcome === 'no_open_copy'), `rows without a browser: ${JSON.stringify(f)}`)
+    return
+  }
+  const opened = v => /HeadlessChrome|Chrome\//.test(v.ua)
+  expect(f[2]?.outcome === 'got_access' && f[2].source === "the institution's access" && f[2].url.endsWith('/pub/article/press.21/pdf') && f[2].doc_id, `row 2: ${JSON.stringify(f[2])}`)
+  expect(!site.visits.some(v => v.url === '/pub/pdf/rec.77.pdf' && opened(v)), 'the recommended article\'s PDF was opened')
+  expect(f[3]?.outcome === 'no_access' && /gave the article's page, not the file/.test(f[3].reason), `row 3: ${JSON.stringify(f[3])}`)
+  expect(f[4]?.outcome === 'needs_person' && /check for robots/.test(f[4].reason) && /Validate User/.test(f[4].reason), `row 4: ${JSON.stringify(f[4])}`)
+  expect(f[5]?.outcome === 'needs_person' && /stopped us earlier/.test(f[5].reason), `row 5: ${JSON.stringify(f[5])}`)
+  expect(guard.visits.some(v => v.url === '/pub/article/guarded.23' && opened(v)) && !guard.visits.some(v => v.url === '/pub/article/guarded.24' && opened(v)), 'the browser opened the site again after its check')
+  expect(!guard.visits.some(v => /answer=/.test(v.url)), 'a form was filled in')
+  expect(site.visits.filter(opened).every(v => !/casbs-researcher/.test(v.ua)) && site.visits.filter(opened).length >= 3, 'the browser was not used')
+  expect(hasq(job, "Got it through the institution's access") && hasq(job, "Stopped at the site's check: needs a person"), 'the job page does not show the new outcomes')
+  expect(/it got 1 paper \(1 from the institution(&#39;|'|’)s access\)/.test(job.html) && /a site showed a check for robots/.test(job.html) && /gave the abstract, not the paper/.test(job.html) && /Elsevier papers: they come only with an Elsevier key/.test(job.html), `report: ${job.html.match(/Of 6 rows[^<]*/)?.[0]}`)
+  expect(!fs.readdirSync(DATA).some(n => n.startsWith('browser-')), 'the browser\'s profile was left behind')
+})
+let keyAsk = 0
+await step('a key: asked for with what it gets and how; entered by a member; shown as its last four characters only; never sent to the model', async () => {
+  const cv = proj + conv.slice(conv.indexOf('/chat/'))
+  await M.get(cv)
+  const r = await M.submit(`${cv}/send`, { text: 'Please ask for an Elsevier key' })
+  expect(has(r, 'I asked for the key.') && has(r, 'A key for Elsevier') && has(r, '2 rows wait for it') && has(r, 'enable full-text retrieval for this key'), 'the ask does not say what it gets or how')
+  keyAsk = Number([...r.html.matchAll(/action="[^"]*\/keys\/(\d+)"/g)].map(m => m[1]).at(-1))
+  expect(keyAsk, 'no field for the key')
+  await N.get('/')
+  expect((await N.post(`${proj}/keys/${keyAsk}`, { key: ELS_KEY })).status === 404, 'an outsider could enter a key')
+  expect((await M.post(`${proj}/sources/${keyAsk}/approve`, {})).status === 404, 'the ask could be approved without a key')
+  const saved = await M.submit(`${proj}/keys/${keyAsk}`, { key: ELS_KEY })
+  expect(has(saved, 'The Elsevier key is saved.') && has(saved, 'Key added by'), 'not saved')
+  const set = await M.get(`${proj}/settings`)
+  expect(has(set, 'Ends in 7Q4z') && !has(set, ELS_KEY) && !has(saved, ELS_KEY), 'the key is shown whole, or not at all')
+  const inProject = ['project.db', 'project.db-wal'].some(n => { try { return fs.readFileSync(path.join(DATA, 'projects', pid, n)).includes(ELS_KEY) } catch { return false } })
+  expect(!inProject, 'the key is in the project\'s own file')
+  const told = await M.submit(`${cv}/send`, { text: 'What happened since?' })
+  expect(told.status === 200, 'no answer')
+  const last = JSON.stringify(fake.calls.at(-1).body)
+  expect(/added a key for Elsevier/.test(last), 'the agent was not told a key was added')
+})
+await step('a key: used for the Elsevier rows in a new search over the rows left; a one-page preview is not kept; then removed', async () => {
+  const cv = proj + conv.slice(conv.indexOf('/chat/'))
+  await M.get(cv)
+  const r = await M.submit(`${cv}/send`, { text: `Please try again the rows of paper search ${accessJob}` })
+  expect(has(r, 'I proposed it:') && hasq(r, "with the project's Elsevier key") && has(r, `the rows paper search ${accessJob} could not get`), 'the proposal does not say it uses the key')
+  const id = [...r.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1)
+  await M.submit(`${proj}/sources/${id}/approve`, {})
+  await M.get(cv)
+  const go = await M.submit(`${cv}/send`, { text: `Now start the paper search ${id}` })
+  const n = Number([...go.html.matchAll(/The paper search has started: job (\d+)\./g)].at(-1)?.[1])
+  const job = await waitFor(M, `${proj}/jobs/${n}`, /Finished/, 600)
+  const f = finds(n)
+  expect(f[6]?.outcome === 'got' && f[6].source === "Elsevier, with the project's key" && f[6].doc_id && !String(f[6].url).includes(ELS_KEY), `row 6: ${JSON.stringify(f[6])}`)
+  expect(f[7]?.outcome === 'no_access' && /one-page preview/.test(f[7].reason) && !f[7].doc_id, `row 7: ${JSON.stringify(f[7])}`)
+  if (BROWSER) expect(!f[2], 'a row already got was tried again')
+  expect(site.visits.filter(v => v.url.startsWith('/lookup/elsevier')).every(v => v.key === ELS_KEY), 'Elsevier was asked without the key')
+  expect(has(job, 'Elsevier, with the project') && !has(job, ELS_KEY), 'the job page')
+  expect(!fake.calls.some(c => JSON.stringify(c.body).includes(ELS_KEY)) && !serverLog.includes(ELS_KEY), 'the key reached the model or the log')
+  await M.get(`${proj}/settings`)
+  const gone = await M.submit(`${proj}/keys/remove`, { service: 'elsevier' })
+  expect(has(gone, 'The Elsevier key is removed.') && !has(gone, 'Ends in 7Q4z'), 'not removed')
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const left = main.prepare('SELECT count(*) AS n FROM project_keys').get().n
+  main.close()
+  expect(left === 0, 'the key is still stored')
+})
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })
@@ -1091,6 +1247,7 @@ await step('delete the project: wrong name refused, then gone with its folder', 
 server.kill()
 fake.close()
 site.close()
+guard.close()
 inkling.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 if (failed) { console.log(`\n${failed} failed. Server log:\n${serverLog}`); process.exit(1) }

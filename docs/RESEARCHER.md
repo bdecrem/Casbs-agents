@@ -151,13 +151,39 @@ What this changes in the plans below (the agent's reading, not Bart's words):
 - `lab/shadow-frances/` (code holds the state, Inkling takes one narrow step) fits as the processing layer
   under an Opus loop, not as the loop itself.
 
+## Decided by Bart, Dec 15: the process
+
+Bart, Dec 15: "I clearly stated that the process is: the user has a conversation with the agent. The user may
+provide sources or documents but is not required to do so. If not, the agent proposed an approach, including how
+to find sources, then finds sources, upon approval fetches content. If needed, requests help with account or api
+creation, with a strong preferences for finding freely available materials first. Re: download tool: yes."
+
+Where a passage in this document says something else, this section wins. What it means in the app (built
+2026-12-15):
+
+- A fellow need not bring anything. With no sources of their own, the agent's approach (the plan) says where the
+  sources will come from and how it will find them, free material first; once the fellow agrees, the agent finds
+  them and proposes them; content is fetched only after a member approves.
+- When something the project needs comes only through a service with an account or a key, the agent asks for it
+  (`ask_for_key`): which service, what it would get the project, the steps. A member pastes the key into the
+  conversation; it is kept on the server outside the project's own file, never sent to the model, never logged,
+  shown as its last four characters, and any member can remove it in the settings. The app uses Elsevier's key
+  today (Article Retrieval API, in a paper search).
+- "Download tool: yes": a paper search fetches, after free copies and a key the project has, through the
+  institution's access: a browser on the server, on the university network, opens the paper's page and its PDF.
+  One paper at a time per publisher, at least 30 seconds apart (Emerald 120), nothing that hides that it is a
+  program, no sign-in filled in, and on any check for robots it stops on that site for the search and lists the
+  rows as needing a person. The proposal says this before a member approves it. It is off unless the server has
+  a browser set (README, settings).
+
 # Part 1: The product, what fellows use to do their work
 
 ## What Researcher is
 
-Researcher gives a fellow a research assistant that works over their own sources. You bring a question and a _corpus_ (a set
-of documents such as papers, archive files, laws, government records), and Researcher turns them into a searchable
-library. The Researcher then answers questions from that library, always returning exact quotes and page numbers along with any gloss. It can also systematically go through hundreds of sources one by one, evaluating the same set of questions for each, and hand back tables, charts and written notes that compile the findings across the set of documents.
+Researcher gives a fellow a research assistant that works over sources the fellow brings, sources it finds with them,
+or both. You bring a question, and if you have one a _corpus_ (a set of documents such as papers, archive files, laws,
+government records); the assistant proposes how to find what is missing, finds it once you agree, fetches what you
+approve (free material first), and turns it all into a searchable library. The Researcher then answers questions from that library, always returning exact quotes and page numbers along with any gloss. It can also systematically go through hundreds of sources one by one, evaluating the same set of questions for each, and hand back tables, charts and written notes that compile the findings across the set of documents.
 
 Bart, in the project's Discord: "basically we're going to productize the emerging patterns in Climate Mitigation,
 Hannelore, MRD, and today's new NIH project. users will be able to self serve. there'll be agent loops that let
@@ -206,16 +232,20 @@ fellow through them in conversation, and each step ends with something the fello
 
 1. **The question.** The fellow describes their research in a few sentences. The setup assistant writes the
    project's question paragraph and asks who else will use it. (By hand: each project's prompt file.)
-2. **The starting list.** The fellow uploads what they have: PDFs, a spreadsheet of references or items, a list
-   of links. The setup assistant reads it and reports back in plain words: how many items, which have a file or
+2. **The starting list.** If the fellow has material, they upload it: PDFs, a spreadsheet of references or items, a list
+   of links. They do not have to (Dec 15). The setup assistant reads it and reports back in plain words: how many items, which have a file or
    a DOI or a link, duplicates, rows that look wrong. (Checking data quality is important. For the 4 initial projects: FDA found a drug on two rows and a block of
    columns shifted by a row; GAMI found studies with no DOI.)
-3. **More sources.** When asked, the setup assistant searches for sources that bear on the question and lists
-   them with an estimated count and whether they are online, as Hannelore's leads do. It never chooses the
+3. **More sources.** The approach the setup assistant proposes says how it will find sources, free ones first; once
+   the fellow agrees it searches for sources that bear on the question and lists them with an estimated count and
+   whether they are online, as Hannelore's leads do. Where a source needs an account or a key, it asks the fellow
+   for help getting one (Dec 15). It never chooses the
    research question or its scope for the fellow.
 4. **Collecting.** For each source the fellow approves, a confined collector downloads the files under the rules
    in Hannelore's collector brief: respect robots.txt, one request every few seconds, stop at a refusal, never
    work around a block. Over a set size it waits for approval. What could not be got is listed with the reason.
+   Papers with no free copy can be fetched with a key the project has, then through the institution's access
+   (Dec 15, "download tool: yes"), under the rules in the Dec 15 section.
 5. **Reading.** Text by page, OCR where needed, language noted. The setup assistant shows a sample of pages
    and flags documents with no readable text or the wrong title. (By hand: GAMI's title check, OCR of broken
    fonts, German and Russian OCR for Hannelore.)
@@ -282,7 +312,8 @@ Luke's note on order: the Almanac's core is its coding runs, so ShadowFran (Part
 
 Proposed:
 
-- Collecting sources from the web by an agent. Fellows upload what they have.
+- ~~Collecting sources from the web by an agent. Fellows upload what they have.~~ Moved into the first version
+  (Dec 14), and Dec 15: fellows need not upload anything.
 - The Claude engine inside Researcher (the first project runs on Inkling 2 Mini).
 - Meaning-based search.
 - Translation and English summaries of non-English documents.
@@ -306,7 +337,7 @@ answers get compared with.
 ShadowFran is an ordinary Researcher project, not a special build. Someone sets it up through Researcher's own setup flow ("Setting one up yourself", Part 1), the way a fellow arriving with Fran's question and materials would. That makes it dogfooding, and an illustration of the product for other fellows. Rules:
 
 - **It starts only from what Fran brought**: her question in her own words, and the GAMI site. Bart, Dec 15: "Frances just told us about the gami site and then the agents built the data store incl downloading all those files. I may have obtained one or two logins or api keys by request from the agents. We did not provide any pdfs". So Researcher collects the papers itself, and the Almanac's already-collected PDFs are not handed over. [Corrected 2026-12-15. This rule first said Fran would bring the spreadsheet and the PDFs, and that the collected PDFs may be reused.]
-- **How the Almanac's papers were got** (its own record, 1,618 of 1,682 held): about 280 open copies found by DOI, 1,211 through a browser on Stanford's network, 32 through Elsevier's API with a key Bart asked for, 69 found by Fran and her postdoc by hand. Researcher's collector has to be able to do the same kind of work for any fellow's list of studies. Built 2026-12-15 for the open copies: a paper search takes a sheet of studies in the library (title; authors, year, DOI where given), finds each DOI by title where missing, looks for an open copy (OpenAlex, Unpaywall when the server has a contact address, Semantic Scholar, Europe PMC, the publisher's page), fetches it politely, keeps it only if the title is on its first pages, and links it to its row; every row's outcome is listed on the job page. What needs a library login or a key (the Almanac's 1,211 through Stanford's network, its 32 through Elsevier) is not built: those rows are reported with their DOIs.
+- **How the Almanac's papers were got** (its own record, 1,618 of 1,682 held): about 280 open copies found by DOI, 1,211 through a browser on Stanford's network, 32 through Elsevier's API with a key Bart asked for, 69 found by Fran and her postdoc by hand. Researcher's collector has to be able to do the same kind of work for any fellow's list of studies. Built 2026-12-15 for the open copies: a paper search takes a sheet of studies in the library (title; authors, year, DOI where given), finds each DOI by title where missing, looks for an open copy (OpenAlex, Unpaywall when the server has a contact address, Semantic Scholar, Europe PMC, the publisher's page), fetches it politely, keeps it only if the title is on its first pages, and links it to its row; every row's outcome is listed on the job page. Built the same day after Bart's "download tool: yes": after the open copies, an Elsevier key the project has (the agent asks for one), then the institution's access through a browser on the server, as in "Decided by Bart, Dec 15". A row a publisher shows only the abstract for, one that needs a key, and one stopped at a site's check are each reported as such, and a later search can take exactly the rows an earlier one left (`retry_from_job`).
 - **Nothing is carried over from the Almanac's work**: not its answers, coding sheets, prompts or artifacts. Anything that does cross over is written down in a log kept with the project, so the MetaAssessor knows about it.
 - **It runs on Inkling 2 Mini only**, as Bart decided. A second build on Claude is held in reserve (see Part 3).
 - **No special code for ShadowFran.** When building it shows that Researcher lacks something, that goes on Researcher's list as a feature to add for every fellow, not as a fix for this one project.

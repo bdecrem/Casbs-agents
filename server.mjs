@@ -28,6 +28,7 @@ import * as parts from './lib/research/parts.mjs'
 import * as jobs from './lib/jobs.mjs'
 import { runCollection } from './lib/research/collect.mjs'
 import { runPapers, papersCsv } from './lib/research/papers.mjs'
+import * as keys from './lib/keys.mjs'
 import { runReading } from './lib/research/read.mjs'
 import { runMaking } from './lib/research/make.mjs'
 import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, readRaw, sameOrigin, clientIp, sendStatic,
@@ -566,10 +567,39 @@ route('POST', `${B}/sources/:sid/(?<act>approve|decline)`, ctx => {
   const s = store.proposal(ctx.params.sid)
   if (!s) throw new HttpError(404, 'not found')
   const approve = ctx.params.act === 'approve'
+  if (approve && s.kind === 'key') throw new HttpError(404, 'not found')     // a key is added with its own form
   const back = s.conversation_id ? `${p.path}/chat/${s.conversation_id}#source-${s.id}` : p.path
   if (!store.decideProposal(s.id, approve, ctx.user.name)) return done(ctx, back, `${s.title} was already ${s.status}.`)
   store.addNote(`${ctx.user.name} ${approve ? 'approved' : 'declined'} the proposed source "${s.title}" (id ${s.id}).`)
   redirect(ctx.res, back)
+}, { signedIn: true })
+// a key the agent asked for (ask_for_key): kept in the accounts database, never shown again but for its last four
+// characters, never logged, never sent to the model (its note says only that a key was added)
+route('POST', `${B}/keys/(?<sid>\\d+)`, ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const s = store.proposal(ctx.params.sid)
+  if (!s || s.kind !== 'key') throw new HttpError(404, 'not found')
+  const back = s.conversation_id ? `${p.path}/chat/${s.conversation_id}#source-${s.id}` : p.path
+  const spec = JSON.parse(s.spec)
+  const key = String(ctx.form.key || '').trim()
+  const problem = keys.keyProblem(key)
+  if (problem) return done(ctx, back, problem)
+  if (s.status !== 'proposed') return done(ctx, back, 'This was already answered. The project\'s settings show its keys.')
+  keys.setKey(p.id, spec.service, spec.name, key, ctx.user.id)
+  store.decideProposal(s.id, true, ctx.user.name)
+  store.addNote(`${ctx.user.name} added a key for ${spec.name} (asked for in "${s.title}", id ${s.id}). You never see keys.`)
+  log('key added', p.public_id, spec.service)
+  done(ctx, back, `The ${spec.name} key is saved.`)
+}, { signedIn: true })
+route('POST', `${B}/keys/remove`, ctx => {
+  const p = projectOf(ctx)
+  const service = String(ctx.form.service || '')
+  const had = keys.keysOf(p.id).find(k => k.service === service)
+  if (!had || !keys.removeKey(p.id, service)) return done(ctx, `${p.path}/settings`, 'That key is already gone.')
+  storeFor(p.public_id).addNote(`${ctx.user.name} removed the project's key for ${had.name}.`)
+  log('key removed', p.public_id, service)
+  done(ctx, `${p.path}/settings`, `The ${had.name} key is removed.`)
 }, { signedIn: true })
 route('POST', `${B}/plan/sign`, ctx => {
   const p = projectOf(ctx)
@@ -697,7 +727,7 @@ function settingsPage(ctx, p, status = 200, extra = {}) {
   const fresh = { ...projects.projectById(p.id), role: p.role, is_owner_of_project: p.is_owner_of_project }
   const setBy = fresh.claude_set_by ? auth.userById(fresh.claude_set_by)?.name : null
   page(ctx, status, rv.settings({ ...view(ctx), project: fresh, members: projects.membersOf(p.id), candidates: p.is_owner_of_project ? projects.candidatesFor(fresh) : [],
-    canEdit: p.is_owner_of_project, canSetClaude: projects.isOwner(ctx.user), setBy, used: projects.projectUsedThisMonth(p.id), ...extra }))
+    canEdit: p.is_owner_of_project, canSetClaude: projects.isOwner(ctx.user), setBy, used: projects.projectUsedThisMonth(p.id), keys: keys.keysOf(p.id), ...extra }))
 }
 route('GET', `${B}/settings`, ctx => settingsPage(ctx, projectOf(ctx)), { signedIn: true })
 route('POST', `${B}/settings/steps`, ctx => {

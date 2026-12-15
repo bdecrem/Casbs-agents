@@ -32,7 +32,11 @@ All from the environment. The server stops at start when a required one is missi
 | `CASBS_AGENTS_COLLECT_DELAY_MS` | `3000` | The least time between two requests to one site when collecting sources (a site's own crawl delay wins when longer). |
 | `CASBS_AGENTS_COLLECT_ALLOW_HOSTS` | none | Only for checks: `host:port` pairs a collection may fetch from although they are not public (the checks' local test site). Never set it on a real server. |
 | `CASBS_AGENTS_CONTACT_EMAIL` | none | The server's contact address for the services a paper search asks: sent to Crossref and OpenAlex as `mailto`, and required by Unpaywall, which is skipped while this is unset. Set it on the server only; never put a real address in the repo. |
-| `CASBS_AGENTS_PAPER_LOOKUP_URL` | none | Only for checks: one address that stands in for Crossref, OpenAlex, Semantic Scholar, Europe PMC, Unpaywall and doi.org (each under `/crossref`, `/openalex`, `/s2`, `/epmc`, `/unpaywall`, `/doi`, `/epmc-pdf`). Never set it on a real server. |
+| `CASBS_AGENTS_PAPER_LOOKUP_URL` | none | Only for checks: one address that stands in for Crossref, OpenAlex, Semantic Scholar, Europe PMC, Unpaywall, doi.org and Elsevier's API (each under `/crossref`, `/openalex`, `/s2`, `/epmc`, `/unpaywall`, `/doi`, `/epmc-pdf`, `/elsevier`). Never set it on a real server. |
+| `CASBS_AGENTS_BROWSER` | none (off) | Path to a Chrome or Chromium binary on the server. Set, a paper search fetches papers with no free copy through the institution's access: the browser opens each paper's page and its PDF from the server's network (the university's). Unset, only free copies (and Elsevier papers with a project's key) are fetched, and the proposals and the agent say so. The server must sit on the university network. |
+| `CASBS_AGENTS_BROWSER_VISIBLE` | `0` | `1` shows the browser's window. Hidden by default. |
+| `CASBS_AGENTS_LIBRARY_PROXY` | none | Only if the university's access needs its library proxy: a prefix put before the article's address (`https://login.proxy.example.edu/login?url=`) or the proxy's host, under which the article's host is rewritten (`proxy.example.edu`). Set it on the server only. A proxy that asks to sign in gets no answer: the rows are reported as no access. |
+| `CASBS_AGENTS_BROWSER_GAP_S` | `30` | The least time between two articles on one site, at least 30 (Emerald is held to 120). Only checks set it lower. |
 | `CASBS_AGENTS_INKLING_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Inkling 2 Mini, for reading each source, analysis, and charts and pages when a project chooses it. |
 | `CASBS_AGENTS_INKLING_KEY_FILE` | none | Path to the file holding Inkling's key, read at each call. Never the key itself. Without it, jobs on Inkling are refused in plain words. |
 | `CASBS_AGENTS_APPROVAL_TOKENS` | `50000000` | A job estimated above this many Claude tokens waits for an owner. Checks set it low. |
@@ -82,7 +86,8 @@ check/            flow.mjs, shots.mjs, assets.mjs, fake-claude.mjs
 
 ## Data
 
-`<CASBS_AGENTS_DATA>/casbs-agents.db` holds accounts, teams, projects, members, settings and the usage ledger.
+`<CASBS_AGENTS_DATA>/casbs-agents.db` holds accounts, teams, projects, members, settings, the usage ledger and the keys
+members entered for a service (an Elsevier key), which are never in the project's own file.
 Each project has its own file, `<CASBS_AGENTS_DATA>/projects/<id>/project.db`: its uploaded files, their text,
 conversations, question, plan (and where the work is on it), proposed sources, what each job did (and, for a paper search,
 which document is the paper of which row of which sheet), outputs and the decision log (what people decided about the data,
