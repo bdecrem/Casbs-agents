@@ -28,6 +28,7 @@ import * as parts from './lib/research/parts.mjs'
 import * as jobs from './lib/jobs.mjs'
 import { runCollection } from './lib/research/collect.mjs'
 import { runReading } from './lib/research/read.mjs'
+import { runMaking } from './lib/research/make.mjs'
 import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, readRaw, sameOrigin, clientIp, sendStatic,
   SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie } from './lib/http.mjs'
 
@@ -826,4 +827,5 @@ jobs.registerRunner('collect', runCollection)
 setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3600e3).unref()
 parts.sweep()
 jobs.registerRunner('read', runReading)
+jobs.registerRunner('make', runMaking)
 server.listen(PORT, () => { log(`CASBS Agents on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs() })

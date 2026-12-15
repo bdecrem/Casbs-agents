@@ -414,12 +414,17 @@ await step('only owners set the Claude model; a project owner who is not one can
   const mine = own.at
   const x = await M.post(`${mine}/settings/claude`, { model: 'claude-fable-5-2', effort: 'max' })
   expect(x.status === 404, `member set the model on their own project: ${x.status}`)
-  const steps = await M.submit(`${mine}/settings/steps`, { step_conversation: 'claude', step_sources: 'claude', step_reading: 'claude', step_analysis: 'claude', step_artifacts: 'inkling' })
+  // a forged form: Inkling for the conversation and for finding sources is ignored; the three that can switch, switch
+  const steps = await M.submit(`${mine}/settings/steps`, { step_conversation: 'inkling', step_sources: 'inkling', step_reading: 'claude', step_analysis: 'inkling', step_artifacts: 'inkling' })
   expect(has(steps, 'Saved.'), 'project owner could not set the steps')
-  // only "reading each source" can be Inkling; the page says so for the rest, and nothing else is stored as Inkling
-  expect((steps.html.match(/Inkling 2 Mini is not available for this step yet\./g) || []).length === 4 && /name="fixed_artifacts" value="claude" checked disabled/.test(steps.html), 'steps page does not say what runs where')
-  { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); const row = main.prepare("SELECT step_artifacts, step_conversation FROM projects WHERE name = 'Mo alone'").get(); main.close()
-    expect(row.step_artifacts === 'claude' && row.step_conversation === 'claude', `stored ${JSON.stringify(row)}`) }
+  expect(/name="fixed_conversation" value="claude" checked disabled/.test(steps.html) && /name="fixed_sources" value="claude" checked disabled/.test(steps.html)
+    && has(steps, 'the conversation is the Opus loop') && has(steps, 'Claude’s own web search')
+    && /name="step_analysis" value="inkling" checked/.test(steps.html) && /name="step_artifacts" value="inkling" checked/.test(steps.html), 'steps page does not say what runs where')
+  { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); const row = main.prepare("SELECT step_conversation, step_sources, step_reading, step_analysis, step_artifacts FROM projects WHERE name = 'Mo alone'").get(); main.close()
+    expect(row.step_conversation === 'claude' && row.step_sources === 'claude' && row.step_reading === 'claude' && row.step_analysis === 'inkling' && row.step_artifacts === 'inkling', `stored ${JSON.stringify(row)}`) }
+  const bad = await M.submit(`${mine}/settings/steps`, { step_reading: 'claude', step_analysis: 'gpt', step_artifacts: 'claude' })
+  { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); const row = main.prepare("SELECT step_analysis FROM projects WHERE name = 'Mo alone'").get(); main.close()
+    expect(row.step_analysis === 'inkling' && !has(bad, 'Saved.'), 'an unknown model was stored') }
   await M.get(`${mine}/settings`)
   const del = await M.submit(`${mine}/delete`, { confirm: 'Mo alone' })
   expect(has(del, 'Mo alone is deleted.'), 'not deleted')
@@ -635,19 +640,50 @@ await step('outputs: a table, a chart from its query, a page placing both; membe
   main.close()
   expect(st.length === 2, `usage by step: ${JSON.stringify(st)}`)
 })
+await step('analysis and charts and pages on Inkling: the switch decides which model makes the output; the server still runs the query', async () => {
+  await O.get(`${proj}/settings`)
+  await O.submit(`${proj}/settings/steps`, { step_reading: 'inkling', step_analysis: 'inkling', step_artifacts: 'inkling' })
+  const before = inkling.calls.length, claudeBefore = fake.calls.length
+  await M.get(conv)
+  const c = await M.submit(`${conv}/send`, { text: 'Please make a chart by kind.' })
+  const jl = c.html.match(/Asked Inkling 2 Mini to make a chart: <a href="([^"]+\/jobs\/(\d+))">Documents by kind<\/a>/)
+  expect(jl && has(c, 'Inkling 2 Mini is making it'), `chart not given to Inkling: ${c.html.match(/<ul class="msg-steps">[\s\S]{0,300}/g)?.at(-1)}`)
+  expect(fake.calls.slice(claudeBefore).every(b => !b.tools || b.tools.find(t => t.name === 'make_chart').input_schema.properties.brief), 'Claude was offered the old chart tool')
+  const job = await waitFor(M, jl[1], /Finished/)
+  const ol = job.html.match(/<a href="([^"]+\/outputs\/(\d+))">Open the output<\/a>/)
+  expect(ol, `no output from the job: ${job.html.match(/<h1[\s\S]{0,600}/)?.[0]}`)
+  expect(inkling.calls.slice(before).some(b => /^You make a chart/.test(b.messages[0].content)), 'Inkling was not asked for the chart')
+  const svg = await M.get(`${ol[1]}/chart.svg`)
+  expect(svg.status === 200 && /<path d="[^"]+" fill="#[0-9a-f]{6}"><title>pdf: /.test(svg.html), 'the chart was not drawn from the query')
+  // a table, with "analysis" on Inkling, goes to Inkling too
+  const n = inkling.calls.length
+  const t = await M.submit(`${conv}/send`, { text: 'Please make a table of the PDFs.' })
+  const tj = t.html.match(/Asked Inkling 2 Mini to make a table: <a href="([^"]+\/jobs\/(\d+))">/)
+  expect(tj, 'table not given to Inkling')
+  await waitFor(M, tj[1], /Finished/)
+  expect(inkling.calls.slice(n).some(b => /^You make a table/.test(b.messages[0].content)), 'Inkling was not asked for the table')
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const st = main.prepare("SELECT step FROM usage WHERE model = 'inkling-2-mini' AND step IN ('analysis', 'artifacts') GROUP BY step").all().map(r => r.step).sort()
+  main.close()
+  expect(JSON.stringify(st) === '["analysis","artifacts"]', `Inkling use by step: ${JSON.stringify(st)}`)
+  // the conversation is told when it ends
+  const back = await waitFor(M, conv, /Inkling job \d+ \(Documents by kind\) has finished/)
+  expect(has(back, 'has finished'), 'the conversation was not told')
+  await O.submit(`${proj}/settings/steps`, { step_reading: 'inkling', step_analysis: 'claude', step_artifacts: 'claude' })
+})
 await step('reading on Claude: a large job waits for an owner and runs once approved; past the allowance it is refused', async () => {
   await O.get(`${proj}/settings`)
   await O.submit(`${proj}/settings/steps`, { step_conversation: 'claude', step_sources: 'claude', step_reading: 'claude', step_analysis: 'claude', step_artifacts: 'claude' })
   await M.get(conv)
   const r = await M.submit(`${conv}/send`, { text: 'Now read all of them with Claude.' })
   expect(has(r, 'waiting for an owner to approve it'), 'not waiting')
-  const j = await M.get(`${proj}/jobs/3`)
+  const j = await M.get(`${proj}/jobs/5`)
   expect(has(j, 'Waiting for an owner to approve it'), 'job page does not say it waits')
   const w = await O.get('/owners/approvals')
   expect(has(w, 'Dockers and pay'), 'not on the approvals page')
   const id = [...w.html.matchAll(/\/owners\/approvals\/(\d+)\/approve/g)].map(m => m[1]).find(x => w.html.indexOf(`/owners/approvals/${x}/approve`) > w.html.indexOf('Dockers and pay') - 2000)
   await O.submit(`/owners/approvals/${id}/approve`, {})
-  const done = await waitFor(M, `${proj}/jobs/3`, /Finished/)
+  const done = await waitFor(M, `${proj}/jobs/5`, /Finished/)
   expect(has(done, '4 of 4 documents') && has(done, 'What it found'), 'claude reading did not finish')
   const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
   const c = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'reading' AND model LIKE 'claude%'").get().n

@@ -520,3 +520,5 @@ table.docs, table.steps, table.people { width: 100%; border-collapse: collapse; 
 .upload-progress { list-style: none; padding: 0; margin: 12px 0 0; font-size: 15px; color: var(--muted); }
 .upload-progress li + li { margin-top: 2px; }
 .live-answer .msg-steps { margin-top: 0; }
+.steps .step-fixed th, .steps .step-fixed td { color: var(--muted); }
+.steps .step-fixed input { opacity: .45; }

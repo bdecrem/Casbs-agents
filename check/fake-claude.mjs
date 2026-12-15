@@ -65,7 +65,8 @@ export async function startFakeClaude() {
       } else if (prev?.name === 'start_collection') {
         text = result.is_error ? `I could not start it: ${result.content}` : 'The collection has started. I will tell you when it ends.'
       } else if (/^(make_|revise_)/.test(prev?.name || '')) {
-        text = result.is_error ? `That did not work: ${result.content}` : `Made it: output ${JSON.parse(result.content).id}.`
+        const r = result.is_error ? null : JSON.parse(result.content)
+        text = result.is_error ? `That did not work: ${result.content}` : r.started ? `Inkling 2 Mini is making it: job ${r.job}.` : `Made it: output ${r.id}.`
       } else if (prev?.name === 'upload_report') {
         const r = JSON.parse(result.content)
         text = `Here is what came in. ${r[0]?.summary || ''}`
@@ -84,6 +85,7 @@ export async function startFakeClaude() {
       }
       else if (/make a table/i.test(said)) tool('make_table', { title: 'PDFs and their pages', query: `SELECT title AS "Document", pages AS "Pages" FROM documents WHERE kind = 'pdf' ORDER BY title`, note: 'Every PDF in the library.' })
       else if (/make a bad chart/i.test(said)) tool('make_chart', { title: 'Broken', chart_kind: 'bar', query: 'SELECT kind, count(*) AS n FROM documents GROUP BY kind', x: 'nothing', y: ['n'], x_label: 'Kind', y_label: 'Documents', note: 'x' })
+      else if (/make a chart/i.test(said) && body.tools?.find(t => t.name === 'make_chart')?.input_schema.properties.brief) tool('make_chart', { title: 'Documents by kind', brief: 'A bar chart of how many documents of each kind the library holds.' })
       else if (/make a chart/i.test(said)) tool('make_chart', { title: 'Documents by kind', chart_kind: 'bar', query: `SELECT kind AS "Kind", count(*) AS "Documents" FROM documents GROUP BY kind ORDER BY kind`, x: 'Kind', y: ['Documents'], x_label: 'Kind', y_label: 'Documents', note: 'How many documents of each kind the library holds.' })
       else if (/make a page with (\d+) and (\d+)/i.test(said)) { const [, t, c] = said.match(/make a page with (\d+) and (\d+)/i); tool('make_document', { kind: 'page', title: 'What the library holds', markdown: `## The documents\n\nThe PDFs, with their pages:\n\n{{table ${t}}}\n\n## By kind\n\n{{chart ${c}}}\n\n## A source\n\nThe wage book says "the dockers earned twice as much" [p. 1](doc:1#1), and "a sentence on no page at all" [p. 1](doc:1#1).\n\n<script>alert(1)</script><b>not bold</b>` }) }
       else if (/rename output (\d+)/i.test(said)) tool('revise_output', { id: Number(said.match(/rename output (\d+)/i)[1]), title: 'Documents of each kind' })
@@ -128,6 +130,10 @@ export async function startFakeClaude() {
 
 // what the stand-ins answer to a reading request: one quote copied from the first page, one that is on no page
 export function fakeReading(system, text) {
+  // an output job: a chart or table over the documents table, or a short page
+  if (/^You make a (chart|table)/.test(system)) return { name: 'submit', input: { chart_kind: 'bar', query: `SELECT kind AS "Kind", count(*) AS "Documents" FROM documents GROUP BY kind ORDER BY kind`,
+    x: 'Kind', y: ['Documents'], x_label: 'Kind', y_label: 'Documents', note: 'Made by the fake Inkling.' } }
+  if (/^You make a (document|page)/.test(system)) return { name: 'submit', input: { markdown: '## Made by the fake Inkling\n\nA short page.' } }
   if (system.startsWith('You fix quotes')) return { name: 'fix_quotes', input: { quotes: [{ quote: '', page: 1 }] } }
   const first = (text.split('[page 1]')[1] || '').split('[page ')[0].replace(/\s+/g, ' ').trim()
   const words = first.split(' ').slice(0, 9).join(' ')

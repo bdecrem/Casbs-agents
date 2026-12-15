@@ -60,8 +60,10 @@ shown in the conversation and downloadable. The "charts and pages" step chooses 
 Built (Dec 14): tables, charts (bar, stacked bar, line, scatter, histogram, drawn as SVG by the server from a
 query's rows), documents and pages (the agent's Markdown with tables and charts placed in it), at
 `/<person>/<project>/outputs`, with CSV, SVG and Markdown downloads, the query under "How this was made", and a
-"Run it again" button. A reading job's results also become a table. Not built: Excel downloads. Only "reading each
-source" can run on Inkling so far; the settings page shows the other four steps as Claude, and they run on Claude.
+"Run it again" button. A reading job's results also become a table. Not built: Excel downloads. Reading each
+source, analysis and charts and pages can each be set to Inkling (an output is then made by an Inkling job from the
+agent's brief, the server still running every query). The conversation and finding sources are greyed out on Claude,
+for Bart to revisit.
 
 ## Not in these slices
 

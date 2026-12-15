@@ -31,8 +31,8 @@ All from the environment. The server stops at start when a required one is missi
 | `CASBS_AGENTS_FORM_UPLOAD_KB` | `900` | The most the plain upload form may send in one request without JavaScript, in KB (the tunnel refuses bodies over about 1 MB). |
 | `CASBS_AGENTS_COLLECT_DELAY_MS` | `3000` | The least time between two requests to one site when collecting sources (a site's own crawl delay wins when longer). |
 | `CASBS_AGENTS_COLLECT_ALLOW_HOSTS` | none | Only for checks: `host:port` pairs a collection may fetch from although they are not public (the checks' local test site). Never set it on a real server. |
-| `CASBS_AGENTS_INKLING_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Inkling 2 Mini, for reading each source. |
-| `CASBS_AGENTS_INKLING_KEY_FILE` | none | Path to the file holding Inkling's key, read at each call. Never the key itself. Without it, reading jobs on Inkling are refused in plain words. |
+| `CASBS_AGENTS_INKLING_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Inkling 2 Mini, for reading each source, analysis, and charts and pages when a project chooses it. |
+| `CASBS_AGENTS_INKLING_KEY_FILE` | none | Path to the file holding Inkling's key, read at each call. Never the key itself. Without it, jobs on Inkling are refused in plain words. |
 | `CASBS_AGENTS_APPROVAL_TOKENS` | `50000000` | A job estimated above this many Claude tokens waits for an owner. Checks set it low. |
 
 ## Admin commands
