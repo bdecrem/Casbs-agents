@@ -50,6 +50,43 @@ Where a passage below still proposes something else, this section wins.
 
 Luke's reading of the three points (2026-12-13): the first is about the product, Researcher (Part 1). The second makes ShadowFran the first project built with Researcher (Part 2). The third, comparing ShadowFran's work with the Almanac's, is the MetaAssessor's job (Part 3).
 
+## Decided by Bart, Dec 14 (voice call)
+
+Bart described the scope of Researcher and said "Decided, pass this on to the agent." Where a passage below
+says something else, this section wins, as the Dec 11 section does. His words are quoted.
+
+1. **Opus runs the loop.** "we're building a research agent loop. And the core agent loop will be using Opus."
+2. **The processing under the loop is the customer's choice.** "All the processing done by that loop can be done
+   by either Inkling or Opus. That part is up to the customer. That'll be an explicit setting in the user
+   settings."
+3. **It starts with a conversation, on Claude.** "the user [is] gonna describe their project until the agent
+   understands it". Earlier in the call: "a conversation with a cloud agent. That should not be local inference
+   for now."
+4. **Sources: proposed by the agent or brought by the user.** "then the agent will propose sources from which to
+   collect data or the user can upload and bring their own data. That's totally fine." Earlier in the call: "the
+   agent proposes an approach and the customer signs off on it" and "The user will sign off on the sources."
+5. **The agent collects into a database.** "Then the agent will collect the data and store them in a database
+   that is a different database for each user." Open: the build plan proposes one database per project; Bart
+   said per user, and earlier in the call asked to have the choice explained. Not settled.
+6. **Then the customer directs the work.** "The agent will then get instructions from the customer on what to do
+   with that information. The user can have conversations in a chatbot format about them, or the agent can
+   build artifacts", a web page, "charts or other artifacts about that, just like in the Francis project. That
+   is the scope of the project."
+7. **Open-ended, not a fixed sheet.** On coding runs as described to him: "you're too literal. It needs to be
+   more open ended. It needs to be loose. The agentic loop needs to be more flexible."
+
+What this changes in the plans below (the agent's reading, not Bart's words):
+
+- The engine setting no longer picks who runs the whole chat. Opus always runs the loop; the setting picks who
+  does the reading and extraction under it. An "Inkling project" therefore still sends its question, plan and
+  findings to Claude.
+- An agent collecting sources from the web moves into the first version. It was under "Not in the first version".
+- Charts and pages as outputs move into the first version.
+- Coding runs stop being a separate fixed feature. A table with the same questions for every source is one of
+  the things the loop can decide to make when the customer asks.
+- `lab/shadow-frances/` (code holds the state, Inkling takes one narrow step) fits as the processing layer
+  under an Opus loop, not as the loop itself.
+
 # Part 1: The product, what fellows use to do their work
 
 ## What Researcher is
