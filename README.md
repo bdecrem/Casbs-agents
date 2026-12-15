@@ -24,13 +24,17 @@ All from the environment. The server stops at start when a required one is missi
 | `PORT` | `4810` | The port the server listens on. |
 | `CASBS_AGENTS_DATA` | `./data` | The folder for the SQLite file `casbs-agents.db` (WAL mode). Gitignored. |
 | `CASBS_AGENTS_TRUST_PROXY` | off | `1` when the server sits behind a tunnel or proxy: the client's address is then read from `X-Forwarded-For` (used by the sign-in lockout). |
+| `CASBS_AGENTS_OWNERS` | none | Comma-separated emails of the site's owners (Bart and Luke). Owners see the Owners pages, change allowances, set the Claude model per project and approve large jobs. Never put real addresses in the repo. |
+| `CASBS_AGENTS_CLAUDE_TOKEN_FILE` | none | Path to a file holding the Claude sign-in token, read at every call (so a renewed token needs no restart). Without it the assistant shows as not connected; uploads and the library still work. |
+| `CASBS_AGENTS_CLAUDE_URL` | Anthropic's Messages API | Only for checks: `check/flow.mjs` and `check/shots.mjs` point it at the stand-in in `check/fake-claude.mjs`. |
+| `CASBS_AGENTS_UPLOAD_MB` | `200` | The most one upload may hold, in MB. |
 
 ## Admin commands
 
 Run with the same settings as the server:
 
 ```
-node server.mjs users                       # the accounts: email, name, fellowship year, created
+node server.mjs users                       # the accounts: email, name, fellowship year, created, owner
 node server.mjs reset-password <email>      # prints a one-time link to set a new password, valid for an hour
 ```
 
@@ -44,7 +48,7 @@ node check/shots.mjs <dir>       # screenshots of every page, signed out and in,
 node check/assets.mjs            # remakes public/og.png, apple-touch-icon.png and favicon.ico from the site
 ```
 
-`flow.mjs` needs nothing but Node. `shots.mjs` and `assets.mjs` need Playwright, which is not a dependency here: they load it from the folder in `PLAYWRIGHT` (default `../hilma`, which has it installed).
+`flow.mjs` needs nothing but Node; it and `shots.mjs` run the assistant against a stand-in for Claude (`check/fake-claude.mjs`), never the real API. `shots.mjs` and `assets.mjs` need Playwright, which is not a dependency here: they load it from the folder in `PLAYWRIGHT` (default `../hilma`, which has it installed).
 
 ## Layout
 
@@ -54,12 +58,24 @@ lib/config.mjs    settings from the environment
 lib/db.mjs        the SQLite file and its numbered migrations
 lib/auth.mjs      accounts, passwords (scrypt), sessions, the sign-in lockout, password resets
 lib/teams.mjs     teams, members, invitation links
-lib/http.mjs      security headers, cookies, form bodies, the Origin check, static files
+lib/projects.mjs  owners, projects and members, model settings, the usage ledger and allowances, approvals
+lib/research/     Researcher: store.mjs (the per-project SQLite file), agent.mjs (the agent loop and its tools),
+                  claude.mjs (the Messages API, streamed), ingest.mjs (PDF, CSV, XLSX), query.mjs + queryworker.mjs
+                  (read-only SQL in its own process), markdown.mjs (the agent's answers as HTML, quotes checked)
+lib/http.mjs      security headers, cookies, form and upload bodies, the Origin check, static files
 lib/html.mjs      the html`` template tag that escapes every value
-lib/views.mjs     every page, as template functions
+lib/views.mjs     the suite's pages (landing, sign-in, teams, account) and the shared layout
+lib/views/        researcher.mjs and owner.mjs: the app's pages
 public/           site.css, site.js, fonts, icons, og.png
-check/            flow.mjs, shots.mjs, assets.mjs
+check/            flow.mjs, shots.mjs, assets.mjs, fake-claude.mjs
 ```
+
+## Data
+
+`<CASBS_AGENTS_DATA>/casbs-agents.db` holds accounts, teams, projects, members, settings and the usage ledger.
+Each project has its own file, `<CASBS_AGENTS_DATA>/projects/<id>/project.db`: its uploaded files, their text,
+conversations, question, plan and proposed sources. The project's owner downloads it from the project's settings.
+PDF text comes from `pdftotext` (poppler); a page with almost no words is listed as having no readable text.
 
 ## Type and colour
 

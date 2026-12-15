@@ -4,13 +4,21 @@
 //   node server.mjs reset-password <email>       print a one-time link to set a new password, valid for an hour
 import http from 'node:http'
 import crypto from 'node:crypto'
-import { PORT, ORIGIN, INVITE_DAYS } from './lib/config.mjs'
-import { migrate } from './lib/db.mjs'
+import fs from 'node:fs'
+import { PORT, ORIGIN, INVITE_DAYS, UPLOAD_MB, APPROVAL_TOKENS } from './lib/config.mjs'
+import { migrate, db } from './lib/db.mjs'
 import * as auth from './lib/auth.mjs'
 import * as teams from './lib/teams.mjs'
 import * as views from './lib/views.mjs'
-import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, sameOrigin, clientIp, sendStatic,
-  SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie } from './lib/http.mjs'
+import * as projects from './lib/projects.mjs'
+import * as rv from './lib/views/researcher.mjs'
+import * as ov from './lib/views/owner.mjs'
+import { storeFor, closeStore } from './lib/research/store.mjs'
+import { ingest } from './lib/research/ingest.mjs'
+import { turn } from './lib/research/agent.mjs'
+import { connected } from './lib/research/claude.mjs'
+import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, sameOrigin, clientIp, sendStatic,
+  SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie } from './lib/http.mjs'
 
 const log = (...a) => console.log(new Date().toISOString().slice(0, 19), ...a)
 migrate()
@@ -19,7 +27,7 @@ migrate()
 const [cmd, arg] = process.argv.slice(2)
 if (cmd === 'users') {
   const rows = auth.listUsers()
-  for (const u of rows) console.log([u.email, u.name, u.fellowship_year || '-', u.status === 'active' ? '' : u.status, u.created_at.slice(0, 10)].filter(Boolean).join('\t'))
+  for (const u of rows) console.log([u.email, u.name, u.fellowship_year || '-', u.status === 'active' ? '' : u.status, u.created_at.slice(0, 10), projects.isOwner(u) ? 'owner' : ''].filter(Boolean).join('\t'))
   console.log(`${rows.length} ${rows.length === 1 ? 'account' : 'accounts'}`)
   process.exit(0)
 } else if (cmd === 'reset-password') {
@@ -35,8 +43,8 @@ if (cmd === 'users') {
 
 // ---- routes
 const routes = []
-const route = (method, pattern, handler, { signedIn = false } = {}) =>
-  routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), handler, signedIn })
+const route = (method, pattern, handler, { signedIn = false, upload = false } = {}) =>
+  routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), handler, signedIn, upload })
 
 // a local path to return to after signing in, or ''
 const safeNext = n => (typeof n === 'string' && /^\/(?!\/)[\w\-./]*$/.test(n) && n.length < 200 ? n : '')
@@ -129,7 +137,9 @@ route('GET', '/home', ctx => page(ctx, 200, views.home({ ...view(ctx), teams: te
 
 // -- account
 const accountPage = (ctx, status, extra = {}) => page(ctx, status, views.account({ ...view(ctx), sessions: auth.sessionsOf(ctx.user.id),
-  currentSessionId: ctx.session.id, blockers: auth.ownedTeamsWithOthers(ctx.user.id), ...extra }))
+  currentSessionId: ctx.session.id, blockers: [...auth.ownedTeamsWithOthers(ctx.user.id), ...projects.ownedProjectsWithOthers(ctx.user.id).map(p => ({ ...p, project: true }))],
+  claude: { used: projects.usedThisMonth(ctx.user.id), limit: ctx.user.claude_limit, month: monthName() }, ...extra }))
+const monthName = () => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', month: 'long' }).format(new Date())
 route('GET', '/account', ctx => accountPage(ctx, 200), { signedIn: true })
 route('POST', '/account/profile', ctx => {
   const p = auth.profileInput(ctx.form)
@@ -163,10 +173,12 @@ route('POST', '/account/sessions/end-others', ctx => {
   done(ctx, '/account', n ? 'Signed out everywhere else.' : 'You were signed in only here.')
 }, { signedIn: true })
 route('POST', '/account/delete', ctx => {
-  if (auth.ownedTeamsWithOthers(ctx.user.id).length) return accountPage(ctx, 409)
+  if (auth.ownedTeamsWithOthers(ctx.user.id).length || projects.ownedProjectsWithOthers(ctx.user.id).length) return accountPage(ctx, 409)
   const okPassword = auth.checkCurrentPassword(ctx.user, ctx.form.password)
   const okWords = String(ctx.form.confirm || '').trim().toLowerCase() === 'delete my account'
   if (!okPassword || !okWords) return accountPage(ctx, 422, { errors: { delete: !okPassword ? 'That is not your current password.' : 'Type delete my account to confirm.' } })
+  for (const p of db.prepare('SELECT public_id FROM projects WHERE owner_id = ?').all(ctx.user.id)) closeStore(p.public_id)
+  projects.deleteOwnedProjects(ctx.user.id)
   auth.deleteUser(ctx.user.id)
   log('account deleted', ctx.user.id)
   page(ctx, 200, views.message({ title: 'Your account is deleted', text: 'Your account and the teams where you were the only member are gone.', link: { href: '/', label: 'Go to the start page' } }),
@@ -261,8 +273,260 @@ route('POST', '/join/:token', ctx => {
   done(ctx, `/teams/${pid}`, `You joined ${inv.team_name}.`)
 }, { signedIn: true })
 
+// -- Researcher: projects
+route('GET', '/projects', ctx => page(ctx, 200, rv.projects({ ...view(ctx), projects: projects.projectsOf(ctx.user.id) })), { signedIn: true })
+route('POST', '/projects', ctx => {
+  const name = projects.cleanName(ctx.form.name)
+  if (!name) return page(ctx, 422, rv.projects({ ...view(ctx), projects: projects.projectsOf(ctx.user.id), error: 'Give the project a name.' }))
+  const pid = projects.createProject(ctx.user.id, name)
+  storeFor(pid)
+  log('project created', pid)
+  redirect(ctx.res, `/p/${pid}`)
+}, { signedIn: true })
+
+// the project for a member, or 404
+const projectOf = ctx => {
+  const p = projects.projectFor(ctx.user.id, ctx.params.pid)
+  if (!p) throw new HttpError(404, 'not found')
+  p.is_owner_of_project = p.owner_id === ctx.user.id
+  return p
+}
+const ownerOfProject = ctx => { const p = projectOf(ctx); if (!p.is_owner_of_project) throw new HttpError(404, 'not found'); return p }
+const conversationOf = (store, cid) => { const c = store.conversation(cid); if (!c) throw new HttpError(404, 'not found'); return c }
+const busy = new Map()          // "<project>:<conversation>" -> the name of the person whose message is being answered
+
+function projectPage(ctx, p, conv, status = 200, extra = {}) {
+  const store = storeFor(p.public_id)
+  page(ctx, status, rv.project({ ...view(ctx), project: p, setup: store.setup(), counts: store.counts(), conversations: store.conversations(), conv,
+    messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], store, connected: connected(),
+    busyBy: conv ? busy.get(`${p.public_id}:${conv.id}`) : null, ...extra }))
+}
+route('GET', '/p/:pid', ctx => {
+  const p = projectOf(ctx)
+  const last = storeFor(p.public_id).conversations()[0]
+  if (last) return redirect(ctx.res, `/p/${p.public_id}/c/${last.id}`)
+  projectPage(ctx, p, null)
+}, { signedIn: true })
+route('GET', '/p/:pid/c/:cid', ctx => {
+  const p = projectOf(ctx)
+  projectPage(ctx, p, conversationOf(storeFor(p.public_id), ctx.params.cid))
+}, { signedIn: true })
+route('POST', '/p/:pid/c', ctx => {
+  const p = projectOf(ctx)
+  const cid = storeFor(p.public_id).newConversation(ctx.user.name)
+  redirect(ctx.res, `/p/${p.public_id}/c/${cid}`)
+}, { signedIn: true })
+
+// A turn of the conversation. With JavaScript the browser asks for a stream (one JSON object a line) and shows Claude's
+// words as they come; without it, the form waits for the whole answer and the page reloads.
+function streamTo(ctx) {
+  const wants = String(ctx.req.headers.accept || '').includes('application/x-ndjson')
+  if (!wants) return null
+  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })
+  let open = true
+  ctx.res.on('close', () => { open = false })
+  const send = ev => { if (open) ctx.res.write(JSON.stringify(ev) + '\n') }
+  const beat = setInterval(() => send({ t: 'wait' }), 10e3)
+  return { send, end: url => { clearInterval(beat); send({ t: 'done', url }); if (open) ctx.res.end() } }
+}
+async function runTurn(ctx, p, cid, text) {
+  const key = `${p.public_id}:${cid}`
+  const back = `/p/${p.public_id}/c/${cid}`
+  if (busy.has(key)) {
+    const s = streamTo(ctx)
+    const msg = `The assistant is still answering ${busy.get(key)}. Wait for that answer, then send yours.`
+    if (s) { s.send({ t: 'error', d: msg }); return s.end(back) }
+    return done(ctx, back, msg)
+  }
+  busy.set(key, ctx.user.name)
+  const s = streamTo(ctx)
+  try { await turn({ store: storeFor(p.public_id), project: p, user: ctx.user, cid, text, emit: s ? s.send : undefined }) }
+  finally { busy.delete(key) }
+  if (s) return s.end(back)
+  redirect(ctx.res, `${back}#msgs`)
+}
+const ensureConversation = (ctx, p) => ctx.params.cid ? conversationOf(storeFor(p.public_id), ctx.params.cid).id : storeFor(p.public_id).newConversation(ctx.user.name)
+async function sendHandler(ctx) {
+  const p = projectOf(ctx)
+  const text = String(ctx.form.text || '').replace(/\r/g, '').trim().slice(0, 20000)
+  const cid = ensureConversation(ctx, p)
+  if (!text) return done(ctx, `/p/${p.public_id}/c/${cid}`, 'Write a message first.')
+  if (!connected()) return done(ctx, `/p/${p.public_id}/c/${cid}`, 'The assistant is not connected on this server yet.')
+  await runTurn(ctx, p, cid, text)
+}
+route('POST', '/p/:pid/send', sendHandler, { signedIn: true })
+route('POST', '/p/:pid/c/:cid/send', sendHandler, { signedIn: true })
+
+// uploads: from the conversation (the assistant then reports on them) or from the library page
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+async function uploadHandler(ctx, fromChat) {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const files = (ctx.files || []).filter(f => f.field === 'files')
+  const cid = fromChat ? ensureConversation(ctx, p) : null
+  const back = fromChat ? `/p/${p.public_id}/c/${cid}` : `/p/${p.public_id}/library`
+  if (!files.length) return done(ctx, back, 'Choose one or more files first.')
+  const r = await ingest(store, files, ctx.user.name)
+  log('upload', p.public_id, files.length)
+  if (fromChat && connected()) return runTurn(ctx, p, cid, `I added ${plural(files.length, 'file')} to the library: ${files.map(f => f.filename).join(', ').slice(0, 1500)}.`)
+  done(ctx, back, r.summary)
+}
+route('POST', '/p/:pid/upload', ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
+route('POST', '/p/:pid/c/:cid/upload', ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
+route('POST', '/p/:pid/library/upload', ctx => uploadHandler(ctx, false), { signedIn: true, upload: true })
+
+// proposed sources and the plan: any member decides
+route('POST', '/p/:pid/sources/:sid/(?<act>approve|decline)', ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const s = store.proposal(ctx.params.sid)
+  if (!s) throw new HttpError(404, 'not found')
+  const approve = ctx.params.act === 'approve'
+  const back = s.conversation_id ? `/p/${p.public_id}/c/${s.conversation_id}#source-${s.id}` : `/p/${p.public_id}`
+  if (!store.decideProposal(s.id, approve, ctx.user.name)) return done(ctx, back, `${s.title} was already ${s.status}.`)
+  store.addNote(`${ctx.user.name} ${approve ? 'approved' : 'declined'} the proposed source "${s.title}" (id ${s.id}).`)
+  redirect(ctx.res, back)
+}, { signedIn: true })
+route('POST', '/p/:pid/plan/sign', ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const back = /^\/p\/[\w-]+(\/c\/\d+)?$/.test(ctx.form.back || '') && ctx.form.back.startsWith(`/p/${p.public_id}`) ? ctx.form.back : `/p/${p.public_id}`
+  if (!store.setup().plan) throw new HttpError(404, 'not found')
+  store.set('plan_status', 'signed', ctx.user.name)
+  store.addNote(`${ctx.user.name} signed off on the plan.`)
+  done(ctx, back, 'You signed off on the plan.')
+}, { signedIn: true })
+
+// the library and the reader
+route('GET', '/p/:pid/library', ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const q = String(ctx.url.searchParams.get('q') || '').slice(0, 200)
+  page(ctx, 200, rv.library({ ...view(ctx), project: p, docs: store.documents(), uploads: store.uploads(), q, results: q ? store.search(q, 50) : null, counts: store.counts() }))
+}, { signedIn: true })
+route('GET', '/p/:pid/docs/:doc', ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const d = store.document(ctx.params.doc)
+  if (!d) throw new HttpError(404, 'not found')
+  const all = store.pagesOf(d.id)
+  let n = Number(ctx.url.searchParams.get('page')) || (all[0]?.page ?? 1)
+  const pg = all.find(x => x.page === n) || null
+  const idx = all.findIndex(x => x.page === n)
+  const total = d.kind === 'pdf' ? d.pages : { prev: idx > 0 ? all[idx - 1].page : 0, next: idx >= 0 && idx < all.length - 1 ? all[idx + 1].page : 0 }
+  page(ctx, 200, rv.reader({ ...view(ctx), project: p, doc: d, page: n, total, text: pg ? pg.text : null, quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600) }))
+}, { signedIn: true })
+route('GET', '/p/:pid/docs/:doc/file', ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const d = store.document(ctx.params.doc)
+  const f = d?.file_id && store.file(d.file_id)
+  if (!f) throw new HttpError(404, 'not found')
+  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/octet-stream', 'Content-Length': f.data.length, 'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="${f.filename.replace(/[^\w.\- ]+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.filename)}` })
+  ctx.res.end(Buffer.from(f.data))
+}, { signedIn: true })
+
+// settings
+function settingsPage(ctx, p, status = 200, extra = {}) {
+  const fresh = { ...projects.projectById(p.id), role: p.role, is_owner_of_project: p.is_owner_of_project }
+  fresh.owner_name = projects.membersOf(p.id).find(m => m.role === 'owner')?.name
+  const setBy = fresh.claude_set_by ? auth.userById(fresh.claude_set_by)?.name : null
+  page(ctx, status, rv.settings({ ...view(ctx), project: fresh, members: projects.membersOf(p.id), candidates: p.is_owner_of_project ? projects.candidatesFor(fresh) : [],
+    canEdit: p.is_owner_of_project, canSetClaude: projects.isOwner(ctx.user), setBy, used: projects.projectUsedThisMonth(p.id), ...extra }))
+}
+route('GET', '/p/:pid/settings', ctx => settingsPage(ctx, projectOf(ctx)), { signedIn: true })
+route('POST', '/p/:pid/settings/steps', ctx => {
+  const p = ownerOfProject(ctx)
+  if (!projects.setSteps(p.id, ctx.form)) return done(ctx, `/p/${p.public_id}/settings`, 'Choose a model for every step.')
+  done(ctx, `/p/${p.public_id}/settings`, 'Saved.')
+}, { signedIn: true })
+route('POST', '/p/:pid/settings/claude', ctx => {
+  const p = projectOf(ctx)
+  if (!projects.isOwner(ctx.user)) throw new HttpError(404, 'not found')
+  if (!projects.setClaude(p.id, ctx.form.model, ctx.form.effort, ctx.user.id)) throw new HttpError(422, 'Choose a model and an effort from the lists.')
+  log('claude model', p.public_id, ctx.form.model, ctx.form.effort)
+  done(ctx, `/p/${p.public_id}/settings`, 'Saved.')
+}, { signedIn: true })
+route('POST', '/p/:pid/members', ctx => {
+  const p = ownerOfProject(ctx)
+  const id = Number(ctx.form.user)
+  if (!projects.addMember(projects.projectById(p.id), id)) throw new HttpError(404, 'not found')
+  done(ctx, `/p/${p.public_id}/settings`, `${auth.userById(id).name} is now in the project.`)
+}, { signedIn: true })
+route('POST', '/p/:pid/members/remove', ctx => {
+  const p = ownerOfProject(ctx)
+  const who = projects.membersOf(p.id).find(m => m.id === Number(ctx.form.user))
+  if (!who || !projects.removeMember(p, who.id)) throw new HttpError(404, 'not found')
+  done(ctx, `/p/${p.public_id}/settings`, `${who.name} is no longer in the project.`)
+}, { signedIn: true })
+route('POST', '/p/:pid/leave', ctx => {
+  const p = projectOf(ctx)
+  if (p.is_owner_of_project) return done(ctx, `/p/${p.public_id}/settings`, 'You own this project. Delete it instead.')
+  projects.removeMember(p, ctx.user.id)
+  done(ctx, '/projects', `You left ${p.name}.`)
+}, { signedIn: true })
+route('POST', '/p/:pid/rename', ctx => {
+  const p = ownerOfProject(ctx)
+  const name = projects.cleanName(ctx.form.name)
+  if (!name) return settingsPage(ctx, p, 422, { errors: { name: 'Give the project a name.' }, values: { name: '' } })
+  projects.renameProject(p.id, name)
+  done(ctx, `/p/${p.public_id}/settings`, 'Renamed.')
+}, { signedIn: true })
+route('POST', '/p/:pid/delete', ctx => {
+  const p = ownerOfProject(ctx)
+  if (String(ctx.form.confirm || '').trim() !== p.name) return settingsPage(ctx, p, 422, { errors: { delete: `Type ${p.name} exactly to confirm.` } })
+  closeStore(p.public_id)
+  projects.deleteProject(p)
+  log('project deleted', p.public_id)
+  done(ctx, '/projects', `${p.name} is deleted.`)
+}, { signedIn: true })
+route('GET', '/p/:pid/download', ctx => {
+  const p = ownerOfProject(ctx)
+  const file = storeFor(p.public_id).snapshot()
+  const size = fs.statSync(file).size
+  const name = `${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'}-${new Date().toISOString().slice(0, 10)}.db`
+  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/vnd.sqlite3', 'Content-Length': size, 'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="${name}"` })
+  const rs = fs.createReadStream(file)
+  rs.pipe(ctx.res)
+  const clean = () => fs.rm(file, { force: true }, () => {})
+  rs.on('close', clean); ctx.res.on('close', clean)
+  log('download', p.public_id, size)
+}, { signedIn: true })
+
+// -- owners only (everyone else: 404)
+const ownerOnly = ctx => { if (!projects.isOwner(ctx.user)) throw new HttpError(404, 'not found') }
+const monthLong = () => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', month: 'long', year: 'numeric' }).format(new Date())
+route('GET', '/owner', ctx => { ownerOnly(ctx); page(ctx, 200, ov.people({ ...view(ctx), people: projects.usersWithUse(), month: monthLong() })) }, { signedIn: true })
+route('POST', '/owner/limit', ctx => {
+  ownerOnly(ctx)
+  const who = auth.userById(Number(ctx.form.user))
+  if (!who) throw new HttpError(404, 'not found')
+  const m = Number(String(ctx.form.millions || '').replace(/,/g, '').trim())
+  if (!Number.isFinite(m) || m < 0 || m > 100000) return page(ctx, 422, ov.people({ ...view(ctx), people: projects.usersWithUse(), month: monthLong(), errors: { [who.id]: 'Write a number of millions, e.g. 100.' } }))
+  projects.setLimit(who.id, Math.round(m * 1e6))
+  log('limit', who.id, Math.round(m * 1e6))
+  done(ctx, '/owner', `${who.name} now has ${m.toLocaleString('en-US')} million tokens a month.`)
+}, { signedIn: true })
+route('GET', '/owner/projects', ctx => { ownerOnly(ctx); page(ctx, 200, ov.projects({ ...view(ctx), projects: projects.allProjects(), month: monthLong() })) }, { signedIn: true })
+route('POST', '/owner/projects/:pid/claude', ctx => {
+  ownerOnly(ctx)
+  const p = projects.projectByPid(ctx.params.pid)
+  if (!p) throw new HttpError(404, 'not found')
+  if (!projects.setClaude(p.id, ctx.form.model, ctx.form.effort, ctx.user.id)) throw new HttpError(422, 'Choose a model and an effort from the lists.')
+  log('claude model', p.public_id, ctx.form.model, ctx.form.effort)
+  done(ctx, '/owner/projects', `${p.name} now runs on ${projects.MODELS[ctx.form.model]} at ${projects.EFFORT_LABELS[ctx.form.effort].toLowerCase()} effort.`)
+}, { signedIn: true })
+route('GET', '/owner/approvals', ctx => { ownerOnly(ctx); page(ctx, 200, ov.approvals({ ...view(ctx), waiting: projects.jobs('waiting'), decided: projects.jobs('decided'), size: APPROVAL_TOKENS })) }, { signedIn: true })
+route('POST', '/owner/approvals/:id/(?<act>approve|decline)', ctx => {
+  ownerOnly(ctx)
+  if (!projects.decideJob(Number(ctx.params.id), ctx.params.act === 'approve', ctx.user.id)) throw new HttpError(404, 'not found')
+  done(ctx, '/owner/approvals', ctx.params.act === 'approve' ? 'Approved.' : 'Declined.')
+}, { signedIn: true })
+
 route('GET', '/health', ctx => sendText(ctx.res, 200, 'ok'))
-route('GET', '/robots.txt', ctx => sendText(ctx.res, 200, 'User-agent: *\nDisallow: /join/\nDisallow: /reset/\nDisallow: /teams\nDisallow: /account\n'))
+route('GET', '/robots.txt', ctx => sendText(ctx.res, 200, 'User-agent: *\nDisallow: /join/\nDisallow: /reset/\nDisallow: /teams\nDisallow: /account\nDisallow: /p/\nDisallow: /projects\nDisallow: /owner\n'))
 route('GET', '/favicon.ico', ctx => sendStatic(ctx.req, ctx.res, 'favicon.ico') || page(ctx, 404, views.notFound(ctx)))
 route('GET', '/static/(?<file>.+)', ctx => sendStatic(ctx.req, ctx.res, decodeURIComponent(ctx.params.file)) || page(ctx, 404, views.notFound(ctx)))
 
@@ -296,6 +560,7 @@ const server = http.createServer(async (req, res) => {
     if (found) {
       ctx.session = found.session
       ctx.user = found.user
+      ctx.user.is_owner = projects.isOwner(found.user)
       if (found.renewed) ctx.setCookies.push(sessionCookie(cookies[SESSION_COOKIE]))
     } else if (cookies[SESSION_COOKIE]) ctx.setCookies.push(clearSessionCookie())
     // the form token: the session's, or for a signed-out visitor one kept in its own cookie (double submit)
@@ -310,7 +575,8 @@ const server = http.createServer(async (req, res) => {
     if (method === 'POST') {
       // every state change: from our own origin, with the form's token
       if (!sameOrigin(req)) { log('refused: origin', req.headers.origin || req.headers.referer || '(none)', url.pathname); return page(ctx, 403, views.refused()) }
-      ctx.form = await readForm(req)
+      if (r.upload) { const m = await readMultipart(req, UPLOAD_MB * 1048576); ctx.form = m.fields; ctx.files = m.files }
+      else ctx.form = await readForm(req)
       const sent = String(ctx.form.csrf || '')
       if (!ctx.csrf || sent.length !== ctx.csrf.length || !timingSafe(sent, ctx.csrf)) { log('refused: form token', url.pathname); return page(ctx, 403, views.refused()) }
     }
@@ -336,5 +602,5 @@ function timingSafe(a, b) {
   return x.length === y.length && crypto.timingSafeEqual(x, y)
 }
 server.headersTimeout = 30e3
-server.requestTimeout = 60e3
+server.requestTimeout = 15 * 60e3     // an upload of many PDFs can take minutes
 server.listen(PORT, () => log(`CASBS Agents on http://localhost:${PORT} (public address ${ORIGIN})`))

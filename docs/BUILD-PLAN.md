@@ -1,78 +1,63 @@
 # Build plan
 
-Written 2026-12-13 by Claudia (Bart's agent) at Luke's request, from `docs/RESEARCHER.md` as Luke reorganized
-it that day. It is a proposal until Bart and Luke agree. The order follows Luke's roadmap: Researcher's first
-version with coding runs, then ShadowFran built through it, then the MetaAssessor.
+Rewritten 2026-12-14 to follow Bart's decisions of Dec 14 in `docs/RESEARCHER.md` (that section wins over
+anything else). Researcher is one Claude agent in a chat that understands the project, proposes sources, collects
+them into one SQLite file per project, and then does what the people in the project ask: answers, analyses,
+charts and pages. Reading each source under it is code calling a model once per source, Inkling 2 Mini or Claude
+as the project chooses. Five slices, each ending with something a person can try on the live site.
 
-## What exists today
+## A. Foundations (built Dec 14)
 
-- The suite's shared part: landing page, sign-up and sign-in, profiles, teams with invitation links. It runs on
-  the Mac Studio at https://casbs-agents.tunn3l.sh with a nightly backup job (the backup still needs one
-  permission click on the Studio's screen).
-- `lab/shadow-frances/`: an Inkling 2 Mini loop over a copy of the GAMI corpus. After four rounds it grades B+ or
-  better against the Almanac's Claude answers on counts, summaries, three open questions and a 20-paper coding
-  run (one run each). A hard question takes 30 to 56 minutes. Under Luke's plan this is the prototype of the
-  product's Inkling engine, and its `compare` command is a first piece of the MetaAssessor.
+- Owners: accounts whose email is in `CASBS_AGENTS_OWNERS` (Bart and Luke). Owner pages answer 404 to everyone else.
+- A monthly Claude allowance per person (`users.claude_limit`, 100 million tokens by default), a ledger of every
+  Claude call (`usage`: who, project, step, model, tokens), the allowance and this month's use on the account page,
+  and an owner page listing people with their use and a form to change an allowance.
+- Projects: a name, an owner, members added from the owner's teams. One SQLite file per project
+  (`<data>/projects/<id>/project.db`) holds its library, conversations and later its collected data and artifacts;
+  the accounts file holds only the project row, its members, its settings and the usage ledger. The project's
+  owner downloads the file (a consistent copy). Someone outside the project gets 404 for every address in it.
+- Project settings: Inkling 2 Mini or Claude for each of five steps (the conversation, finding sources, reading
+  each source, analysis, charts and pages; Inkling by default only for reading), changed by the project's owner.
+  The Claude model and effort per project (Opus 5.5 at medium by default) are changed only by site owners, and
+  shown read-only to members with who changed them and when.
+- An approvals screen for owners: a job estimated above 50 million tokens waits there. The `jobs` table exists;
+  nothing creates jobs until slice D.
 
-## Decisions needed before step 1
+## B. Chat, setup and the library (built Dec 14)
 
-1. **Luke's answers in "Open questions".** Bart to accept or change: a project shares its conversations; only
-   CASBS fellows create projects for now; one look for every project; coding runs in the first version; setup
-   and collecting run on Claude even when a project's engine is Inkling; web search as a prominent toggle.
-2. **Who pays for Claude.** The setup assistant runs on Claude (Luke's answer). Proposed: Bart's plan for now,
-   with a limit per project, until there are more than a handful of fellows.
-3. **Approval size.** Proposed: a coding run over 25 sources waits for the project owner's yes, as in the Almanac.
+- The project page is a conversation with the agent: plain Node against the Messages API, streamed to the
+  browser, every call metered and refused in plain words once a person's allowance is used up. Conversations are
+  stored in the project file and shared by its members.
+- The first conversation is the setup: the agent asks until it understands, writes the question paragraph and a
+  plan, proposes sources (shown with Approve and Decline), and a member signs off on the plan. Not a fixed form.
+- Uploads: PDFs, CSV and XLSX. Text page by page (pdftotext), full-text search, a reader that opens a document at
+  a page with a quote marked, the original file kept. After an upload the agent says what came in: how many,
+  duplicates skipped, rows that look wrong, files with no readable text (there is no OCR on the Studio yet).
+- The agent's tools: save the question and plan, propose sources, list, search and read the library, the upload
+  report, and a read-only SQL query in a separate process with a time limit. Quotes it cites are checked by code
+  against the cited page and marked when they are not there.
 
-Two of the open questions are answered by what is already built or by how the four projects work:
+## C. Collecting from the web, with sign-off
 
-- **Database.** Proposed: one SQLite file per project, beside the suite's own accounts file. All four hand-built
-  projects that run on our machines work this way, a project can be backed up, copied or deleted as one file,
-  and the read-only query process can be pointed at exactly one project.
-- **Reaching the Studio.** Already working through the tunnel above. A domain of our own can replace the
-  address later without changing anything else.
+The agent finds sources (the "finding sources" step) and, once a member approves a proposal, collects it: pages
+and PDFs fetched into the project file, or a catalogue table filled from a search. Each collection reports what
+came in the same way an upload does. Collectors are confined: no access outside the project's file and the
+fetched addresses.
 
-## Steps
+## D. Reading each source, as jobs
 
-Each step ends with something a person can try on the live site.
+Code calls the chosen model once per source (Inkling 2 Mini on the Studio, or Claude) with the agent's
+instructions, stores the findings in the project file, and checks every quote against its page in code. A run is
+a job with progress the people in the project can leave and come back to, an email when it is done, and an
+estimate before it starts; above 50 million tokens it waits on the owners' approvals screen.
 
-**1. Projects and the library.** Create a project (its question, its engine, its members from a team). Upload
-PDFs and a spreadsheet. Text by page with OCR where a page has almost no words, keyword search, a reader that
-opens a document at a page and highlights a quote. A report after upload in plain words: how many items, which
-have a file, duplicates, rows that look wrong. `DEFAULT_DATABASE.md` describes the starting shape of a library;
-each project gets its own `DATABASE.md` (Luke's answer on library shape).
+## E. Artifacts
 
-**2. The chat assistant on Inkling 2 Mini.** The staged loop from `lab/shadow-frances/` moves into the product as
-its engine: code picks candidate papers, the model reads one at a time, code checks every quote against its
-page, the answer is written only from checked findings and says what the library does not answer. Count and
-list questions use the short loop. Because a hard question takes half an hour or more, an answer is a job the
-fellow can leave and come back to, with progress shown and an email when it is done. Saved tables (CSV, Excel)
-and documents.
+Tables (CSV, Excel), charts and web pages made by the agent from the project's data, stored in the project file,
+shown in the conversation and downloadable. The "charts and pages" step chooses the model.
 
-**3. Coding runs.** A coding sheet, a pilot on 10 to 20 sources, then the run: every value with a quote and page,
-every quote checked, background mentions screened out, results as a table, approval above the agreed size.
+## Not in these slices
 
-**4. The setup assistant.** The nine steps of "Setting one up yourself" as a conversation, on Claude. It writes
-the question paragraph, reads the starting list, proposes catalogue fields, writes `DATABASE.md`, tries three
-of the fellow's own questions, drafts a coding sheet.
-
-**5. ShadowFran.** Luke builds it through the setup flow, standing in for Fran, starting only from her question,
-the GAMI spreadsheet and the PDFs. Anything carried over from the Almanac goes in a log. Notes on where the
-flow was confusing, slow or wrong go on Researcher's list.
-
-**6. The MetaAssessor, first round.** In `lab/`, outside the product. Before ShadowFran's results are looked at:
-the questions, the coding sheet and the measures are written down. Then ShadowFran against the Almanac, coding
-scored against GAMI's human coding, quote checks as a second measure, chat answers rated blind. If ShadowFran
-falls short, the same build on Claude, to tell the engine from the product.
-
-## After the first round
-
-In the order of "After that" in `docs/RESEARCHER.md`: charts and pages as outputs, the web toggle, source search
-and confined collectors, the Claude engine for chat, then Fact Checker and Paper Spider (`docs/SUITE.md`).
-
-## Who does what
-
-Proposed: Claudia builds steps 1 to 3 on the Studio. Step 4 is split once step 1 is live: Luke and his agent
-write the setup conversation and `DEFAULT_DATABASE.md`, Claudia wires it into the product. Luke builds ShadowFran
-(step 5) and owns what the MetaAssessor fixes in advance (step 6); Claudia builds the comparison from the lab's
-`compare`. Private material (Fran's and Kevin's real questions, the Almanac's answers, corpus text) stays out of
-this repo and out of Discord throughout.
+ShadowFran and the MetaAssessor (Luke's, in `lab/`), Fact Checker and Paper Spider (`docs/SUITE.md`). Private
+material (Fran's and Kevin's real questions, the Almanac's answers, corpus text) stays out of this repo and out
+of Discord.

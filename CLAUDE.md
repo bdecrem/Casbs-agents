@@ -9,11 +9,13 @@ No secrets, keys, passwords, real people's data or database files in it. Setting
 ## Stack
 
 - Node only, Node 24 (`node:http`, `node:sqlite`, `node:crypto`). No npm dependencies at runtime, no framework, no build step, no bundler. A check may use a dev tool (Playwright is loaded from `../hilma`, not installed here).
-- Pages are HTML rendered on the server by the functions in `lib/views.mjs`, always through the `html` tag in `lib/html.mjs`, which escapes every value. Never build markup by string concatenation with user input; `raw()` is only for strings this code writes itself.
+- Pages are HTML rendered on the server by the functions in `lib/views.mjs` and `lib/views/*.mjs` (templates only; the work is done in `lib/`), always through the `html` tag in `lib/html.mjs`, which escapes every value. Never build markup by string concatenation with user input; `raw()` is only for strings this code writes itself.
 - One stylesheet (`public/site.css`) and one small script (`public/site.js`). Every form works without JavaScript.
 - Schema changes are a new entry at the end of `MIGRATIONS` in `lib/db.mjs`. Never edit a migration that has run.
 - Config from the environment only; fail loudly on a missing required setting. No silent fallbacks.
-- The apps (Researcher, Fact Checker) will get their own tables in their own migrations, filtered by user and team like everything else.
+- Researcher's per-project data lives in one SQLite file per project (`lib/research/store.mjs`, its own migration list). The accounts file holds only the project row, members, settings and the usage ledger. Never put one project's data in another's file.
+- Every Claude call goes through `lib/research/claude.mjs` and is recorded with `recordUsage()`; check `overLimit()` before calling. Checks never call the real API: they use `check/fake-claude.mjs` through `CASBS_AGENTS_CLAUDE_URL`.
+- The Claude token file belongs to Ola's gateway on the Studio: read it, never change, move or copy it. Never print a token.
 
 ## Security rules
 

@@ -9,6 +9,7 @@ import os from 'node:os'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { startFakeClaude, tinyPdf } from './fake-claude.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = path.resolve(process.argv[2] || '')
@@ -20,7 +21,10 @@ const { chromium } = createRequire(path.join(PW_HOME, 'package.json'))('playwrig
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'casbs-agents-shots-'))
 const port = await new Promise(r => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)) }) })
 const ORIGIN = `http://localhost:${port}`
-const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN }
+const fake = await startFakeClaude()
+fs.writeFileSync(path.join(DATA, 'claude-token'), 'fake-token\n', { mode: 0o600 })
+const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN,
+  CASBS_AGENTS_OWNERS: 'margaret.w@example.edu,margaret.p@example.edu', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: path.join(DATA, 'claude-token') }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: 'ignore' })
 for (let i = 0; i < 50; i++) { try { if ((await fetch(`${ORIGIN}/health`)).ok) break } catch {} await new Promise(r => setTimeout(r, 100)) }
 
@@ -88,6 +92,41 @@ for (const width of [1440, 390]) {
   await shot(a, `18-account${w}`, '/account')
   await shot(b, `19-account-member${w}`, '/account')
 
+
+  // Researcher: Margaret (an owner) starts a project, talks, uploads, adds Daniel
+  await shot(a, `30-projects-empty${w}`, '/projects')
+  await fill(a, '/projects', { name: 'Dock labour and seasonal wages' }, 'Start project')
+  const proj = new URL(a.url()).pathname
+  await shot(a, `31-project-new${w}`)
+  const say = async text => { await a.fill('textarea[name="text"]', text); await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Send")')]) }
+  await say('I study how dockers in harbour towns were paid compared with farm hands, 1890 to 1910.')
+  await say('Yes. Please write the question down.')
+  await say('Now write a plan.')
+  await say('Propose sources for it.')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-files-'))
+  fs.writeFileSync(path.join(dir, 'quay-wages-1901.pdf'), tinyPdf(['In the busy months the dockers earned twice as much in the season as farm hands,', 'while in January many stood idle for weeks.', 'Wage books survive for eleven years between 1891 and 1908 at the quays.']))
+  fs.writeFileSync(path.join(dir, 'ledgers.csv'), 'id,title,year\n1,Quay wage book,1901\n2,Farm accounts,1902\n2,Farm accounts,1902\n3,Short row\n4,Harbour office letters,1905\n')
+  await a.setInputFiles('#f-files', [path.join(dir, 'quay-wages-1901.pdf'), path.join(dir, 'ledgers.csv')])
+  await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Upload")')])
+  await say('Search the library for what it says about dockers.')
+  await a.evaluate(() => window.scrollTo(0, 0))
+  await shot(a, `32-project-chat${w}`)
+  const cite = await a.getAttribute('a.cite', 'href')
+  await shot(a, `33-library${w}`, `${proj.replace(/\/c\/\d+$/, '')}/library`)
+  await shot(a, `34-library-search${w}`, `${proj.replace(/\/c\/\d+$/, '')}/library?q=dockers+season`)
+  await shot(a, `35-reader${w}`, cite)
+  const base = proj.replace(/\/c\/\d+$/, '')
+  await a.goto(ORIGIN + base + '/settings')
+  await a.selectOption('#f-user', { index: 0 })
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Add to project")')])
+  await shot(a, `36-settings-owner${w}`, base + '/settings')
+  await shot(b, `37-settings-member${w}`, base + '/settings')
+  await shot(b, `38-projects${w}`, '/projects')
+  await shot(a, `39-owner-people${w}`, '/owner')
+  await shot(a, `40-owner-projects${w}`, '/owner/projects')
+  await shot(a, `41-owner-approvals${w}`, '/owner/approvals')
+  await shot(a, `42-account-use${w}`, '/account')
+
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
   const link2 = new URL(await a.inputValue('#invite-link')).pathname
@@ -102,5 +141,6 @@ for (const width of [1440, 390]) {
 
 await browser.close()
 server.kill()
+fake.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 console.log(`${shots.length} screenshots in ${OUT}`)

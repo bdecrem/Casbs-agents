@@ -6,12 +6,18 @@ import os from 'node:os'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
+import { startFakeClaude, tinyPdf } from './fake-claude.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'casbs-agents-check-'))
 const port = await new Promise(r => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)) }) })
 const ORIGIN = `http://localhost:${port}`
-const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN, CASBS_AGENTS_TRUST_PROXY: '1' }
+const fake = await startFakeClaude()
+const TOKEN_FILE = path.join(DATA, 'claude-token')
+fs.writeFileSync(TOKEN_FILE, 'fake-token\n', { mode: 0o600 })
+const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN, CASBS_AGENTS_TRUST_PROXY: '1',
+  CASBS_AGENTS_OWNERS: 'owner@example.org', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: TOKEN_FILE }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
 let serverLog = ''
 server.stdout.on('data', d => { serverLog += d })
@@ -26,11 +32,17 @@ let ipCount = 0
 function browser(name) {
   const jar = new Map()
   const b = { name, ip: `10.0.0.${++ipCount}`, csrf: '', last: null }
-  async function go(method, url, fields, headers = {}) {
+  async function go(method, url, fields, headers = {}, files = null) {
     const h = { 'X-Forwarded-For': b.ip, 'User-Agent': `check/${name}`, ...headers }
     if (jar.size) h.Cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
     let body
-    if (method === 'POST') {
+    if (files) {
+      if (!('Origin' in headers)) h.Origin = ORIGIN
+      body = new FormData()
+      body.append('csrf', b.csrf)
+      for (const [k, v] of Object.entries(fields || {})) body.append(k, v)
+      for (const f of files) body.append('files', new Blob([f.data]), f.name)
+    } else if (method === 'POST') {
       h['Content-Type'] = 'application/x-www-form-urlencoded'
       if (!('Origin' in headers)) h.Origin = ORIGIN
       if (headers.Origin === null) delete h.Origin
@@ -51,6 +63,11 @@ function browser(name) {
   }
   b.get = url => go('GET', url)
   b.post = (url, fields, headers) => go('POST', url, fields, headers)
+  b.upload = async (url, files, headers = {}) => {
+    const r = await go('POST', url, {}, headers, files)
+    if (r.status === 303) { const page = await b.get(r.location); page.from = r; page.at = r.location; return page }
+    return r
+  }
   // POST, then follow the redirect with a GET (as a browser does)
   b.submit = async (url, fields, headers) => {
     const r = await b.post(url, fields, headers)
@@ -292,7 +309,219 @@ await step('delete an account', async () => {
   expect(s.status === 401, `sign-in after deletion: ${s.status}`)
 })
 
+// ---- Researcher: owners, projects, the conversation, uploads, limits, approvals
+const O = browser('owner'), M = browser('member'), N = browser('outsider')
+let pid = '', proj = '', conv = ''
+const lastCall = () => fake.calls[fake.calls.length - 1]?.body
+await step('owner, member and outsider sign up; the member joins the owner\'s team', async () => {
+  for (const [x, n, e] of [[O, 'Olga Owner', 'owner@example.org'], [M, 'Mo Member', 'mo@example.org'], [N, 'Nia Outsider', 'nia@example.org']]) {
+    await x.get('/signup'); const r = await x.submit('/signup', { name: n, email: e, password: 'long enough password' })
+    expect(r.at === '/home', `${n} ended at ${r.at}`)
+  }
+  await O.get('/teams'); const t = await O.submit('/teams', { name: 'Harbour group' })
+  const inv = await O.submit(`${t.at}/invitations`, { email: '' })
+  const link = new URL(inv.html.match(/value="(http:\/\/localhost:\d+\/join\/[\w-]+)"/)[1]).pathname
+  await M.get(link); const j = await M.submit(link, {})
+  expect(has(j, 'You joined Harbour group'), 'member did not join')
+})
+await step('owner pages: owners see them, everyone else gets 404', async () => {
+  const home = await O.get('/home')
+  expect(has(home, 'href="/owner"'), 'owner has no Owners link')
+  const m = await M.get('/home')
+  expect(!has(m, 'href="/owner"'), 'member has an Owners link')
+  for (const u of ['/owner', '/owner/projects', '/owner/approvals']) {
+    const r = await M.get(u); expect(r.status === 404, `${u} answered ${r.status} to a member`)
+    const o = await O.get(u); expect(o.status === 200, `${u} answered ${o.status} to the owner`)
+  }
+  const people = await O.get('/owner')
+  expect(has(people, 'Mo Member') && has(people, 'value="100"'), 'people or default limit missing')
+  await M.get('/home')
+  const lim = await M.post('/owner/limit', { user: '1', millions: '999' })
+  expect(lim.status === 404, `member set a limit: ${lim.status}`)
+})
+await step('create a project; an outsider gets 404 everywhere in it', async () => {
+  await O.get('/projects')
+  const r = await O.submit('/projects', { name: 'Harbour wages' })
+  expect(/^\/p\/[\w-]{12}$/.test(r.at) && has(r, 'Harbour wages') && has(r, 'Describe your project'), `ended at ${r.at}`)
+  proj = r.at; pid = proj.split('/')[2]
+  expect(fs.existsSync(path.join(DATA, 'projects', pid, 'project.db')), 'no project database file')
+  await N.get('/home')
+  for (const u of ['', '/settings', '/library', '/download', '/c/1', '/docs/1']) {
+    const x = await N.get(proj + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`)
+  }
+  const send = await N.post(`${proj}/send`, { text: 'let me in' })
+  expect(send.status === 404, `outsider could send: ${send.status}`)
+})
+await step('the project owner adds a team member; the member cannot change settings or download', async () => {
+  const s = await O.get(`${proj}/settings`)
+  expect(has(s, 'Mo Member (mo@example.org)') && !has(s, 'Nia Outsider'), 'candidates wrong')
+  const id = s.html.match(/<option value="(\d+)">Mo Member/)[1]
+  const outsiderId = String(Number(id) + 1)
+  const bad = await O.post(`${proj}/members`, { user: outsiderId })
+  expect(bad.status === 404, `added someone outside the teams: ${bad.status}`)
+  const r = await O.submit(`${proj}/members`, { user: id })
+  expect(has(r, 'Mo Member is now in the project.'), 'not added')
+  const list = await M.get('/projects')
+  expect(has(list, 'Harbour wages'), 'member does not see the project')
+  const ms = await M.get(`${proj}/settings`)
+  expect(ms.status === 200 && has(ms, 'Claude Opus 5.5') && has(ms, 'Medium') && !has(ms, 'name="model"') && !has(ms, 'Download the database'), 'member settings view wrong')
+  for (const [u, f] of [['/settings/steps', { step_conversation: 'inkling', step_sources: 'claude', step_reading: 'inkling', step_analysis: 'claude', step_artifacts: 'claude' }],
+    ['/settings/claude', { model: 'claude-fable-5-2', effort: 'high' }], ['/rename', { name: 'Mine now' }], ['/delete', { confirm: 'Harbour wages' }]]) {
+    const x = await M.post(proj + u, f); expect(x.status === 404, `member ${u}: ${x.status}`)
+  }
+  const d = await M.get(`${proj}/download`)
+  expect(d.status === 404, `member downloaded: ${d.status}`)
+})
+await step('only owners set the Claude model; a project owner who is not one cannot', async () => {
+  await M.get('/projects')
+  const own = await M.submit('/projects', { name: 'Mo alone' })
+  const mine = own.at
+  const x = await M.post(`${mine}/settings/claude`, { model: 'claude-fable-5-2', effort: 'max' })
+  expect(x.status === 404, `member set the model on their own project: ${x.status}`)
+  const steps = await M.submit(`${mine}/settings/steps`, { step_conversation: 'claude', step_sources: 'claude', step_reading: 'claude', step_analysis: 'claude', step_artifacts: 'inkling' })
+  expect(has(steps, 'Saved.'), 'project owner could not set the steps')
+  await M.get(`${mine}/settings`)
+  const del = await M.submit(`${mine}/delete`, { confirm: 'Mo alone' })
+  expect(has(del, 'Mo alone is deleted.'), 'not deleted')
+  await O.get(`${proj}/settings`)
+  const r = await O.submit(`${proj}/settings/claude`, { model: 'claude-fable-5-2', effort: 'high' })
+  expect(has(r, 'Saved.') && has(r, 'Last changed by Olga Owner'), 'owner could not set the model')
+  const ms = await M.get(`${proj}/settings`)
+  expect(has(ms, 'Claude Fable 5.2') && has(ms, 'High') && has(ms, 'by Olga Owner'), 'member does not see the change')
+})
+await step('a message to the assistant: answered, sent the way the plan token needs, metered', async () => {
+  await O.get(proj)
+  const r = await O.submit(`${proj}/send`, { text: 'Hello, I study harbour towns.' })
+  expect(/^\/p\/[\w-]+\/c\/\d+#msgs$/.test(r.at) && has(r, 'Tell me more') && has(r, 'Hello, I study harbour towns.'), `ended at ${r.at}: ${(r.html.match(/<section class="chat"[\s\S]{0,1500}/) || [''])[0]}`)
+  conv = r.at.replace('#msgs', '')
+  const b = lastCall()
+  expect(b.model === 'claude-fable-5-2' && b.output_config?.effort === 'high' && b.system.length === 2 && b.stream === true, 'request shape wrong')
+  expect(b.messages[0].content.some(c => /Project: Harbour wages/.test(c.text)), 'opening context missing')
+  const acc = await O.get('/account')
+  expect(has(acc, '1,200</strong> of 100 million'), 'use not on the account page')
+})
+await step('streamed turn with a tool: the question is saved, the thinking block is passed back', async () => {
+  await O.get(conv)
+  const r = await O.post(`${conv}/send`, { text: 'Please write the question down.' }, { Accept: 'application/x-ndjson' })
+  const lines = r.html.trim().split('\n').map(l => JSON.parse(l))
+  expect(r.headers.get('content-type').includes('ndjson'), 'not a stream')
+  expect(lines.some(l => l.t === 'step' && /question/.test(l.d)) && lines.some(l => l.t === 'text') && lines.at(-1).t === 'done', `events: ${r.html.slice(0, 300)}`)
+  const b = lastCall()
+  const thinking = b.messages.flatMap(m => Array.isArray(m.content) ? m.content : []).filter(c => c.type === 'thinking')
+  expect(thinking.length >= 2 && thinking.every(t => t.signature?.startsWith('sig-')), 'thinking blocks not passed back')
+  expect(!b.messages.some(m => Array.isArray(m.content) && m.content.some(c => '_json' in c || '_bad' in c)), 'internal fields sent')
+  const page = await M.get(conv)
+  expect(has(page, 'How did dockers in harbour towns earn') && has(page, 'Olga Owner'), 'member does not see the question or the conversation')
+})
+await step('upload from the conversation: PDF and CSV in, the assistant reports, problems named', async () => {
+  await O.get(conv)
+  const csv = 'id,title,year\n1,Harbour wages,1901\n2,Farm hands,1902\n2,Farm hands,1902\n3,Short row\n\n4,Quays,1905\n'
+  const r = await O.upload(`${conv}/upload`, [
+    { name: 'wages.pdf', data: tinyPdf(['In the busy months the dockers earned twice as much in the season as farm hands,', 'while in January many stood idle for weeks.', 'Wage books survive for eleven years between 1891 and 1908 at the quays.']) },
+    { name: 'list.csv', data: Buffer.from(csv) }])
+  expect(has(r, 'Here is what came in.') && has(r, 'Added 1 PDF (1 page) and 1 spreadsheet (5 rows)'), `report: ${(r.html.match(/Here is what came in[^<]*/) || [''])[0]}`)
+  expect(has(r, '1 row repeats another row exactly') && has(r, 'different number of cells') && !has(r, 'the same id as'), 'csv problems not reported as expected')
+  expect(has(r, 'Read the upload report.'), 'step line missing')
+})
+await step('the same file again is skipped as a duplicate', async () => {
+  await O.get(`${proj}/library`)
+  const r = await O.upload(`${proj}/library/upload`, [{ name: 'copy.pdf', data: tinyPdf(['In the busy months the dockers earned twice as much in the season as farm hands,', 'while in January many stood idle for weeks.', 'Wage books survive for eleven years between 1891 and 1908 at the quays.']) }])
+  expect(has(r, 'already in the library and was skipped: copy.pdf'), 'duplicate not reported')
+})
+await step('search through the assistant: quotes link to the page; a quote not on it is marked', async () => {
+  await M.get(conv)
+  const r = await M.submit(`${conv}/send`, { text: 'Please search the library.' })
+  expect(has(r, 'Searched the library for “dockers”'), 'no search step')
+  const link = r.html.match(/<a class="cite" href="([^"]+)">p\. 1<\/a>/)
+  expect(link, 'no citation link')
+  expect(has(r, 'not found in this document'), 'invented quote not marked')
+  const reader = await M.get(link[1].replace(/&amp;/g, '&'))
+  expect(reader.status === 200 && /<mark id="quote">[^<]*dockers/.test(reader.html), 'reader does not mark the quote')
+  const lib = await M.get(`${proj}/library?q=dockers`)
+  expect(has(lib, '<mark>dockers</mark>') || has(lib, '<mark>Dockers</mark>'), 'library search has no hit')
+})
+await step('a query the agent writes runs read-only', async () => {
+  await O.get(conv)
+  const r = await O.submit(`${conv}/send`, { text: 'Run a query please.' })
+  expect(has(r, 'Looked something up'), 'no sql step')
+  const res = lastCall().messages.at(-1).content.find(c => c.type === 'tool_result')
+  expect(!res.is_error && /"rows":\[\[2\]\]/.test(res.content), `query result: ${res.content}`)
+})
+await step('proposed sources: members approve or decline; outsiders cannot; the agent hears of it', async () => {
+  await M.get(conv)
+  const r = await M.submit(`${conv}/send`, { text: 'Propose some sources.' })
+  const ids = [...r.html.matchAll(/action="[^"]+\/sources\/(\d+)\/approve"/g)].map(m => m[1])
+  expect(ids.length === 2 && has(r, 'Quay wage books, 1891-1908'), `proposals: ${ids}`)
+  const out = await N.post(`${proj}/sources/${ids[0]}/approve`, {})
+  expect(out.status === 404, `outsider approved: ${out.status}`)
+  const a = await M.submit(`${proj}/sources/${ids[0]}/approve`, {})
+  expect(has(a, 'Approved by Mo Member'), 'not approved')
+  await M.submit(`${proj}/sources/${ids[1]}/decline`, {})
+  await O.get(conv)
+  await O.submit(`${conv}/send`, { text: 'Thanks.' })
+  const told = lastCall().messages.at(-1).content.map(c => c.text || '').join(' ')
+  expect(/approved the proposed source "Quay wage books/.test(told) && /declined/.test(told), 'the agent was not told')
+})
+await step('the plan: written by the agent, signed off by a member', async () => {
+  await M.get(conv)
+  const r = await M.submit(`${conv}/send`, { text: 'Write a plan.' })
+  expect(has(r, 'Collect the quay wage books') && has(r, 'Sign off on this plan'), 'plan not shown')
+  const s = await M.submit(`${proj}/plan/sign`, { back: conv })
+  expect(has(s, 'Signed off by Mo Member'), 'not signed')
+})
+await step('over the monthly limit: refused in plain words, no call to Claude', async () => {
+  const people = await O.get('/owner')
+  const mid = people.html.match(/name="user" value="(\d+)">\s*<label class="visually-hidden" for="limit-\d+">Monthly allowance for Mo Member/)?.[1]
+  expect(mid, 'no limit form for the member')
+  const set = await O.submit('/owner/limit', { user: mid, millions: '0.001' })
+  expect(has(set, 'Mo Member now has 0.001 million tokens a month.'), 'limit not set')
+  const before = fake.calls.length
+  await M.get(conv)
+  const r = await M.submit(`${conv}/send`, { text: 'One more question.' })
+  expect(has(r, 'You have used your Claude allowance for this month') && fake.calls.length === before, 'not refused')
+  const acc = await M.get('/account')
+  expect(has(acc, 'of 1,000 tokens'), 'limit not shown to the member')
+  await O.submit('/owner/limit', { user: mid, millions: '100' })
+})
+await step('approvals: nothing waiting is said plainly; a waiting job is approved by an owner only', async () => {
+  const empty = await O.get('/owner/approvals')
+  expect(has(empty, 'Nothing is waiting.'), 'empty state missing')
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
+  const p = main.prepare('SELECT id FROM projects WHERE public_id = ?').get(pid)
+  main.prepare("INSERT INTO jobs (project_id, user_id, kind, description, estimate_tokens, created_at) VALUES (?, 1, 'read', 'Read 2,000 papers', 60000000, ?)").run(p.id, new Date().toISOString())
+  main.close()
+  const w = await O.get('/owner/approvals')
+  expect(has(w, 'Read 2,000 papers') && has(w, '60 million'), 'job not listed')
+  const id = w.html.match(/\/owner\/approvals\/(\d+)\/approve/)[1]
+  await M.get('/home')
+  const m = await M.post(`/owner/approvals/${id}/approve`, {})
+  expect(m.status === 404, `member approved: ${m.status}`)
+  await O.get('/owner/approvals')
+  const a = await O.submit(`/owner/approvals/${id}/approve`, {})
+  expect(has(a, 'Approved.') && has(a, 'Approved by Olga Owner') && has(a, 'Nothing is waiting.'), 'not approved')
+})
+await step('the owner downloads the project database: one consistent SQLite file', async () => {
+  const r = await O.get(`${proj}/download`)
+  expect(r.status === 200 && r.html.startsWith('SQLite format 3') && /attachment; filename="harbour-wages-/.test(r.headers.get('content-disposition')), `status ${r.status}`)
+  const leftovers = fs.readdirSync(os.tmpdir()).filter(f => f.startsWith(`casbs-project-${pid}`))
+  expect(!leftovers.length, 'the copy was not removed')
+})
+await step('owner pages list the project with its model', async () => {
+  const r = await O.get('/owner/projects')
+  expect(has(r, 'Harbour wages') && /<option value="claude-fable-5-2" selected>/.test(r.html), 'project not listed')
+})
+await step('delete the project: wrong name refused, then gone with its folder', async () => {
+  await O.get(`${proj}/settings`)
+  const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })
+  expect(wrong.status === 422, `status ${wrong.status}`)
+  const r = await O.submit(`${proj}/delete`, { confirm: 'Harbour wages' })
+  expect(r.at === '/projects' && has(r, 'Harbour wages is deleted.'), `ended at ${r.at}`)
+  const gone = await M.get(proj)
+  expect(gone.status === 404 && !fs.existsSync(path.join(DATA, 'projects', pid)), 'project still there')
+})
+
 server.kill()
+fake.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 if (failed) { console.log(`\n${failed} failed. Server log:\n${serverLog}`); process.exit(1) }
 console.log('\nall steps passed')
