@@ -5,6 +5,8 @@
 import http from 'node:http'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { PORT, ORIGIN, INVITE_DAYS, UPLOAD_MB, APPROVAL_TOKENS } from './lib/config.mjs'
 import { migrate, db } from './lib/db.mjs'
 import * as auth from './lib/auth.mjs'
@@ -319,6 +321,21 @@ route('POST', '/owners/projects/:pid/claude', ctx => {
   if (!projects.setClaude(p.id, ctx.form.model, ctx.form.effort, ctx.user.id)) throw new HttpError(422, 'Choose a model and an effort from the lists.')
   log('claude model', p.public_id, ctx.form.model, ctx.form.effort)
   done(ctx, '/owners/projects', `${p.name} now runs on ${projects.MODELS[ctx.form.model]} at ${projects.EFFORT_LABELS[ctx.form.effort].toLowerCase()} effort.`)
+}, { signedIn: true })
+// the plan: milestones and the plan's documents, read from docs/plan/ on each visit (a commit changes them)
+const PLAN_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'docs', 'plan')
+const readPlan = () => JSON.parse(fs.readFileSync(path.join(PLAN_DIR, 'milestones.json'), 'utf8'))
+route('GET', '/owners/plan', ctx => { ownerOnly(ctx); page(ctx, 200, ov.plan({ ...view(ctx), plan: readPlan() })) }, { signedIn: true })
+route('GET', '/owners/plan/:doc', ctx => {
+  ownerOnly(ctx)
+  const doc = readPlan().documents.find(d => d.name === ctx.params.doc)
+  if (!doc) throw new HttpError(404, 'not found')
+  const parts = doc.files.map((f, i) => {
+    const file = path.resolve(PLAN_DIR, f.file)
+    if (!file.startsWith(path.dirname(PLAN_DIR) + path.sep) || !file.endsWith('.md')) throw new HttpError(404, 'not found')   // only docs/*.md
+    return { id: `part-${i + 1}`, label: f.label || doc.title, text: fs.readFileSync(file, 'utf8') }
+  })
+  page(ctx, 200, ov.planDoc({ ...view(ctx), doc, parts }))
 }, { signedIn: true })
 route('GET', '/owners/approvals', ctx => { ownerOnly(ctx); page(ctx, 200, ov.approvals({ ...view(ctx), waiting: projects.jobs('waiting'), decided: projects.jobs('decided'), size: APPROVAL_TOKENS })) }, { signedIn: true })
 route('POST', '/owners/approvals/:id/(?<act>approve|decline)', ctx => {

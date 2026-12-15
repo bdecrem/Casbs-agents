@@ -336,7 +336,7 @@ await step('owner pages: owners see them, everyone else gets 404', async () => {
   expect(has(home, 'href="/owners"'), 'owner has no Owners link')
   const m = await M.get('/mo-member')
   expect(!has(m, 'href="/owners"'), 'member has an Owners link')
-  for (const u of ['/owners', '/owners/projects', '/owners/approvals']) {
+  for (const u of ['/owners', '/owners/projects', '/owners/approvals', '/owners/plan', '/owners/plan/v1']) {
     const r = await M.get(u); expect(r.status === 404, `${u} answered ${r.status} to a member`)
     const o = await O.get(u); expect(o.status === 200, `${u} answered ${o.status} to the owner`)
   }
@@ -517,6 +517,15 @@ await step('the owner downloads the project database: one consistent SQLite file
 await step('owner pages list the project with its model', async () => {
   const r = await O.get('/owners/projects')
   expect(has(r, 'Harbour wages') && /<option value="claude-fable-5-2" selected>/.test(r.html), 'project not listed')
+})
+await step('the plan: an owner sees the milestones and a document; nobody else does', async () => {
+  const p = await O.get('/owners/plan')
+  expect(p.status === 200 && has(p, 'Part 1: Researcher') && has(p, 'Addresses') && has(p, 'href="/owners/plan/v3"'), `plan page ${p.status}`)
+  const d = await O.get('/owners/plan/v2')
+  expect(d.status === 200 && has(d, 'Build plan') && has(d, '<h2') && !has(d, '<script>'), `v2 ${d.status}`)
+  const none = await O.get('/owners/plan/nope'), up = await O.get('/owners/plan/..%2F..%2FREADME')
+  expect(none.status === 404 && up.status === 404, 'a document that is not listed opened')
+  for (const u of ['/owners/plan', '/owners/plan/v3']) { const r = await M.get(u); expect(r.status === 404, `${u} answered ${r.status} to a member`) }
 })
 await step('addresses: words the site uses are refused, old addresses move, nobody learns of a project they are not in', async () => {
   for (const h of ['owners', 'takt', 'signin', 'og.png', 'olga', 'x', 'Bad Name']) {

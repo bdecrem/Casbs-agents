@@ -438,3 +438,29 @@ table.docs, table.steps, table.people { width: 100%; border-collapse: collapse; 
 .block > table:last-child tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 760px) { .block > table.docs:last-child tr:last-child { border-bottom: 0; } }
 .tabs + p.muted { margin-bottom: 40px; }
+
+/* ---- the plan (owners): milestones as a numbered list, the plan's documents as readable text */
+.milestones { list-style: none; padding: 0; margin: 32px 0 0; max-width: 760px; }
+.milestones > li { padding: 24px 0; border-top: 1px solid var(--rule); }
+.milestones > li:first-child { border-top: 0; padding-top: 0; }
+.milestones h3 { font-size: 21px; margin: 0 0 8px; }
+.milestones p { margin: 0; }
+.pieces { margin: 16px 0 0; padding-left: 24px; }
+.pieces li + li { margin-top: 12px; }
+.state { color: var(--muted); }
+.doc { max-width: 760px; overflow-wrap: anywhere; }
+.doc h2 { font-size: 26px; margin: 48px 0 16px; }
+.doc h3 { font-size: 21px; margin: 32px 0 12px; }
+.doc h4, .doc h5 { font-size: 17px; margin: 24px 0 8px; }
+.doc p, .doc ul, .doc ol, .doc blockquote, .doc .table-wrap, .doc pre { margin: 0 0 16px; }
+.doc ul, .doc ol { padding-left: 24px; }
+.doc li + li { margin-top: 4px; }
+.doc blockquote { border-left: 2px solid var(--rule); padding-left: 16px; color: var(--muted); }
+.doc code { font-size: 15px; background: var(--wash); padding: 1px 4px; border-radius: 2px; }
+.doc pre { background: var(--wash); padding: 12px 16px; overflow-x: auto; }
+.doc pre code { background: none; padding: 0; }
+.doc .table-wrap { overflow-x: auto; }
+.doc table { border-collapse: collapse; font-size: 15px; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--rule); }
+.doc-file { border-top: 1px solid var(--rule); padding-top: 32px; }
+.doc-parts { display: flex; gap: 24px; margin: 0 0 24px; }

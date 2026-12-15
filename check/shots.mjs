@@ -126,6 +126,8 @@ for (const width of [1440, 390]) {
   await shot(a, `40-owner-projects${w}`, '/owners/projects')
   await shot(a, `41-owner-approvals${w}`, '/owners/approvals')
   await shot(a, `42-account-use${w}`, '/account')
+  await shot(a, `43-plan${w}`, '/owners/plan')
+  await shot(a, `44-plan-v2${w}`, '/owners/plan/v2')
 
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
