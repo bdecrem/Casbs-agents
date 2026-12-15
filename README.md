@@ -80,7 +80,8 @@ check/            flow.mjs, shots.mjs, assets.mjs, fake-claude.mjs
 
 `<CASBS_AGENTS_DATA>/casbs-agents.db` holds accounts, teams, projects, members, settings and the usage ledger.
 Each project has its own file, `<CASBS_AGENTS_DATA>/projects/<id>/project.db`: its uploaded files, their text,
-conversations, question, plan and proposed sources. The project's owner downloads it from the project's settings.
+conversations, question, plan, proposed sources, outputs and the decision log (what people decided about the data,
+the schema or the method, and each earlier version of the plan). The project's owner downloads it from the project's settings.
 PDF text comes from `pdftotext` (poppler); a page with almost no words is listed as having no readable text.
 
 ## Type and colour

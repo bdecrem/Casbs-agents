@@ -20,6 +20,7 @@ runs at `casbs.ola.cx` for now and moves to `ola.cx` itself once the other pages
 | `/<person>/<project>/library` | its documents, with search |
 | `/<person>/<project>/library/<n>` | one document in the reader (`?page=7` opens at a page) |
 | `/<person>/<project>/outputs`, `/outputs/<n>` | tables, charts, pages and documents the agent made |
+| `/<person>/<project>/decisions` | the decision log, newest first: what people decided about the data, the schema or the method, and every change to the plan with the text before it (added Dec 15, 2026, Luke's request) |
 | `/<person>/<project>/settings` | models, members, download the database, rename, delete |
 | `/owners`, `/owners/projects`, `/owners/approvals` | Bart and Luke: people and limits, model and effort per project, jobs waiting |
 

@@ -63,7 +63,7 @@ The same rule holds for work on this project in any other repo.
 ## Addresses
 
 A person's page is `/<handle>`, a project `/<handle>/<slug>` with `/chat/<n>`, `/library`, `/library/<n>`, `/outputs`,
-`/settings` under it (docs/RESEARCHER.md, "Addresses"). Those routes are registered last in server.mjs, so any word the
+`/decisions`, `/settings` under it (docs/RESEARCHER.md, "Addresses"). Those routes are registered last in server.mjs, so any word the
 site uses itself must be in `lib/names.mjs` (RESERVED), which also refuses it as a handle. A new first path word, a new
 file in public/ or a new page name on ola.cx goes into that list in the same commit. Old handles and slugs live in
 `former_names` and redirect, for members only; to anyone else a project they are not in answers the same 404 as one
@@ -86,6 +86,12 @@ To add a document to `/owners/docs`, put its Markdown file in `docs/plan/` and a
 - Charts are drawn by `lib/research/chart.mjs` as SVG, no library and no script. Colours are `--chart-1` ... `--chart-6` in `public/site.css` (validated with the dataviz palette validator); keep that order and re-validate if one changes. Hover text is an SVG `<title>` per mark; the numbers are always in a table beside the chart.
 - Usage of a conversation round is recorded under the step of the tools it called: `analysis` for tables, `artifacts` for charts, documents and pages, `sources` for web search and proposals, else `conversation`.
 - Reading, analysis (tables) and charts and pages (charts, documents, pages) can be Inkling (`CHOOSABLE` in `lib/projects.mjs`). The conversation and finding sources stay on Claude: `setSteps` stores Claude for them whatever the form says, and the settings page greys them out with the reason (Bart, 2026-12-14: "grey out the two 'questionable' ones so i can revisit later"). When analysis or charts and pages is Inkling, `toolsFor` in `agent.mjs` gives the agent make tools that take a title and a brief, and the output is made by a `make` job on the inkling lane (`lib/research/make.mjs`): Inkling writes the query, the chart's columns or the Markdown; the server runs and checks them with `cleanSpec`/`evaluate` (three tries, with the reason sent back), the output is saved, and its use is metered under the step as `inkling-2-mini`.
+
+## The decision log
+
+- Luke, Dec 15, 2026: design decisions "need to be recorded as a way for future researchers to audit the process and schema", and "if a plan is changed, the core plan should not track that history, but the Decision Log should". Table `decisions` in the project file (project migration 5), page `/<person>/<project>/decisions` (`decisions()` in `lib/views/researcher.mjs`), newest first, for anyone who may see the project.
+- The agent's tool `log_decision` (decision, why, and `quote` to find an earlier message) writes an entry when a person decides something about the data, the schema or the method; who decided and when come from the person's message it points to (`#m-<id>` in the conversation), never from the model. Plan changes are logged by the code: `replacePlan()` keeps the plan being replaced, `signPlan()` the plan signed off.
+- Entries are never changed or deleted: there is no route for it, and triggers on the table refuse UPDATE and DELETE. A change of mind is a new entry. Do not give the table foreign keys that cascade into it.
 
 ## Through the tunnel: uploads in parts, answers by polling
 

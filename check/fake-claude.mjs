@@ -15,6 +15,8 @@
 //   "make a bad chart"   -> make_chart naming a column the query does not have (an error back)
 //   "make a page with <t> and <c>" -> make_document (a page placing table t and chart c, a quote, and raw HTML)
 //   "rename output <n>"  -> revise_output with a new title
+//   "log the decision" -> log_decision    "log the earlier decision" -> log_decision quoting an earlier message
+//   "log a decision nobody made" -> log_decision quoting words no one wrote (an error back)
 //   "write slowly"       -> a long text answer, sent over about 4 seconds
 //   a reading request (system "You read one source") -> submit, with one true quote and one that is on no page
 //   a job report from the app ("Researcher (the app ...") -> a one-line answer
@@ -67,6 +69,8 @@ export async function startFakeClaude() {
       } else if (/^(make_|revise_)/.test(prev?.name || '')) {
         const r = result.is_error ? null : JSON.parse(result.content)
         text = result.is_error ? `That did not work: ${result.content}` : r.started ? `Inkling 2 Mini is making it: job ${r.job}.` : `Made it: output ${r.id}.`
+      } else if (prev?.name === 'log_decision') {
+        text = result.is_error ? `I could not log it: ${result.content}` : 'I logged that decision.'
       } else if (prev?.name === 'upload_report') {
         const r = JSON.parse(result.content)
         text = `Here is what came in. ${r[0]?.summary || ''}`
@@ -83,6 +87,9 @@ export async function startFakeClaude() {
         out.push({ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', title: 'Wage records', url: online[1], encrypted_content: 'enc', page_age: null }] })
         tool('propose_sources', { sources: [{ title: 'Harbour wage records online', kind: 'website', location: online[1], why: 'Wage tables by year.', estimate: 'a few files', count: 3, online: 'yes', links: [online[1]] }] })
       }
+      else if (/log the earlier decision/i.test(said)) tool('log_decision', { decision: 'Fields a record does not give are written as not stated, never inferred.', why: 'Guessing would hide gaps in the records.', quote: 'write not stated rather than infer' })
+      else if (/log a decision nobody made/i.test(said)) tool('log_decision', { decision: 'Something else.', why: 'None.', quote: 'words that nobody wrote here' })
+      else if (/log the decision/i.test(said)) tool('log_decision', { decision: 'A file that comes in twice is kept once; the second copy is left out.', why: 'The two copies are the same file.' })
       else if (/make a table/i.test(said)) tool('make_table', { title: 'PDFs and their pages', query: `SELECT title AS "Document", pages AS "Pages" FROM documents WHERE kind = 'pdf' ORDER BY title`, note: 'Every PDF in the library.' })
       else if (/make a bad chart/i.test(said)) tool('make_chart', { title: 'Broken', chart_kind: 'bar', query: 'SELECT kind, count(*) AS n FROM documents GROUP BY kind', x: 'nothing', y: ['n'], x_label: 'Kind', y_label: 'Documents', note: 'x' })
       else if (/make a chart/i.test(said) && body.tools?.find(t => t.name === 'make_chart')?.input_schema.properties.brief) tool('make_chart', { title: 'Documents by kind', brief: 'A bar chart of how many documents of each kind the library holds.' })

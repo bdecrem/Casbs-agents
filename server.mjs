@@ -575,7 +575,8 @@ route('POST', `${B}/plan/sign`, ctx => {
   const store = storeFor(p.public_id)
   const back = /^\/chat\/\d+$/.test(String(ctx.form.back || '').slice(p.path.length)) && ctx.form.back.startsWith(p.path) ? ctx.form.back : p.path
   if (!store.setup().plan) throw new HttpError(404, 'not found')
-  store.set('plan_status', 'signed', ctx.user.name)
+  const cid = Number(back.slice(p.path.length).match(/^\/chat\/(\d+)$/)?.[1]) || null
+  store.signPlan(ctx.user.name, { conversation_id: cid && store.conversation(cid) ? cid : null })
   store.addNote(`${ctx.user.name} signed off on the plan.`)
   done(ctx, back, 'You signed off on the plan.')
 }, { signedIn: true })
@@ -633,6 +634,9 @@ route('POST', `${B}/jobs/:n/cancel`, ctx => {
   storeFor(p.public_id).addNote(`${ctx.user.name} stopped ${j.kind === 'collect' ? 'collection' : 'reading job'} ${j.n} (${j.title}).`)
   done(ctx, `${p.path}/jobs/${j.n}`, j.status === 'running' ? 'The job stops after the item it is on.' : 'The job is stopped.')
 }, { signedIn: true })
+
+// the decision log: read only. There is no route that changes or removes an entry (the table refuses it as well).
+route('GET', `${B}/decisions`, ctx => { const p = projectOf(ctx); page(ctx, 200, rv.decisions({ ...view(ctx), project: p, decisions: storeFor(p.public_id).decisions() })) }, { signedIn: true })
 
 // outputs: tables, charts, documents and pages the agent made (lib/research/outputs.mjs)
 route('GET', `${B}/outputs`, ctx => { const p = projectOf(ctx); page(ctx, 200, outv.list({ ...view(ctx), project: p, outputs: storeFor(p.public_id).outputs() })) }, { signedIn: true })

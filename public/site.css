@@ -454,6 +454,15 @@ table.docs, table.steps, table.people { width: 100%; border-collapse: collapse; 
 .query { background: var(--raise); padding: 12px 16px; overflow-x: auto; font-size: 14px; margin: 0 0 16px; white-space: pre-wrap; }
 .uses { list-style: none; padding: 0; margin: 0; }
 .uses li { margin: 0 0 16px; }
+.decisions { list-style: none; margin: 0; padding: 0; max-width: 760px; border-bottom: 1px solid var(--rule); }
+.decision { border-top: 1px solid var(--rule); padding: 20px 0 24px; scroll-margin-top: 24px; }
+.decision p { margin: 0; overflow-wrap: anywhere; }
+.decision-what { font-size: 18px; font-weight: 600; }
+.decision-why { margin-top: 6px; }
+.decision-who { margin-top: 10px; color: var(--soft); font-size: 15px; }
+.decision-plan { margin-top: 12px; }
+.decision-plan summary { cursor: pointer; color: var(--soft); font-size: 15px; }
+.decision-plan .plan { margin-top: 12px; padding-left: 16px; border-left: 1px solid var(--rule); font-size: 16px; }
 .page-sections ul { list-style: none; padding: 0; margin: 0 0 32px; display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 15px; }
 .embed { margin: 24px 0 32px; }
 .embed-title { font-weight: 600; margin: 0 0 8px; }

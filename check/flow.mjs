@@ -382,7 +382,7 @@ await step('create a project; an outsider gets 404 everywhere in it', async () =
   { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); pid = main.prepare("SELECT public_id FROM projects WHERE slug = 'harbour-wages'").get().public_id; main.close() }
   expect(fs.existsSync(path.join(DATA, 'projects', pid, 'project.db')), 'no project database file')
   await N.get('/account')
-  for (const u of ['', '/settings', '/library', '/settings/download', '/chat/1', '/library/1', '/outputs']) {
+  for (const u of ['', '/settings', '/library', '/settings/download', '/chat/1', '/library/1', '/outputs', '/decisions']) {
     const x = await N.get(proj + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`)
   }
   const send = await N.post(`${proj}/send`, { text: 'let me in' })
@@ -711,6 +711,64 @@ await step('the plan: written by the agent, signed off by a member', async () =>
   expect(has(r, 'Collect the quay wage books') && has(r, 'Sign off on this plan'), 'plan not shown')
   const s = await M.submit(`${proj}/plan/sign`, { back: conv })
   expect(has(s, 'Signed off by Mo Member'), 'not signed')
+})
+await step('the decision log: the agent logs what a person decided, plan changes and sign-offs keep the earlier text, newest first, never changed', async () => {
+  await O.get(conv)
+  const said = await O.submit(`${conv}/send`, { text: 'For any field a record leaves out, write not stated rather than infer it.' })
+  const earlier = [...said.html.matchAll(/class="msg msg-person" id="m-(\d+)"/g)].pop()?.[1]
+  expect(earlier, 'a person\'s message has no anchor')
+  let r = await O.submit(`${conv}/send`, { text: 'Please log the decision about the duplicate file.' })
+  expect(has(r, 'I logged that decision.') && has(r, 'Logged a decision:') && has(r, `${proj}/decisions#d-`), 'the duplicate decision was not logged with a link')
+  const dup = [...r.html.matchAll(/class="msg msg-person" id="m-(\d+)"/g)].pop()[1]
+  r = await O.submit(`${conv}/send`, { text: 'Log the earlier decision too.' })
+  expect(has(r, 'I logged that decision.'), 'the earlier decision was not logged')
+  r = await O.submit(`${conv}/send`, { text: 'Log a decision nobody made.' })
+  expect(has(r, 'I could not log it') && has(r, 'not in a message of this conversation'), 'a decision with words nobody wrote was logged')
+  await M.get(conv)
+  await M.submit(`${conv}/send`, { text: 'Write a new plan.' })
+  await M.submit(`${proj}/plan/sign`, { back: conv })
+  const page = await M.get(`${proj}/decisions`)
+  expect(page.status === 200 && has(page, `href="${proj}/decisions" aria-current="page">Decisions`), `decisions page ${page.status}, or not in the navigation`)
+  const order = ['Signed off on the plan.', 'Replaced the plan.', 'Fields a record does not give', 'A file that comes in twice', 'Signed off on the plan.']
+  let at = 0
+  for (const t of order) { const i = page.html.indexOf(t, at); expect(i >= 0, `not newest first: "${t}" missing after ${at}`); at = i + 1 }
+  expect(has(page, 'The plan before') && has(page, 'The plan as signed off') && (page.html.match(/Collect the quay wage books/g) || []).length >= 3, 'earlier plan text not kept')
+  expect(has(page, 'Mo Member, ') && has(page, 'Olga Owner, '), 'who decided is missing')
+  expect(has(page, `${conv}#m-${earlier}`) && has(page, `${conv}#m-${dup}`), 'the links to where it was decided are wrong')
+  const plan = await M.get(conv)
+  expect((plan.html.match(/Collect the quay wage books/g) || []).length === 1, 'the plan beside the conversation shows more than its current version')
+  const n = await N.get(`${proj}/decisions`)
+  expect(n.status === 404, `an outsider got ${n.status}`)
+  const db = new DatabaseSync(path.join(DATA, 'projects', pid, 'project.db'))
+  const id = db.prepare('SELECT min(id) AS id FROM decisions').get().id
+  for (const u of [`${proj}/decisions`, `${proj}/decisions/${id}`, `${proj}/decisions/${id}/delete`, `${proj}/decisions/${id}/edit`]) {
+    const x = await O.post(u, { decision: 'changed' })
+    expect(x.status === 404 || x.status === 405, `POST ${u} answered ${x.status}`)
+  }
+  for (const sql of ["UPDATE decisions SET decision = 'changed'", 'DELETE FROM decisions'])
+    expect((() => { try { db.exec(sql); return false } catch { return true } })(), `the table allowed: ${sql}`)
+  expect(db.prepare('SELECT count(*) AS n FROM decisions').get().n === 5, 'entries changed')
+  db.close()
+})
+await step('an older project file without the decision log opens, keeps everything, and gains the log', async () => {
+  const { MIGRATIONS, storeFor, closeStore } = await import('../lib/research/store.mjs')
+  const old = 'oldproject01'
+  fs.mkdirSync(path.join(DATA, 'projects', old), { recursive: true })
+  const db = new DatabaseSync(path.join(DATA, 'projects', old, 'project.db'))
+  for (const m of MIGRATIONS.slice(0, 4)) db.exec(m)
+  db.exec('PRAGMA user_version = 4')
+  db.prepare("INSERT INTO meta (key, value, updated_at, updated_by) VALUES ('plan', '- An old plan.', '2026-12-01T00:00:00Z', 'Ann Old')").run()
+  db.prepare("INSERT INTO conversations (started_by, created_at) VALUES ('Ann Old', '2026-12-01T00:00:00Z')").run()
+  db.prepare("INSERT INTO messages (conversation_id, role, kind, author, shown, content, created_at) VALUES (1, 'user', 'said', 'Ann Old', 'Hello', '[]', '2026-12-01T00:00:00Z')").run()
+  const before = JSON.stringify([db.prepare('SELECT * FROM meta').all(), db.prepare('SELECT * FROM conversations').all(), db.prepare('SELECT * FROM messages').all()])
+  db.close()
+  const s = storeFor(old)
+  const after = JSON.stringify([s.db.prepare('SELECT * FROM meta').all(), s.db.prepare('SELECT * FROM conversations').all(), s.db.prepare('SELECT * FROM messages').all()])
+  expect(before === after, 'the upgrade changed what was there')
+  expect(s.db.prepare('PRAGMA user_version').get().user_version === MIGRATIONS.length && s.decisions().length === 0, 'the decision log was not added')
+  s.replacePlan('- A new plan.', 'Ann Old')
+  expect(s.decisions()[0]?.plan_before === '- An old plan.', 'the replaced plan was not kept')
+  closeStore(old)
 })
 await step('over the monthly limit: refused in plain words, no call to Claude', async () => {
   const people = await O.get('/owners')
