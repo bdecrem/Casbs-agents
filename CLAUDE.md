@@ -93,7 +93,14 @@ To add a document to `/owners/docs`, put its Markdown file in `docs/plan/` and a
 - The agent's tool `log_decision` (decision, why, and `quote` to find an earlier message) writes an entry when a person decides something about the data, the schema or the method; who decided and when come from the person's message it points to (`#m-<id>` in the conversation), never from the model. Plan changes are logged by the code: `replacePlan()` keeps the plan being replaced, `signPlan()` the plan signed off.
 - Entries are never changed or deleted: there is no route for it, and triggers on the table refuse UPDATE and DELETE. A change of mind is a new entry. Do not give the table foreign keys that cascade into it.
 
-## Through the tunnel: uploads in parts, answers by polling
+## The question and the plan beside the conversation
+
+- Luke, Dec 15, 2026: the two fold (`<details open>`, no state kept), each has "Talk about this", and a plan with several steps shows a check box per step and marks the step the work is at with "We are here".
+- The steps are the top-level items of the plan's lists, counted across the plan (`planSteps()` in `lib/research/markdown.mjs`; the same count drives the marks through `ctx.steps`). A plan with fewer than two shows no boxes.
+- The agent's tool `set_plan_progress` (`at`: the step the work is at, 0 when all are done; `done`: every step done) stores them in the project file's `meta` table as `plan_step` and `plan_done` (no migration); `replacePlan()` deletes both. The boxes show state only; people do not tick them. Step changes are not decisions and do not go in the log.
+- "Talk about this" is a link to the conversation with `?say=question` or `?say=plan` (only those two; `SAY` in `lib/views/researcher.mjs`), which renders the message box filled in. The page's script (`data-say`) fills the box in place instead; text already in the box stays, the words go after it on a new line, and nothing is sent.
+
+: uploads in parts, answers by polling
 
 The tunn3l relay in front of the server (and casbs.ola.cx's Vercel forwarding) refuses request bodies over about 1 MB and holds a streamed response back until it ends. Both are shared with other projects and are not changed from here; the app works around them:
 - Uploads: the page's script sends each file in parts of about 700 KB (`lib/research/parts.mjs`: `POST /<person>/<project>/uploads` {name, size} -> {id}; `POST .../uploads/<id>/part?offset=<received>` raw bytes with the form token in `X-CSRF-Token`; `POST .../uploads/done` or `.../chat/<cid>/uploads/done` {ids}). An upload belongs to one person; a part out of order answers 409 with what was received, so the script resumes. Unfinished parts are removed after a day. The plain form (no JavaScript) is capped at `FORM_UPLOAD_KB`, and the pages say both limits.

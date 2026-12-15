@@ -443,7 +443,7 @@ function projectPage(ctx, p, conv, status = 200, extra = {}) {
   if (conv) extra = { open: openOf(ctx, p, store), ...extra }
   page(ctx, status, rv.project({ ...view(ctx), project: p, setup: store.setup(), counts: store.counts(), conversations: store.conversations(), conv,
     messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], store, connected: connected(),
-    live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, jobs: jobsView(p), ...extra }))
+    live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, jobs: jobsView(p), say: String(ctx.url.searchParams.get('say') || ''), ...extra }))
 }
 const B = '/:person/:project'
 route('GET', B, ctx => {

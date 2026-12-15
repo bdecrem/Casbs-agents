@@ -110,6 +110,25 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .side.info section { padding-bottom: 32px; }
 .side.info h2 { font-size: 12px; font-weight: 500; color: var(--faint); margin-bottom: 8px; }
 .side.info .plan { font-size: 14px; }
+.side.info .talk-line { margin: 12px 0 0; font-size: 13px; }
+/* the question and the plan fold shut with a small triangle (details/summary, open by default) */
+.side.info .fold > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; margin-bottom: 8px; width: max-content; }
+.side.info .fold > summary::-webkit-details-marker { display: none; }
+.side.info .fold > summary::before { content: ""; width: 0; height: 0; border-left: 5px solid var(--faint); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .15s; }
+.side.info .fold[open] > summary::before { transform: rotate(90deg); }
+.side.info .fold > summary:hover h2, .side.info .fold > summary:hover::before { color: var(--ink); border-left-color: var(--ink); }
+.side.info .fold > summary h2 { margin: 0; }
+.side.info .fold:not([open]) { padding-bottom: 20px; }
+/* a plan with several steps: a check box per step (state only, set by the assistant), the current step marked */
+.plan.has-steps > ul, .plan.has-steps > ol { list-style: none; padding-left: 0; }
+.plan li.step { position: relative; padding-left: 26px; }
+.plan li.step > .box { position: absolute; left: 0; top: 4px; width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid var(--soft); border-radius: 3px; }
+.plan li.step.done > .box { background: var(--accent); border-color: var(--accent); }
+.plan li.step.done > .box::after { content: ""; position: absolute; left: 3.5px; top: 0.5px; width: 4px; height: 8px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.plan li.step.done { color: var(--soft); }
+.plan li.step-here { margin: 8px -8px; padding: 8px 8px 8px 34px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--ink); }
+.plan li.step-here > .box { left: 8px; top: 10px; }
+.plan .here { display: block; font-size: 12px; font-weight: 600; color: var(--accent); line-height: 18px; }
 .side.paper { padding: 24px 0 0; }
 .side.paper .bar { padding: 0 40px 16px; margin: 0; }
 .side .text { padding: 32px 40px; max-width: 38em; white-space: pre-wrap; overflow-wrap: anywhere; }

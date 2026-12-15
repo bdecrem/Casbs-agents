@@ -239,3 +239,23 @@ document.addEventListener('click', e => {
   openPane(a.getAttribute('data-pane'), true).catch(() => { location.href = a.href })
 })
 window.addEventListener('popstate', () => { if (document.querySelector('.desk > .side')) openPane(location.href, false).catch(() => location.reload()) })
+
+// - "Talk about this" beside the question and the plan (a link with data-say): puts the words in the message box and the
+//   cursor after them, without sending. Text already in the box stays; the words go after it on a new line. Without
+//   the script the link reloads the conversation with the box filled in.
+const toEnd = t => { t.focus(); t.setSelectionRange(t.value.length, t.value.length) }
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[data-say]')
+  const t = document.getElementById('f-text')
+  if (!a || !t || e.metaKey || e.ctrlKey || e.shiftKey) return
+  e.preventDefault()
+  const say = a.getAttribute('data-say')
+  const now = t.value.replace(/\s+$/, '')
+  if (!now.includes(say)) t.value = now ? `${now}\n\n${say} ` : `${say} `
+  t.scrollIntoView({ block: 'center' })
+  toEnd(t)
+})
+document.addEventListener('DOMContentLoaded', () => {
+  const t = document.querySelector('#f-text[autofocus]')
+  if (t && t.value) { t.value = `${t.value} `; toEnd(t) }
+})

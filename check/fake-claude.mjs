@@ -16,6 +16,7 @@
 //   "make a page with <t> and <c>" -> make_document (a page placing table t and chart c, a quote, and raw HTML)
 //   "rename output <n>"  -> revise_output with a new title
 //   "log the decision" -> log_decision    "log the earlier decision" -> log_decision quoting an earlier message
+//   "at step <n>, done <a,b>" -> set_plan_progress (at n, those steps done; "done" optional)
 //   "log a decision nobody made" -> log_decision quoting words no one wrote (an error back)
 //   "write slowly"       -> a long text answer, sent over about 4 seconds
 //   a reading request (system "You read one source") -> submit, with one true quote and one that is on no page
@@ -97,6 +98,7 @@ export async function startFakeClaude() {
       else if (/make a page with (\d+) and (\d+)/i.test(said)) { const [, t, c] = said.match(/make a page with (\d+) and (\d+)/i); tool('make_document', { kind: 'page', title: 'What the library holds', markdown: `## The documents\n\nThe PDFs, with their pages:\n\n{{table ${t}}}\n\n## By kind\n\n{{chart ${c}}}\n\n## A source\n\nThe wage book says "the dockers earned twice as much" [p. 1](doc:1#1), and "a sentence on no page at all" [p. 1](doc:1#1).\n\n<script>alert(1)</script><b>not bold</b>` }) }
       else if (/rename output (\d+)/i.test(said)) tool('revise_output', { id: Number(said.match(/rename output (\d+)/i)[1]), title: 'Documents of each kind' })
       else if (/read all/i.test(said)) tool('start_reading', { title: 'Dockers and pay', brief: 'Find what each source says about how dockers were paid, by season, and quote it.', documents: { all: true } })
+      else if (/at step (\d+)/i.test(said)) tool('set_plan_progress', { at: Number(said.match(/at step (\d+)/i)[1]), done: (said.match(/done ([\d,]+)/i)?.[1] || '').split(',').filter(Boolean).map(Number) })
       else if (collect) tool('start_collection', { sources: [Number(collect[1])], max_files: 10 })
       else if (/question/i.test(said)) tool('save_question', { question: 'How did dockers in harbour towns earn next to farm hands, 1890-1910, for a book chapter on seasonal labour?' })
       else if (/plan/i.test(said)) tool('save_plan', { plan: '- Collect the quay wage books.\n- Read each for weekly pay by season.\n- Make a table by year.' })
