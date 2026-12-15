@@ -85,6 +85,9 @@ says something else, this section wins, as the Dec 11 section does. His words ar
    quotes, Opus for the other four. The customer can change any of them. Bart: "that's what we just decided."
    On why the analysis stays on Opus: "It's about the quality of the analysis, the data in the charts, the
    opinions in the charts."
+   Later that evening in the terminal Bart agreed to take quote checking off the settings page: whether a quote
+   is on its cited page is checked by code, with no model. So five model settings, and Inkling's default is
+   reading each source.
 
 What this changes in the plans below (the agent's reading, not Bart's words):
 
