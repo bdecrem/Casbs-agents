@@ -66,8 +66,10 @@ says something else, this section wins, as the Dec 11 section does. His words ar
    collect data or the user can upload and bring their own data. That's totally fine." Earlier in the call: "the
    agent proposes an approach and the customer signs off on it" and "The user will sign off on the sources."
 5. **The agent collects into a database.** "Then the agent will collect the data and store them in a database
-   that is a different database for each user." Open: the build plan proposes one database per project; Bart
-   said per user, and earlier in the call asked to have the choice explained. Not settled.
+   that is a different database for each user." Settled the same evening in the terminal: "one file per project
+   seems correct. the point is, it must be downloadable and under the control of the user and not comingled with
+   other users' data." So: one SQLite file per project, the owner can download it, and no project's data shares
+   a file with another's.
 6. **Then the customer directs the work.** "The agent will then get instructions from the customer on what to do
    with that information. The user can have conversations in a chatbot format about them, or the agent can
    build artifacts", a web page, "charts or other artifacts about that, just like in the Francis project. That
