@@ -1183,7 +1183,7 @@ await step(`the institution's access: the proposal says so; a browser gets an ar
   expect(!guard.visits.some(v => /answer=/.test(v.url)), 'a form was filled in')
   expect(site.visits.filter(opened).every(v => !/casbs-researcher/.test(v.ua)) && site.visits.filter(opened).length >= 3, 'the browser was not used')
   expect(hasq(job, "Got it through the institution's access") && hasq(job, "Stopped at the site's check: needs a person"), 'the job page does not show the new outcomes')
-  expect(/it got 1 paper \(1 from the institution(&#39;|'|’)s access\)/.test(job.html) && /a site showed a check for robots/.test(job.html) && /gave the abstract, not the paper/.test(job.html) && /Elsevier papers: they come only with an Elsevier key/.test(job.html), `report: ${job.html.match(/Of 6 rows[^<]*/)?.[0]}`)
+  expect(/it got 1 paper \(1 from the institution(&#39;|'|’)s access\)/.test(job.html) && /a site showed a check for robots or refused the browser/.test(job.html) && /gave the abstract, not the paper/.test(job.html) && /Elsevier papers: they come only with an Elsevier key/.test(job.html), `report: ${job.html.match(/Of 6 rows[^<]*/)?.[0]}`)
   expect(!fs.readdirSync(DATA).some(n => n.startsWith('browser-')), 'the browser\'s profile was left behind')
 })
 let keyAsk = 0
