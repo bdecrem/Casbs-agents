@@ -6,7 +6,7 @@
 - First time: `bash ops/install.sh`. After a push: `bash ~/casbs-agents/ops/update.sh` on the Studio.
 - Logs: `~/Library/Logs/casbs-agents/`.
 - Backup: launchd `cx.casbs-agents.backup`, 4:10 every night, `ops/backup.mjs` → `ops/backup.sh`. An encrypted copy
-  of every `*.db` in the data folder goes to `/Volumes/OlaBackup1/casbs-agents-backups/`, kept 30 days. It is
+  of everything in the data folder (databases, papers, uploads) goes to `/Volumes/OlaBackup1/casbs-agents-backups/`, kept 30 days. It is
   encrypted to Ola's backup key, so the same recovery key opens it (the command is at the top of `backup.sh`).
 - 2026-12-11: the first run hung at its first write to the drive. macOS asks on the Studio's screen whether the
   program may use a removable volume, and the job waits until someone clicks Allow. Ola's own backup job had been
