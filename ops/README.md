@@ -12,5 +12,4 @@
   program may use a removable volume, and the job waits until someone clicks Allow. Ola's own backup job had been
   waiting the same way since Dec 1. If `launchctl print gui/$(id -u)/cx.casbs-agents.backup` says "running" for
   more than a minute, that question is on the screen again.
-- Project data that is not a database (a corpus copy, for example `projects/shadow-frances/`) is not in the
-  nightly backup.
+- Bringing it back on a new computer: `docs/recovery.md` in the hilma repo, also on the backup drive. Tried Dec 15, 2026.
