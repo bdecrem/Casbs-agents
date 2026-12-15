@@ -125,12 +125,12 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .l-top nav a[href="/signin"] { color: var(--soft); padding: 10px 8px; }
 .btn { display: inline-block; background: var(--accent); color: var(--on-accent); padding: 10px 18px; border-radius: 8px; font-weight: 600; border: 0; cursor: pointer; }
 .btn:hover { text-decoration: none; filter: brightness(1.08); }
-/* ---- the landing page's look switch: a drawing of the sky that turns Day → Dusk → Night (lib/views.mjs, skyForm).
+/* ---- the landing page's look switch, on its own line in the footer: a drawing of the sky that turns Day → Dusk → Night (lib/views.mjs, skyForm).
    Day is the drawing as drawn; Dusk sets the sun on the horizon (the ground in the mask hides its lower half and the
    lower rays); Night swells the sun into a moon, the bite in the mask cuts the crescent, and two stars come out. */
 .sky { display: contents; }
 .sky button { --sky-ease: cubic-bezier(.65, 0, .35, 1); --sky-t: .7s;
-  width: 40px; height: 40px; display: grid; place-items: center; padding: 0; margin-right: 4px; border: 0; border-radius: 50%;
+  width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
   background: var(--raise); color: var(--ink); cursor: pointer; transition: transform .2s var(--sky-ease), background .3s; }
 .sky button:hover { background: var(--rule); }
 .sky button:active { transform: scale(.9); }
@@ -175,15 +175,9 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .l-hero { max-width: 1200px; margin: 0 auto; padding: 120px 40px 0; text-align: center; }
 .l-hero h1 { font-size: clamp(44px, 6.4vw, 88px); line-height: 1; letter-spacing: -0.04em; font-weight: 600; }
 .l-hero p { color: var(--soft); font-size: 19px; margin-top: 24px; }
-/* on a phone the top bar has no room for the account button beside the sky and Sign in: it sits under the headline */
-.l-hero .hero-cta { display: none; margin-top: 28px; }
+/* on a phone the top bar's two links stay on one line each */
 .l-top .word, .l-top nav a { white-space: nowrap; }
-@media (max-width: 560px) {
-  .l-top { gap: 8px; }
-  .l-top nav { gap: 4px; }
-  .is-landing .l-top .btn { display: none; }
-  .l-hero .hero-cta { display: inline-block; }
-}
+@media (max-width: 560px) { .l-top { gap: 8px; } .l-top nav { gap: 4px; } }
 .shot { max-width: 1120px; margin: 96px auto 0; padding: 0 40px 120px; }
 .shot-frame { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; background: var(--pane); text-align: left; }
 .shot-frame > div { padding: 40px; }
