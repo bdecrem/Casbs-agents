@@ -64,7 +64,7 @@ const route = (method, pattern, handler, { signedIn = false, upload = false, raw
 const safeNext = n => (typeof n === 'string' && /^\/(?!\/)[\w\-./]*$/.test(n) && n.length < 200 ? n : '')
 const STATUS_OK = 'active'
 
-route('GET', '/', ctx => ctx.user ? redirect(ctx.res, `/${ctx.user.handle}`) : page(ctx, 200, views.landing()))
+route('GET', '/', ctx => ctx.user ? redirect(ctx.res, `/${ctx.user.handle}`) : page(ctx, 200, views.landing({ csrf: ctx.csrf })))
 
 // the look (House, Light, Dark): on the account when signed in, else in a cookie. The page's script sends it with
 // fetch and switches at once; without it the form is sent and the page it was on comes back in the new look.

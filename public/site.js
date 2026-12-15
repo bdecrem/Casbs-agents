@@ -189,6 +189,34 @@ document.addEventListener('click', async e => {
   try { await fetch(form.action, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' }) } catch {}
 })
 
+// - the landing page's sky (Day → Dusk → Night): the drawing turns by CSS, the new look spreads over the page in a
+//   circle from the button (View Transitions, where the browser has them), and the choice is saved with fetch. Without
+//   the script the form is sent with the next look and the page comes back in it.
+const SKY = { light: 'Day', house: 'Dusk', dark: 'Night' }, SKY_NEXT = { light: 'house', house: 'dark', dark: 'light' }
+const SKY_COLOR = { house: '#2e2f33', light: '#f4f4f2', dark: '#1b1c1e' }
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('form[data-sky] button[name="look"]')
+  if (!b || !window.fetch) return
+  e.preventDefault()
+  const root = document.documentElement, v = b.value
+  const turn = () => {
+    root.setAttribute('data-theme', v)
+    b.value = SKY_NEXT[v]
+    b.setAttribute('aria-label', `${SKY[v]}. Switch to ${SKY[SKY_NEXT[v]].toLowerCase()}.`)
+    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', SKY_COLOR[v])
+  }
+  const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (document.startViewTransition && !still) {
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+    root.style.setProperty('--sky-x', `${x}px`); root.style.setProperty('--sky-y', `${y}px`)
+    root.style.setProperty('--sky-r', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`)
+    root.classList.add('sky-turning')
+    document.startViewTransition(turn).finished.finally(() => root.classList.remove('sky-turning'))
+  } else turn()
+  const data = new URLSearchParams(new FormData(b.form)); data.set('look', v)
+  fetch(b.form.action, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' }).catch(() => {})
+})
+
 // - in the conversation, a quote's page or an output opens in the pane beside it (a link with data-pane), and the
 //   conversation stays where it is. Without the script the link opens the reader or the output's page.
 const openPane = async (url, push) => {
