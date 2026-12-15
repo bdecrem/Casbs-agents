@@ -19,7 +19,7 @@ const fake = await startFakeClaude()
 const site = http.createServer((req, res) => {
   const send = (status, type, body) => { res.writeHead(status, { 'content-type': type }); res.end(body) }
   site.hits.push(req.url)
-  site.visits.push({ url: req.url, ua: String(req.headers['user-agent'] || ''), key: req.headers['x-els-apikey'] || null })
+  site.visits.push({ url: req.url, ua: String(req.headers['user-agent'] || ''), key: req.headers['x-els-apikey'] || null, token: req.headers['wiley-tdm-client-token'] || null, at: Date.now() })
   if (req.url.startsWith('/pub/')) return publisher(req, res, send)
   if (req.url === '/robots.txt') return send(200, 'text/plain', 'User-agent: *\nDisallow: /private/\n')
   if (req.url === '/records') return send(200, 'text/html', `<html><head><title>Harbour records</title></head><body><nav>Menu</nav><h1>Records</h1>
@@ -69,6 +69,13 @@ const paperSite = (req, res, send) => {
     if (doi === '10.1016/preview.26') return send(200, 'application/pdf', tinyPdf(['A preview of the ledgers', 'First page only']))
     return json({ error: 'RESOURCE_NOT_FOUND' }, 404)
   }
+  // Wiley's text-and-data-mining API: the token in its header; one paper, and one answer the guides do not describe
+  if (p.startsWith('/lookup/wiley/onlinelibrary/tdm/v1/articles/')) {
+    if (req.headers['wiley-tdm-client-token'] !== WILEY_KEY) return json({ error: 'no token' }, 403)
+    const doi = p.slice('/lookup/wiley/onlinelibrary/tdm/v1/articles/'.length)
+    if (doi === '10.1111/moor.27') return send(200, 'application/pdf', tinyPdf(['Mooring lines of the estuary', 'M. Moor, 2010'], 2))
+    return send(503, 'text/plain', 'busy')
+  }
   if (p === '/oa/tide.pdf') return send(200, 'application/pdf', tinyPdf(['Tidal rhythms of dock-', 'labour in harbour towns', 'A. Quill and B. Marsh, 2003']))
   if (p === '/oa/quay.pdf') return send(200, 'application/pdf', tinyPdf(['A different paper altogether', 'about the price of rope']))
   if (p === '/oa/slow.pdf') return send(200, 'application/pdf', tinyPdf(['THE NIGHT LEDGERS OF', 'SLOW HARBOURS', 'An account in three parts']))
@@ -97,6 +104,7 @@ guard.visits = []
 await new Promise(r => guard.listen(0, '127.0.0.1', r))
 const GUARD = `http://127.0.0.1:${guard.address().port}`
 const ELS_KEY = 'made-up-els-key-0000-7Q4z'
+const WILEY_KEY = 'made-up-wiley-token-0000-W9x2'
 await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
 // a browser on this machine for the institution's access, or none (that step then says it was skipped);
@@ -1132,7 +1140,9 @@ const studies2 = 'Title,Authors,Year,DOI\n' +
   'Guarded quays of the north,"Guard, G.",2014,10.5555/guarded.23\n' +
   'Guarded quays of the south,"Guard, G.",2015,10.5555/guarded.24\n' +
   'Ledgers kept by the company,"Clerk, C.",2011,10.1016/kept.25\n' +
-  'A preview of the ledgers,"Clerk, C.",2016,10.1016/preview.26\n'
+  'A preview of the ledgers,"Clerk, C.",2016,10.1016/preview.26\n' +
+  'Mooring lines of the estuary,"Moor, M.",2010,10.1111/moor.27\n' +
+  'Silent tides,"Odd, O.",2009,10.1002/odd.28\n'
 const hasq = (r, t) => has(r, t) || has(r, t.replace(/'/g, '&#39;'))      // the page escapes apostrophes
 const finds = n => {
   const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
@@ -1156,7 +1166,7 @@ await step(`the institution's access: the proposal says so; a browser gets an ar
   { const d = projDb(); sheet = d.prepare("SELECT id FROM documents WHERE filename = 'studies-two.csv'").get().id; d.close() }
   await M.get(cv)
   const r = await M.submit(`${cv}/send`, { text: `Please find the papers in ${sheet}` })
-  expect(has(r, 'I proposed it: 6 rows.'), 'not proposed')
+  expect(has(r, 'I proposed it: 8 rows.'), 'not proposed')
   expect(BROWSER ? hasq(r, "fetched through the institution's access") && has(r, 'never signs in') : has(r, 'Only free copies will be fetched'), 'the proposal does not say how papers without a free copy are fetched')
   const id = [...r.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1)
   await M.submit(`${proj}/sources/${id}/approve`, {})
@@ -1165,10 +1175,11 @@ await step(`the institution's access: the proposal says so; a browser gets an ar
   accessJob = Number([...go.html.matchAll(/The paper search has started: job (\d+)\./g)].at(-1)?.[1])
   expect(accessJob, 'not started')
   const job = await waitFor(M, `${proj}/jobs/${accessJob}`, /Finished/, 600)
-  expect(has(job, 'Finished') && has(job, '6 of 6 rows'), `job: ${job.html.match(/<p[^>]*>[^<]*(Running|Finished|In line)[^<]*/)?.[0]}`)
+  expect(has(job, 'Finished') && has(job, '8 of 8 rows'), `job: ${job.html.match(/<p[^>]*>[^<]*(Running|Finished|In line)[^<]*/)?.[0]}`)
   const f = finds(accessJob)
   expect(f[6]?.outcome === 'needs_key' && f[7]?.outcome === 'needs_key', `Elsevier rows: ${JSON.stringify([f[6], f[7]])}`)
   expect(!site.visits.some(v => v.url.startsWith('/lookup/elsevier')), 'Elsevier was asked without a key')
+  expect(f[8]?.outcome === 'needs_key' && f[8].source === 'Wiley' && f[9]?.outcome === 'needs_key' && !site.visits.some(v => v.url.startsWith('/lookup/wiley')), `Wiley rows: ${JSON.stringify([f[8], f[9]])}`)
   if (!BROWSER) {
     expect([2, 3, 4, 5].every(k => f[k]?.outcome === 'no_open_copy'), `rows without a browser: ${JSON.stringify(f)}`)
     return
@@ -1183,7 +1194,7 @@ await step(`the institution's access: the proposal says so; a browser gets an ar
   expect(!guard.visits.some(v => /answer=/.test(v.url)), 'a form was filled in')
   expect(site.visits.filter(opened).every(v => !/casbs-researcher/.test(v.ua)) && site.visits.filter(opened).length >= 3, 'the browser was not used')
   expect(hasq(job, "Got it through the institution's access") && hasq(job, "Stopped at the site's check: needs a person"), 'the job page does not show the new outcomes')
-  expect(/it got 1 paper \(1 from the institution(&#39;|'|’)s access\)/.test(job.html) && /a site showed a check for robots or refused the browser/.test(job.html) && /gave the abstract, not the paper/.test(job.html) && /Elsevier papers: they come only with an Elsevier key/.test(job.html), `report: ${job.html.match(/Of 6 rows[^<]*/)?.[0]}`)
+  expect(/it got 1 paper \(1 from the institution(&#39;|'|’)s access\)/.test(job.html) && /a site showed a check for robots or refused the browser/.test(job.html) && /gave the abstract, not the paper/.test(job.html) && /4 rows need a key the project does not have \(2 Elsevier, 2 Wiley\)/.test(job.html), `report: ${job.html.match(/Of 8 rows[^<]*/)?.[0]}`)
   expect(!fs.readdirSync(DATA).some(n => n.startsWith('browser-')), 'the browser\'s profile was left behind')
 })
 let keyAsk = 0
@@ -1233,6 +1244,31 @@ await step('a key: used for the Elsevier rows in a new search over the rows left
   const left = main.prepare('SELECT count(*) AS n FROM project_keys').get().n
   main.close()
   expect(left === 0, 'the key is still stored')
+})
+await step('a Wiley key: asked for with the steps Wiley states; used for Wiley rows through its API, its token in the header, a second apart; an answer the guides do not describe fails the row', async () => {
+  const cv = proj + conv.slice(conv.indexOf('/chat/'))
+  await M.get(cv)
+  const r = await M.submit(`${cv}/send`, { text: 'Please ask for a Wiley key' })
+  expect(has(r, 'A key for Wiley') && has(r, '2 rows wait for it') && hasq(r, "click-through text-and-data-mining licence") && has(r, 'Ask your library first') && !/orcid/i.test(r.html), 'the ask does not give Wiley\'s steps')
+  const ask = Number([...r.html.matchAll(/action="[^"]*\/keys\/(\d+)"/g)].map(m => m[1]).at(-1))
+  const saved = await M.submit(`${proj}/keys/${ask}`, { key: WILEY_KEY })
+  expect(has(saved, 'The Wiley key is saved.'), 'not saved')
+  const p = await M.submit(`${cv}/send`, { text: `Please try again the rows of paper search ${accessJob}` })
+  expect(hasq(p, "with the project's Wiley key"), 'the proposal does not say it uses the key')
+  const id = [...p.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1)
+  await M.submit(`${proj}/sources/${id}/approve`, {})
+  await M.get(cv)
+  const go = await M.submit(`${cv}/send`, { text: `Now start the paper search ${id}` })
+  const n = Number([...go.html.matchAll(/The paper search has started: job (\d+)\./g)].at(-1)?.[1])
+  await waitFor(M, `${proj}/jobs/${n}`, /Finished/, 600)
+  const f = finds(n)
+  expect(f[8]?.outcome === 'got' && f[8].source === "Wiley, with the project's key" && f[8].doc_id && !String(f[8].url).includes(WILEY_KEY), `row 8: ${JSON.stringify(f[8])}`)
+  expect(f[9]?.outcome === 'failed' && f[9].reason === "Wiley's API answered 503", `row 9: ${JSON.stringify(f[9])}`)
+  const calls = site.visits.filter(v => v.url.startsWith('/lookup/wiley'))
+  expect(calls.length === 2 && calls.every(v => v.token === WILEY_KEY) && calls[1].at - calls[0].at >= 990, `Wiley calls: ${calls.length}`)
+  expect(!fake.calls.some(c => JSON.stringify(c.body).includes(WILEY_KEY)) && !serverLog.includes(WILEY_KEY), 'the token reached the model or the log')
+  await M.get(`${proj}/settings`)
+  expect(has(await M.submit(`${proj}/keys/remove`, { service: 'wiley' }), 'The Wiley key is removed.'), 'not removed')
 })
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)

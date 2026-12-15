@@ -125,6 +125,7 @@ export async function startFakeClaude() {
       }
       else if (/try again the rows of paper search (\d+)/i.test(said)) tool('propose_finding_papers', { retry_from_job: Number(said.match(/paper search (\d+)/i)[1]), why: 'Now that we have a key.' })
       else if (/ask for an elsevier key/i.test(said)) tool('ask_for_key', { service: 'Elsevier', unlocks: 'The Elsevier papers the search could not get.', why: 'They have no free copy.' })
+      else if (/ask for a wiley key/i.test(said)) tool('ask_for_key', { service: 'Wiley', unlocks: 'The Wiley papers the search could not get.', why: 'They have no free copy.' })
       else if (/find the papers in (\d+)/i.test(said)) tool('propose_finding_papers', { table: Number(said.match(/find the papers in (\d+)/i)[1]), title_column: 'Title', authors_column: 'Authors', year_column: 'Year', doi_column: 'DOI', why: 'To read each study in full.' })
       else if (/start the paper search (\d+)/i.test(said)) tool('start_finding_papers', { proposal: Number(said.match(/start the paper search (\d+)/i)[1]) })
       else if (/log the earlier decision/i.test(said)) tool('log_decision', { decision: 'Fields a record does not give are written as not stated, never inferred.', why: 'Guessing would hide gaps in the records.', quote: 'write not stated rather than infer' })

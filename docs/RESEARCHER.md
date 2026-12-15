@@ -167,8 +167,15 @@ Where a passage in this document says something else, this section wins. What it
 - When something the project needs comes only through a service with an account or a key, the agent asks for it
   (`ask_for_key`): which service, what it would get the project, the steps. A member pastes the key into the
   conversation; it is kept on the server outside the project's own file, never sent to the model, never logged,
-  shown as its last four characters, and any member can remove it in the settings. The app uses Elsevier's key
-  today (Article Retrieval API, in a paper search).
+  shown as its last four characters, and any member can remove it in the settings. The app uses two keys, in a
+  paper search: Elsevier's (Article Retrieval API) and Wiley's (text-and-data-mining API). Elsevier and Wiley papers
+  are never opened in the browser; without the key they end as needing one.
+- The Wiley route was built on Dec 15 from secondary documentation, because Wiley's own page
+  (onlinelibrary.wiley.com/library-info/resources/text-and-datamining) could not be read that day (it showed a
+  check for robots): the address and the `Wiley-TDM-Client-Token` header as two university guides give them, at
+  most 60 requests in 10 minutes and one a second (the stricter of their limits), and the steps only as Wiley's own
+  pages state them in search results. It has not been tried with a real token. Any answer the guides do not
+  describe fails the row with its status.
 - "Download tool: yes": a paper search fetches, after free copies and a key the project has, through the
   institution's access: a browser on the server, on the university network, opens the paper's page and its PDF.
   One paper at a time per publisher, at least 30 seconds apart (Emerald 120), nothing that hides that it is a
