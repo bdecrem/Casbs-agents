@@ -24,10 +24,41 @@ const site = http.createServer((req, res) => {
     <ul><li><a href="/files/wages-1901.pdf">Wages 1901</a></li><li><a href="files/ships.csv">Ships</a></li><li><a href="/private/secret.pdf">Kept</a></li></ul></body></html>`)
   if (req.url === '/files/wages-1901.pdf') return send(200, 'application/pdf', tinyPdf(['Quay wages for 1901', 'A docker earned twenty shillings a week in summer.']))
   if (req.url === '/files/ships.csv') return send(200, 'text/csv', 'ship,year,tons\nAurora,1901,300\nHope,1902,450\n')
+  if (req.url.startsWith('/lookup/') || req.url.startsWith('/oa/')) return paperSite(req, res, send)
   if (req.url === '/notes') return send(200, 'text/html', `<html><head><title>Notes on the quays</title><script>evil()</script></head><body><p>${'The dockers of the harbour worked by the tide. '.repeat(40)}</p></body></html>`)
   send(403, 'text/plain', 'no')
 })
 site.hits = []
+// stand-ins for the lookup services and the open copies a paper search finds (CASBS_AGENTS_PAPER_LOOKUP_URL points
+// here). Made-up studies and DOIs. The OpenAlex answer for 10.5555/slow.5 is held while site.hold is set, so the
+// check can restart the server in the middle of the search.
+const paperSite = (req, res, send) => {
+  const u = new URL(req.url, 'http://x'), p = decodeURIComponent(u.pathname)
+  const json = (o, status = 200) => send(status, 'application/json', JSON.stringify(o))
+  const pdfAt = name => `${SITE}/oa/${name}`
+  if (p === '/lookup/crossref/works') {
+    const q = u.searchParams.get('query.bibliographic') || ''
+    if (/Tidal rhythms/.test(q)) return json({ message: { items: [{ DOI: '10.5555/TIDE.1', title: ['Tidal Rhythms of Dock Labour in Harbour Towns'], author: [{ family: 'Quill' }, { family: 'Marsh' }], issued: { 'date-parts': [[2003]] } }] } })
+    if (/made-up study/.test(q)) return json({ message: { items: [{ DOI: '10.5555/other.9', title: ['Something else entirely about ports'], author: [{ family: 'Nobody' }], issued: { 'date-parts': [[1999]] } }] } })
+    return json({ message: { items: [] } })
+  }
+  if (p === '/lookup/openalex/works') return json({ results: [] })
+  if (p.startsWith('/lookup/openalex/works/doi:')) {
+    const doi = p.slice('/lookup/openalex/works/doi:'.length)
+    if (doi === '10.5555/slow.5' && site.hold) { site.held.push(res); return }
+    const pdf = { '10.5555/tide.1': 'tide.pdf', '10.5555/quay.2': 'quay.pdf' }[doi]
+    return pdf ? json({ doi: `https://doi.org/${doi}`, locations: [{ is_oa: true, pdf_url: pdfAt(pdf) }] }) : json({ doi: `https://doi.org/${doi}`, locations: [] })
+  }
+  if (p.startsWith('/lookup/s2/graph/v1/paper/DOI:')) return p.endsWith('10.5555/shut.6') ? json({ openAccessPdf: { url: `${SITE}/closed/shut.pdf` } }) : json({ error: 'not found' }, 404)
+  if (p === '/lookup/epmc/search') return /slow\.5/.test(u.searchParams.get('query') || '')
+    ? json({ resultList: { result: [{ fullTextUrlList: { fullTextUrl: [{ documentStyle: 'pdf', availabilityCode: 'OA', url: pdfAt('slow.pdf') }] } }] } }) : json({ resultList: { result: [] } })
+  if (p.startsWith('/lookup/doi/')) return send(200, 'text/html', '<html><head><title>An article</title></head><body><p>Subscribe to read.</p></body></html>')
+  if (p === '/oa/tide.pdf') return send(200, 'application/pdf', tinyPdf(['Tidal rhythms of dock-', 'labour in harbour towns', 'A. Quill and B. Marsh, 2003']))
+  if (p === '/oa/quay.pdf') return send(200, 'application/pdf', tinyPdf(['A different paper altogether', 'about the price of rope']))
+  if (p === '/oa/slow.pdf') return send(200, 'application/pdf', tinyPdf(['THE NIGHT LEDGERS OF', 'SLOW HARBOURS', 'An account in three parts']))
+  return json({ error: 'not here' }, 404)
+}
+site.hold = false; site.held = []
 await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
 const inkling = await startFakeInkling()
@@ -37,15 +68,20 @@ fs.writeFileSync(TOKEN_FILE, 'fake-token\n', { mode: 0o600 })
 const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN, CASBS_AGENTS_TRUST_PROXY: '1',
   CASBS_AGENTS_OWNERS: 'owner@example.org', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: TOKEN_FILE,
   CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50',
-  CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'), CASBS_AGENTS_APPROVAL_TOKENS: '30000' }
-const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
-let serverLog = ''
-server.stdout.on('data', d => { serverLog += d })
-server.stderr.on('data', d => { serverLog += d })
-for (let i = 0; i < 50; i++) {
-  try { if ((await fetch(`${ORIGIN}/health`)).ok) break } catch {}
-  await new Promise(r => setTimeout(r, 100))
+  CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'), CASBS_AGENTS_APPROVAL_TOKENS: '30000',
+  CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup` }
+delete env.CASBS_AGENTS_CONTACT_EMAIL         // without a contact address, Unpaywall is never asked
+let server, serverLog = ''
+async function startServer() {
+  server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  server.stdout.on('data', d => { serverLog += d })
+  server.stderr.on('data', d => { serverLog += d })
+  for (let i = 0; i < 50; i++) {
+    try { if ((await fetch(`${ORIGIN}/health`)).ok) break } catch {}
+    await new Promise(r => setTimeout(r, 100))
+  }
 }
+await startServer()
 
 // ---- a browser stand-in: its own cookies, its own address, the last page's form token
 let ipCount = 0
@@ -960,6 +996,87 @@ await step('the look: House by default, kept on the account across browsers, in 
   const none = await M.get(`${cv}?open=doc:999:1`)
   expect(has(none, 'class="side info"'), 'a document that is not there opened')
   await M.submit('/look', { look: 'house' })
+})
+// ---- finding the papers for a list of studies (made-up studies and DOIs; the lookup services are the test site)
+let paperJob = 0, paperDoc = 0
+const studiesCsv = 'Title,Authors,Year,DOI\n' +
+  '"Tidal rhythms of dock labour in harbour towns","Quill, A.; Marsh, B.",2003,\n' +
+  'Seasonal pay on the quays,"Rope, C.",1998,10.5555/quay.2\n' +
+  'Ledgers of the night shift,"Lamp, D.",2001,doi:10.5555/night.3\n' +
+  'A made-up study nobody indexed,"Nobody, N.",1999,\n' +
+  'The night ledgers of slow harbours,"Slow, E.",2005,10.5555/slow.5\n' +
+  '"Tidal rhythms of dock labour in harbour towns (second listing)","Quill, A.",2003,https://doi.org/10.5555/TIDE.1\n' +
+  'Shut away in the archive,"Shut, F.",2010,10.5555/shut.6\n'
+const projDb = () => new DatabaseSync(path.join(DATA, 'projects', pid, 'project.db'), { readOnly: true })
+await step('finding papers: proposed with what it will look for, refused before a member approves it', async () => {
+  const cv = proj + conv.slice(conv.indexOf('/chat/'))
+  await O.get(cv)
+  await O.upload(`${cv}/upload`, [{ name: 'studies.csv', data: Buffer.from(studiesCsv) }])
+  { const d = projDb(); paperDoc = d.prepare("SELECT id FROM documents WHERE filename = 'studies.csv'").get().id; d.close() }
+  await M.get(cv)
+  const r = await M.submit(`${cv}/send`, { text: `Please find the papers in ${paperDoc}` })
+  expect(has(r, 'I proposed it: 7 rows.') && has(r, 'Proposed finding the papers for a list of studies.'), 'not proposed')
+  expect(has(r, 'For each of the 7 rows') && has(r, 'the title from “Title”') && has(r, 'the DOI from “DOI” where the row has one') && !has(r, 'Unpaywall'), 'the proposal does not say what it will look for')
+  const id = [...r.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1)
+  const early = await M.submit(`${cv}/send`, { text: `Now start the paper search ${id}` })
+  expect(has(early, 'I could not start it') && has(early, 'not approved yet'), 'started without approval')
+  expect(!site.hits.some(h => h.startsWith('/lookup/')), 'a service was asked before approval')
+  const col = await M.submit(`${cv}/send`, { text: `Now collect ${id}` })
+  expect(has(col, 'is a paper search'), 'start_collection took a paper search')
+  site.hold = true
+  await M.submit(`${proj}/sources/${id}/approve`, {})
+  await M.get(cv)
+  const go = await M.submit(`${cv}/send`, { text: `Now start the paper search ${id}` })
+  paperJob = Number(go.html.match(/The paper search has started: job (\d+)\./)?.[1])
+  expect(paperJob && has(go, 'Started finding the papers.'), `not started: ${[...go.html.matchAll(/(The paper search[^<]*|I could not[^<]*|could not start[^<]*)/g)].map(m => m[1]).slice(-3).join(' | ')}`)
+})
+await step('finding papers: a DOI found by title, an open copy fetched and linked to its row, a wrong file refused, a row with no open copy reported', async () => {
+  for (let i = 0; i < 200 && !site.held.length; i++) await new Promise(r => setTimeout(r, 100))
+  expect(site.held.length, 'the search never reached the fifth row')
+  const job = await M.get(`${proj}/jobs/${paperJob}`)
+  expect(has(job, `Paper search ${paperJob}: Papers for studies`) && has(job, 'Running: 4 of 7 rows'), `job state: ${job.html.match(/<p[^>]*>(Running|In line)[^<]*/)?.[0]}`)
+  const d = projDb()
+  const f = Object.fromEntries(d.prepare('SELECT row, outcome, doi, doi_from, source, doc_id, reason FROM paper_finds WHERE job_id = (SELECT job_id FROM job_items WHERE row = 2 AND doc_id = ? ORDER BY id DESC LIMIT 1)').all(paperDoc).map(r => [r.row, r]))
+  const link = d.prepare('SELECT * FROM study_papers WHERE sheet_doc_id = ? AND row = 2').get(paperDoc)
+  const doc = link && d.prepare('SELECT title, source_url, job_id FROM documents WHERE id = ?').get(link.doc_id)
+  d.close()
+  expect(f[2]?.outcome === 'got' && f[2].doi === '10.5555/tide.1' && f[2].doi_from === 'crossref' && f[2].source === 'OpenAlex', `row 2: ${JSON.stringify(f[2])}`)
+  expect(link && link.doc_id === f[2].doc_id && doc.title === 'Tidal rhythms of dock labour in harbour towns' && doc.source_url.endsWith('/oa/tide.pdf'), `row 2 not linked: ${JSON.stringify(link)} ${JSON.stringify(doc)}`)
+  expect(f[3]?.outcome === 'wrong_file' && /title is not on its first pages/.test(f[3].reason) && !f[3].doc_id, `row 3: ${JSON.stringify(f[3])}`)
+  expect(f[4]?.outcome === 'no_open_copy' && f[4].doi === '10.5555/night.3', `row 4: ${JSON.stringify(f[4])}`)
+  expect(f[5]?.outcome === 'no_doi' && !f[5].doi, `row 5: ${JSON.stringify(f[5])}`)
+  const lib = await M.get(`${proj}/library`)
+  expect(has(lib, `paper search ${paperJob}`) && !has(lib, 'quay.pdf') && !has(lib, '10.5555_quay.2'), 'the wrong file was kept, or the library does not say where the paper came from')
+  const reader = await M.get(`${proj}/library/${f[2].doc_id}`)
+  expect(has(reader, `row 2 of studies`) && has(reader, `/library/${paperDoc}?page=2`), 'the reader does not link the paper to its row')
+  expect(!site.hits.some(h => h.startsWith('/lookup/unpaywall')), 'Unpaywall was asked without a contact address')
+})
+await step('finding papers: the server restarts in the middle; rows done stay done and the job carries on to its report', async () => {
+  const tideHits = site.hits.filter(h => h === '/oa/tide.pdf').length
+  server.kill('SIGKILL')
+  await new Promise(r => server.exitCode !== null || server.signalCode ? r() : server.once('exit', r))
+  site.hold = false
+  for (const res of site.held.splice(0)) res.destroy()
+  await startServer()
+  const job = await waitFor(M, `${proj}/jobs/${paperJob}`, /Finished/, 300)
+  expect(has(job, 'Finished') && has(job, '7 of 7 rows'), `job: ${job.html.match(/<p[^>]*>[^<]*(Running|Finished|In line)[^<]*/)?.[0]}`)
+  expect(site.hits.filter(h => h === '/oa/tide.pdf').length === tideHits && site.hits.filter(h => /^\/lookup\/crossref\/works\?query\.bibliographic=Tidal/.test(h)).length === 1, 'a row done before the restart was done again')
+  const d = projDb()
+  const f = Object.fromEntries(d.prepare('SELECT row, outcome, source, doc_id, reason FROM paper_finds WHERE item_id IN (SELECT id FROM job_items WHERE doc_id = ?)').all(paperDoc).map(r => [r.row, r]))
+  const twice = d.prepare('SELECT count(*) AS n FROM paper_finds WHERE item_id IN (SELECT id FROM job_items WHERE doc_id = ?)').get(paperDoc).n
+  d.close()
+  expect(twice === 7, `${twice} outcomes for 7 rows`)
+  expect(f[6]?.outcome === 'got' && f[6].source === 'Europe PMC', `row 6: ${JSON.stringify(f[6])}`)
+  expect(f[7]?.outcome === 'in_library' && f[7].doc_id === f[2].doc_id, `row 7: ${JSON.stringify(f[7])}`)
+  expect(f[8]?.outcome === 'refused' && /refused access \(403\)/.test(f[8].reason), `row 8: ${JSON.stringify(f[8])}`)
+  expect(/Of 7 rows, it got 2 papers \(1 from OpenAlex, 1 from Europe PMC\)\. 1 was already in the library\. No DOI could be found for 1 row\. 1 row has a DOI but no open copy\. 1 was refused by the site \(127\.0\.0\.1\)\. For 1 row the file found was not the paper, so it was not kept\./.test(job.html), `report: ${job.html.match(/Of 7 rows[^<]*/)?.[0]}`)
+  expect(has(job, 'No DOI found') && has(job, 'No open copy') && has(job, 'Wrong file, not kept') && has(job, 'Refused by the site') && has(job, 'Found in Crossref by its title'), 'the table of rows is missing outcomes')
+  const csv = await M.get(`${proj}/jobs/${paperJob}/results.csv`)
+  expect(csv.status === 200 && csv.html.includes('row,title,doi,doi_found_in,outcome') && csv.html.includes('10.5555/night.3') && csv.html.includes('No open copy'), 'csv')
+  expect((await N.get(`${proj}/jobs/${paperJob}/results.csv`)).status === 404, 'outsider got the csv')
+  const cv = proj + conv.slice(conv.indexOf('/chat/'))
+  const told = await waitFor(M, cv, new RegExp(`Paper search ${paperJob} \\(Papers for studies\\) has finished`))
+  expect(has(told, `Paper search ${paperJob} (Papers for studies) has finished`), 'no report in the conversation')
 })
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)

@@ -10,6 +10,8 @@
 //   contains "query"     -> calls sql
 //   "find online <url>"  -> a web search (server tool, with its result), then propose_sources with that address
 //   "collect <id>"       -> calls start_collection for that source
+//   "find the papers in <doc>" -> propose_finding_papers over that sheet (Title, Authors, Year, DOI)
+//   "start the paper search <id>" -> start_finding_papers for that proposal
 //   "read all"           -> calls start_reading over every document
 //   "make a table"       -> make_table (PDFs and their pages)     "make a chart" -> make_chart (documents by kind, bars)
 //   "make a bad chart"   -> make_chart naming a column the query does not have (an error back)
@@ -88,6 +90,10 @@ export async function startFakeClaude() {
           : 'The library has nothing on that.'
       } else if (prev?.name === 'start_reading') {
         text = result.is_error ? `I could not start it: ${result.content}` : `The reading job has started. ${JSON.parse(result.content).status}.`
+      } else if (prev?.name === 'propose_finding_papers') {
+        text = result.is_error ? `I could not propose it: ${result.content}` : `I proposed it: ${JSON.parse(result.content).proposed.rows} rows.`
+      } else if (prev?.name === 'start_finding_papers') {
+        text = result.is_error ? `I could not start it: ${result.content}` : `The paper search has started: job ${JSON.parse(result.content).job}.`
       } else if (prev?.name === 'start_collection') {
         text = result.is_error ? `I could not start it: ${result.content}` : 'The collection has started. I will tell you when it ends.'
       } else if (/^(make_|revise_)/.test(prev?.name || '')) {
@@ -113,6 +119,8 @@ export async function startFakeClaude() {
         out.push({ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', title: 'Wage records', url: online[1], encrypted_content: 'enc', page_age: null }] })
         tool('propose_sources', { sources: [{ title: 'Harbour wage records online', kind: 'website', location: online[1], why: 'Wage tables by year.', estimate: 'a few files', count: 3, online: 'yes', links: [online[1]] }] })
       }
+      else if (/find the papers in (\d+)/i.test(said)) tool('propose_finding_papers', { table: Number(said.match(/find the papers in (\d+)/i)[1]), title_column: 'Title', authors_column: 'Authors', year_column: 'Year', doi_column: 'DOI', why: 'To read each study in full.' })
+      else if (/start the paper search (\d+)/i.test(said)) tool('start_finding_papers', { proposal: Number(said.match(/start the paper search (\d+)/i)[1]) })
       else if (/log the earlier decision/i.test(said)) tool('log_decision', { decision: 'Fields a record does not give are written as not stated, never inferred.', why: 'Guessing would hide gaps in the records.', quote: 'write not stated rather than infer' })
       else if (/log a decision nobody made/i.test(said)) tool('log_decision', { decision: 'Something else.', why: 'None.', quote: 'words that nobody wrote here' })
       else if (/log the decision/i.test(said)) tool('log_decision', { decision: 'A file that comes in twice is kept once; the second copy is left out.', why: 'The two copies are the same file.' })

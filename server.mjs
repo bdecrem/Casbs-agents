@@ -27,6 +27,7 @@ import { busy, answers, startAnswer, endAnswer } from './lib/research/busy.mjs'
 import * as parts from './lib/research/parts.mjs'
 import * as jobs from './lib/jobs.mjs'
 import { runCollection } from './lib/research/collect.mjs'
+import { runPapers, papersCsv } from './lib/research/papers.mjs'
 import { runReading } from './lib/research/read.mjs'
 import { runMaking } from './lib/research/make.mjs'
 import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, readRaw, sameOrigin, clientIp, sendStatic,
@@ -587,14 +588,15 @@ route('GET', `${B}/library`, ctx => {
   const store = storeFor(p.public_id)
   const q = String(ctx.url.searchParams.get('q') || '').slice(0, 200)
   page(ctx, 200, rv.library({ ...view(ctx), project: p, docs: store.documents(), uploads: store.uploads(), q, results: q ? store.search(q, 50) : null, counts: store.counts(),
-    jobNos: new Map(jobs.jobsOf(p.id, 1000).map(j => [j.id, j.n])) }))
+    jobNos: new Map(jobs.jobsOf(p.id, 1000).map(j => [j.id, `${j.kind === 'papers' ? 'paper search' : 'collection'} ${j.n}`])) }))
 }, { signedIn: true })
 route('GET', `${B}/library/:doc`, ctx => {
   const p = projectOf(ctx)
   const store = storeFor(p.public_id)
   const d = store.document(ctx.params.doc)
   if (!d) throw new HttpError(404, 'not found')
-  page(ctx, 200, rv.reader({ ...view(ctx), project: p, doc: d, ...pageOf(store, d, ctx.url.searchParams.get('page')), quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600) }))
+  const studies = store.db.prepare('SELECT sp.sheet_doc_id, sp.row, d.title AS sheet_title FROM study_papers sp JOIN documents d ON d.id = sp.sheet_doc_id WHERE sp.doc_id = ? ORDER BY sp.sheet_doc_id, sp.row').all(d.id)
+  page(ctx, 200, rv.reader({ ...view(ctx), project: p, doc: d, ...pageOf(store, d, ctx.url.searchParams.get('page')), quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600), studies }))
 }, { signedIn: true })
 route('GET', `${B}/library/:doc/file`, ctx => {
   const p = projectOf(ctx)
@@ -615,23 +617,25 @@ route('GET', `${B}/jobs/:n`, ctx => {
   const p = projectOf(ctx)
   const j = jobOf(ctx, p)
   const store = storeFor(p.public_id)
-  page(ctx, 200, rv.job({ ...view(ctx), project: p, job: withLine(j), items: store.items(j.id),
-    results: j.kind === 'read' ? rv.readingResults(p.path, j, store.readings(j.id)) : null }))
+  page(ctx, 200, rv.job({ ...view(ctx), project: p, job: withLine(j), items: j.kind === 'papers' ? [] : store.items(j.id),
+    results: j.kind === 'read' ? rv.readingResults(p.path, j, store.readings(j.id))
+      : j.kind === 'papers' ? rv.paperResults(p.path, j, store.paperFinds(j.id), store.paperCounts(j.id)) : null }))
 }, { signedIn: true })
 route('GET', `${B}/jobs/:n/results.csv`, ctx => {
   const p = projectOf(ctx)
   const j = jobOf(ctx, p)
-  if (j.kind !== 'read') throw new HttpError(404, 'not found')
-  const body = Buffer.from('\ufeff' + rv.readingCsv(storeFor(p.public_id).readings(j.id)))
+  if (!['read', 'papers'].includes(j.kind)) throw new HttpError(404, 'not found')
+  const store = storeFor(p.public_id)
+  const body = Buffer.from('\ufeff' + (j.kind === 'read' ? rv.readingCsv(store.readings(j.id)) : papersCsv(store.paperFinds(j.id))))
   ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store',
-    'Content-Disposition': `attachment; filename="${p.slug}-reading-${j.n}.csv"` })
+    'Content-Disposition': `attachment; filename="${p.slug}-${j.kind === 'read' ? 'reading' : 'papers'}-${j.n}.csv"` })
   ctx.res.end(body)
 }, { signedIn: true })
 route('POST', `${B}/jobs/:n/cancel`, ctx => {
   const p = projectOf(ctx)
   const j = jobOf(ctx, p)
   if (!jobs.cancelJob(j)) return done(ctx, `${p.path}/jobs/${j.n}`, 'This job has already ended.')
-  storeFor(p.public_id).addNote(`${ctx.user.name} stopped ${j.kind === 'collect' ? 'collection' : 'reading job'} ${j.n} (${j.title}).`)
+  storeFor(p.public_id).addNote(`${ctx.user.name} stopped ${rv.jobName(j).replace(/^\w/, c => c.toLowerCase())}.`)
   done(ctx, `${p.path}/jobs/${j.n}`, j.status === 'running' ? 'The job stops after the item it is on.' : 'The job is stopped.')
 }, { signedIn: true })
 
@@ -868,6 +872,7 @@ function timingSafe(a, b) {
 server.headersTimeout = 30e3
 server.requestTimeout = 15 * 60e3     // an upload of many PDFs can take minutes
 jobs.registerRunner('collect', runCollection)
+jobs.registerRunner('papers', runPapers)
 setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3600e3).unref()
 parts.sweep()
 jobs.registerRunner('read', runReading)
