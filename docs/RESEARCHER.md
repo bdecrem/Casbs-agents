@@ -97,6 +97,13 @@ says something else, this section wins, as the Dec 11 section does. His words ar
    and Luke), owners can change a user's limit, and a screen where owners see and approve waiting jobs. For
    scale: reading all 1,682 GAMI papers once on Opus is about 20 million tokens.
 
+10. **How it is built** (terminal, the same evening; Bart's five notes). (1) "we already have a landing page and
+    UI, so you're building on top of that." (2) "make sure I can change the design, so separate form from
+    function": the look lives in its own stylesheet and page templates, apart from the code that does the work.
+    (3) "make sure the app is responsive": every screen works on a phone. (4) "we have a concept of users and
+    teams and accounts already, so you're building on top of that and adding to that." (5) "we will have a
+    CHATBOT UI for the main user flows and that this app will have artifacts."
+
 What this changes in the plans below (the agent's reading, not Bart's words):
 
 - The engine setting no longer picks who runs the whole chat. Opus always runs the loop; the setting picks who
