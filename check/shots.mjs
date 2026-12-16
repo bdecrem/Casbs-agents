@@ -50,9 +50,34 @@ async function person(width) {
   const ctx = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, deviceScaleFactor: width > 600 ? 1 : 2 })
   return ctx.newPage()
 }
+// On a phone the page only moves up and down: nothing may be wider than the screen, or slide sideways inside it, and no
+// field may have text under 16 px (an iPhone zooms in on those, and then the whole page slides).
+async function locked(page, name) {
+  if (page.viewportSize().width > 600) return
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const bad = await page.evaluate(W => {
+      const what = e => `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''}.${e.getAttribute('class') || ''} "${e.textContent.trim().slice(0, 40)}"`
+      const out = [], seen = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
+      if (document.scrollingElement.scrollWidth > W) out.push(`the page is ${document.scrollingElement.scrollWidth} wide`)
+      for (const e of document.querySelectorAll('body *')) {
+        if (!seen(e) || e.closest('.visually-hidden')) continue
+        const c = getComputedStyle(e), r = e.getBoundingClientRect()
+        if (r.width && (r.right > W + 1 || r.left < -1)) out.push(`${Math.round(r.left)} to ${Math.round(r.right)}: ${what(e)}`)
+        if (/auto|scroll/.test(c.overflowX) && e.scrollWidth > e.clientWidth + 1) out.push(`slides, ${e.scrollWidth} in ${e.clientWidth}: ${what(e)}`)
+        if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !/hidden|checkbox|radio|file/.test(e.type) && parseFloat(c.fontSize) < 16) out.push(`text of ${c.fontSize}: ${what(e)} ${e.name}`)
+      }
+      return out
+    }, width)
+    if (bad.length) wide.push(`${name} at ${width}:\n    ${bad.slice(0, 6).join('\n    ')}`)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+}
+const wide = []
 async function shot(page, name, url) {
   if (url) await page.goto(ORIGIN + url)
   await page.evaluate(() => document.fonts.ready)
+  await locked(page, name)
   const file = path.join(OUT, `${name}.png`)
   await page.screenshot({ path: file, fullPage: true })
   shots.push(file)
@@ -192,7 +217,7 @@ for (const width of [1440, 390]) {
   // window shows them (not the whole page)
   const look = async v => a.evaluate(async v => { const f = document.querySelector('form[data-look]'); const d = new URLSearchParams(new FormData(f)); d.set('look', v)
     await fetch('/look', { method: 'POST', body: d, headers: { Accept: 'application/json' } }) }, v)
-  const view = async (name, url) => { await a.goto(ORIGIN + url); await a.evaluate(() => document.fonts.ready); const file = path.join(OUT, `${name}.png`); await a.screenshot({ path: file }); shots.push(file) }
+  const view = async (name, url) => { await a.goto(ORIGIN + url); await a.evaluate(() => document.fonts.ready); await locked(a, name); const file = path.join(OUT, `${name}.png`); await a.screenshot({ path: file }); shots.push(file) }
   await a.goto(ORIGIN + proj)
   const paneUrl = await a.getAttribute('a.cite[data-pane]', 'data-pane')
   for (const v of width === 1440 ? ['house', 'light', 'dark'] : ['house']) {
@@ -224,3 +249,4 @@ site.close()
 inkling.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 console.log(`${shots.length} screenshots in ${OUT}`)
+if (wide.length) { console.error(`\nOn a phone these pages are wider than the screen:\n  ${wide.join('\n  ')}`); process.exit(1) }

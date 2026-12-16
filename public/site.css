@@ -221,6 +221,7 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 /* on a phone the top bar's two links stay on one line each */
 .l-top .word, .l-top nav a { white-space: nowrap; }
 @media (max-width: 560px) { .l-top { gap: 8px; } .l-top nav { gap: 4px; } }
+@media (max-width: 374px) { .l-top { flex-wrap: wrap; } .l-top nav { margin-left: -10px; } }
 .shot { max-width: 1120px; margin: 96px auto 0; padding: 0 40px 120px; }
 .shot-frame { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; background: var(--pane); text-align: left; }
 .shot-frame > div { padding: 40px; }
@@ -366,7 +367,6 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .made-doc { max-height: 280px; overflow: hidden; margin-bottom: -20px; mask-image: linear-gradient(#000 70%, transparent); -webkit-mask-image: linear-gradient(#000 70%, transparent); }
 .made-doc .doc > :first-child { margin-top: 0; }
 .made .made-doc .output-doc h2 { font-size: 18px; margin-top: 0; }
-.made .chart-frame svg { min-width: 480px; }
 .msg-event { margin: 0; font-size: 15px; color: var(--soft); }
 .proposal-links { list-style: none; margin: 4px 0 0; padding: 0; font-size: 15px; overflow-wrap: anywhere; }
 .job-items td { overflow-wrap: anywhere; }
@@ -503,8 +503,11 @@ table.docs, table.steps, table.people { width: 100%; border-collapse: collapse; 
 .output-table td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; max-width: 480px; }
 .output-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .output-chart { margin: 0 0 16px; max-width: 760px; }
-.chart-frame { overflow-x: auto; }
-.chart-frame svg { display: block; width: 100%; min-width: 560px; height: auto; }
+/* the page holds a chart in two sizes; the one that fits its place shows */
+.chart-frame { container-type: inline-size; }
+.chart-frame svg { display: block; width: 100%; height: auto; }
+.chart-frame svg.narrow { display: none; max-width: 480px; }
+@container (max-width: 520px) { .chart-frame svg { display: none; } .chart-frame svg.narrow { display: block; } }
 .output-chart figcaption { color: var(--soft); font-size: 15px; margin-top: 8px; }
 .chart-data { margin-top: 16px; }
 .chart-data summary { cursor: pointer; color: var(--soft); font-size: 15px; margin-bottom: 12px; }
@@ -681,7 +684,13 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
 
 /* ---- phone: one column. The rail becomes a top bar; an opened source or output comes first, with Close */
 @media (max-width: 900px) {
-  .desk, .desk.has-side { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  /* the page is as wide as the screen and only moves up and down: nothing may be wider (check/shots.mjs refuses it) */
+  html, body, .main { overflow-x: clip; }
+  .main, .side { overflow-wrap: break-word; }
+  .thread, .side { overflow-x: hidden; overscroll-behavior-x: none; }
+  .table-wrap, .doc pre, .query { overscroll-behavior-x: contain; }
+  .doc pre, .query { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .desk, .desk.has-side { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   /* the project's name and the person side by side, the project's parts in a row below */
   .rail { position: relative; z-index: 5; height: auto; overflow: visible; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; border-right: 0; border-bottom: 1px solid var(--rule); padding: max(10px, env(safe-area-inset-top)) 12px 8px; }
   .rail .word { padding: 4px; margin-right: auto; }
@@ -690,8 +699,9 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .you { margin: 0; max-width: 45%; }
   .switch .pop { right: auto; width: min(320px, calc(100vw - 24px)); }
   .you .pop { left: auto; bottom: auto; top: calc(100% + 4px); width: 240px; }
-  .in-project .rail-nav { order: 3; width: 100%; flex-direction: row; gap: 0; justify-content: space-between; overflow-x: auto; scrollbar-width: none; }
+  .in-project .rail-nav { order: 3; width: 100%; flex-direction: row; gap: 0; justify-content: space-between; }
   .in-project .rail-nav .p { width: auto; flex: none; padding: 6px; font-size: 14px; }
+  @media (max-width: 374px) { .in-project .rail-nav .p { padding: 6px 3px; font-size: 12px; } }
   .main > .page { padding: 24px 16px 64px; }
   .desk.fill, .desk.fill.has-side, .desk.fill.panel-open:has(> .side.info) { display: flex; flex-direction: column; }
   .desk.fill .rail { flex: none; }
@@ -713,13 +723,37 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .shot-frame > div { padding: 24px; }
   .l-foot { padding: 24px 20px 40px; }
 }
+/* a table too wide for a phone: a block for each row, each value under its column's name */
+@media (max-width: 600px) {
+  table.stack, .stack tbody, .stack tr, .stack td { display: block; width: auto; min-width: 0; max-width: none; }
+  .stack thead { display: none; }
+  .stack tbody tr { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .stack tbody tr:first-child { border-top: 1px solid var(--rule); }
+  .made .stack tbody tr:last-child { border-bottom: 0; }
+  .answer .stack td, .doc .stack td, .output-table .stack td, .output-doc .stack td { padding: 0; border: 0; text-align: left; }
+  .stack td:empty { display: none; }
+  .stack td:first-child { font-weight: 600; }
+  .stack td + td { margin-top: 8px; }
+  .stack td + td::before { content: attr(data-label); display: block; font-size: 13px; color: var(--soft); }
+  .made .stack .cell.long { min-width: 0; }
+  /* in the conversation, only the first of those blocks: it fades like a document's opening */
+  .made .output-table:has(.stack) { max-height: 320px; overflow: hidden; margin-bottom: -20px; mask-image: linear-gradient(#000 70%, transparent); -webkit-mask-image: linear-gradient(#000 70%, transparent); }
+  .made .output-table:has(.stack) + .made-more { display: none; }
+  /* where the heads sort the table, they stay as a line of links */
+  .stack thead:has(a) { display: block; padding-bottom: 12px; }
+  .stack thead:has(a) tr { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .stack thead:has(a) tr::before { content: "Sort by"; font-size: 14px; color: var(--soft); }
+  .output-table .stack thead th { padding: 0; border: 0; }
+  .copy-row input, .limit-form select { font-size: 16px; }
+}
 @media (max-width: 760px) {
+  .msgs .sources thead { display: none; }
 
   .form-page h1, .page-title { font-size: 28px; }
   .page-title { margin-bottom: 32px; }
   .subtitle { margin: -20px 0 32px; }
-  .two-col { grid-template-columns: 1fr; gap: 48px; }
-  .split { grid-template-columns: 1fr; gap: 16px; }
+  .two-col { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+  .split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .block { padding: 32px 0; }
   .copy-row { flex-direction: column; }
   .copy-row input { flex: none; }
@@ -734,7 +768,7 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .members td[data-label="Role"] { color: var(--soft); font-size: 15px; }
   .members .actions-cell { text-align: left; padding-top: 8px; }
 
-  .project-grid { grid-template-columns: 1fr; gap: 48px; }
+  .project-grid { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .search { flex-direction: column; margin-bottom: 32px; }
   .search input { flex: none; }
   table.docs, .docs tbody, .docs tr, .docs td, table.people, .people tbody, .people tr, .people td { display: block; width: 100%; }

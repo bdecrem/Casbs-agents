@@ -44,7 +44,7 @@ Bart's standing instruction, from `../hilma/docs/no-ai-slop-design.md` (read it 
 ## Checking a change
 
 1. `node check/flow.mjs` must end with "all steps passed". Add a step for any new behaviour, especially anything about who may see or change what.
-2. For anything visible: `node check/shots.mjs <dir>`, then look at the screenshots at both widths and fix spacing, alignment and overflow before calling it done.
+2. For anything visible: `node check/shots.mjs <dir>`, then look at the screenshots at both widths and fix spacing, alignment and overflow before calling it done. It fails when anything on a phone (390 and 320 wide) is wider than the screen or slides sideways, or a field's text is under 16 px (an iPhone zooms in on it).
 3. If the landing page or the icon changed: `node check/assets.mjs`.
 
 ## Who asked for a change
@@ -102,6 +102,7 @@ To add a document to `/owners/docs`, put its Markdown file in `docs/plan/` and a
 Bart, Dec 15, 2026, after his first real project: "the split screen layout is bad. We should dump it OR have a widget to expand / collapse it", the sources were "presented in an overwhelming manner. It should be a single table with approve boxes in each row, and an affordance above or below to select-all and then bulk approve", "the steps in the plan and Sign Off on the plan ui are confusing", and the text box "should be pinned to the bottom of the viewport like Claude.ai". So:
 
 - The page fills the window (`layout({ fill: true })`): the project's name and the Overview button on top, the messages scroll in `#thread`, the box to write in is pinned below. Nothing floats over the messages, so the box needs no mask around it. Before the first message the box sits in the middle.
+- On a phone nothing moves sideways (Bart, 2026-12-15: "it should be locked to the viewport"), not even inside a box: a chart is drawn a second time at 360 wide (`drawChart(..., { narrow: true })`, the stylesheet shows the one that fits), a table too wide for a phone (`tooWide` in `lib/research/markdown.mjs`) becomes a block per row (`table.stack`). Never add `overflow-x: auto` or a `min-width` as the way to fit something there.
 - The overview (question, plan, jobs, conversations) is closed until opened with its button; the choice is in the cookie `casbs_agents_overview`, and `?open=info` opens it without the script. A source or an output opens in the same place. On a phone it covers the page.
 - Everything proposed in one turn is ONE table (`sourcesHtml`), grouped by `proposals.area`, one form to `POST .../chat/<cid>/sources` with `s<id>=1` per ticked row. When rows are approved and not collected, the button becomes "Collect N approved", which sends that as the person's message. The agent is told not to list the sources itself; if it does (a Markdown table with a "Sources" column), the table with the boxes takes that table's place (`aroundOwnList`). Never go back to a card with its own buttons per source. Paper searches and key requests are single decisions and stay cards.
 - A plan waiting for approval is shown whole at the end of the conversation with "Approve and start" (the app then sends "I approve the plan. Go ahead." for the person) or "Approve plan" when sources are already waiting. One word everywhere: approve, not sign off.
