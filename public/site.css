@@ -77,8 +77,14 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .rail .p { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 12px; border: 0; border-radius: 6px; background: none; color: var(--soft); font: inherit; text-align: left; cursor: pointer; }
 .rail .p:hover { color: var(--ink); text-decoration: none; background: var(--raise); }
 .rail .p[aria-current="page"] { background: var(--raise); color: var(--ink); }
-.rail .under { display: flex; flex-direction: column; gap: 2px; }
-.rail .under .p { padding-left: 28px; }
+/* the way to the page with all projects: small print, not one of the rows below it */
+.rail a.all, [data-theme="light"] .rail a.all { align-self: flex-start; margin: 0 12px 8px; font-size: 13px; color: var(--soft); text-decoration: underline; text-decoration-color: var(--faint); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.rail a.all:hover { color: var(--ink); text-decoration-color: currentColor; }
+/* the icon of a project's type: a thin drawing, quieter than the name beside it */
+.type-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+.rail .type-icon { opacity: .8; }
+.rail .projects .p, .rail .pop .p { gap: 10px; }
+.rail .new .i { width: 17px; height: 17px; stroke-width: 1.2; }
 .rail .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail .whose { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--faint); }
 .rail .i { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -291,6 +297,30 @@ fieldset.optional > .hint { margin: 0; padding: 4px 0 24px; font-size: 15px; }
 .subtitle { margin: -28px 0 40px; }
 .crumb { margin: 0 0 12px; font-size: 15px; }
 .two-col { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 64px; align-items: start; }
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
+.title-row .page-title { margin: 0; min-width: 0; }
+.title-row .button { flex: none; }
+.rows.projects .row { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 14px; row-gap: 2px; align-items: center; }
+.rows.projects .type-icon { color: var(--soft); stroke-width: 1; }
+.rows.projects .row-title { overflow-wrap: anywhere; }
+.rows.projects .muted { grid-column: 2; font-size: 14px; }
+/* new project: the three types in one list, the picked one filled with a tick */
+.new-project { max-width: 640px; }
+.new-project .page-title { margin-bottom: 28px; }
+.types { margin: 0 0 32px; padding: 0; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.type { position: relative; display: flex; align-items: center; gap: 18px; padding: 18px 20px; cursor: pointer; }
+.type + .type { border-top: 1px solid var(--rule); }
+.type .type-icon { color: var(--soft); stroke-width: .95; }
+.type-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.type-name { font-size: 16px; font-weight: 600; }
+.type-note { margin-left: 10px; font-size: 13px; font-weight: 400; color: var(--soft); white-space: nowrap; }
+.type-what { text-wrap: pretty; font-size: 14px; color: var(--soft); }
+.type-tick { flex: none; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.type:has(input:checked) { background: var(--raise); }
+.type:has(input:checked) .type-icon { color: var(--accent); }
+.type:has(input:checked) .type-tick { visibility: visible; }
+.type:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
+.not-ready { max-width: 520px; font-size: 17px; color: var(--soft); }
 .two-col h2 { font-size: 22px; margin-bottom: 16px; }
 .rows { list-style: none; margin: 0 0 24px; padding: 0; border-bottom: 1px solid var(--rule); }
 .row { border-top: 1px solid var(--rule); padding: 16px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }

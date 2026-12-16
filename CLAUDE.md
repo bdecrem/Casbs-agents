@@ -116,10 +116,18 @@ Bart, Dec 15, 2026, after his first real project: "the split screen layout is ba
 
 Bart, Dec 15, on a rail with small grey headings "Projects" and "You", a project's parts beside another project's name, and the three looks at the bottom: "i hate the eyebrow UI thing, NEVER EVER", "Library Output etc go UNDER the project", "a whole different project is shown as a PEER to Settings", "themes at the bottom are somehow displayed like they are super important". So (`rail()` in `lib/views.mjs`):
 
-- One thing at a time. Inside a project everything on the rail belongs to that project: its name on top opens the list to switch, Conversation, Library, Outputs, Decisions and Settings below. Another project's name never stands in that list. Outside a project: Projects, with their names under it.
+- One thing at a time. Inside a project everything on the rail belongs to that project: its name on top opens the list to switch, Conversation, Library, Outputs, Decisions and Settings below. Another project's name never stands in that list. Outside a project: the projects by name, and New project.
+- Bart, Dec 16: the names are not indented; "Projects should just be small print with a little underline, not treated like a button or part of the hierarchy". So "Projects" is a small underlined link to the page with all of them (`.rail a.all`), never a row with a fill, and the icons, the names and the plus of New project stand in one column under it.
 - What belongs to the person is behind their name at the bottom: Account, Teams, Site admin (the site's owners only), the look, Sign out. Nothing there is in the main list.
-- No small grey label above a group, here or on any page; a group that needs a name gets a real heading, and one that does not gets space. No coloured bar on the edge of the current item: a fill and darker ink. `flow.mjs` refuses both in the rail.
+- No small grey label above a group, here or on any page ("Projects" above is a link he asked for, not a precedent); a group that needs a name gets a real heading, and one that does not gets space. No coloured bar on the edge of the current item: a fill and darker ink. `flow.mjs` refuses both in the rail.
 - Pages do not repeat where you are: no breadcrumb with the person and the project (the rail says it), only the way up from a document or an output. The bar above the messages has the conversation's title, not the project's name.
+
+## The three types of project
+
+Bart, Dec 16: "we will have 3 TYPES of projects: Researcher, Fact Checker (a fact check agent we will build next) and Reporter (a newsletter agent we will build) and when you do New Project you pick one of those 3 types", each with "a simple icon/logo in the sidebar that's not HEAVY", left of the name.
+
+- `TYPES` in `lib/projects.mjs`, column `projects.type`, chosen at `/new` and not changed later. The icons are `TYPE_ICONS` in `lib/views.mjs`: one thin line (1.1 on a 16 grid), no fill, the colour of the text, quieter than the name. A new type gets one in the same hand. Use `typeIcon()` wherever a project is listed.
+- `ready: false` means the agent is not built: such a project can be started and has its page (which says so), members and settings; every other address under it answers 404 (`projectOf` in server.mjs). When an agent is built, set `ready: true`, give the type its own page in place of `projectPage` and its own parts in `rail()`, and the projects people already started carry on there.
 
 ## How the assistant talks
 

@@ -465,8 +465,8 @@ await step('owner pages: owners see them, everyone else gets 404', async () => {
   expect(lim.status === 404, `member set a limit: ${lim.status}`)
 })
 await step('create a project; an outsider gets 404 everywhere in it', async () => {
-  await O.get('/olga')
-  const r = await O.submit('/olga', { name: 'Harbour wages' })
+  await O.get('/new')
+  const r = await O.submit('/new', { type: 'researcher', name: 'Harbour wages' })
   expect(r.at === '/olga/harbour-wages' && has(r, 'Harbour wages') && has(r, 'Describe your project'), `ended at ${r.at}`)
   proj = r.at
   { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); pid = main.prepare("SELECT public_id FROM projects WHERE slug = 'harbour-wages'").get().public_id; main.close() }
@@ -499,8 +499,8 @@ await step('the project owner adds a team member; the member cannot change setti
   expect(d.status === 404, `member downloaded: ${d.status}`)
 })
 await step('only owners set the Claude model; a project owner who is not one cannot', async () => {
-  await M.get('/mo-member')
-  const own = await M.submit('/mo-member', { name: 'Mo alone' })
+  await M.get('/new')
+  const own = await M.submit('/new', { type: 'researcher', name: 'Mo alone' })
   const mine = own.at
   const x = await M.post(`${mine}/settings/claude`, { model: 'claude-fable-5-2', effort: 'max' })
   expect(x.status === 404, `member set the model on their own project: ${x.status}`)
@@ -1049,6 +1049,21 @@ await step('the sidebar: in a project only that project and its parts, other pro
   expect(!/<h\d/.test(rail), 'a heading label is back in the sidebar')
   const css = fs.readFileSync(new URL('../public/site.css', import.meta.url), 'utf8')
   expect(!/inset -?[1-9]px 0 0|border-left: [2-9]px solid var\(--accent/.test(css), 'a coloured edge bar is back')
+})
+await step('three types of project: the one picked is kept and has its icon; a type whose agent is not built has only its page and settings; another word is refused', async () => {
+  const f = await M.get('/new')
+  expect((f.html.match(/type="radio" name="type"/g) || []).length === 3 && ['Researcher', 'Fact Checker', 'Reporter'].every(x => has(f, x)), 'not the three types')
+  const nameless = await M.post('/new', { type: 'reporter', name: ' ' })
+  expect(nameless.status === 422 && /value="reporter" checked/.test(nameless.html), 'the picked type is lost when the name is missing')
+  expect((await M.post('/new', { type: 'spy', name: 'No such type' })).status === 422, 'an unknown type was taken')
+  const r = await M.submit('/new', { type: 'factchecker', name: 'Quay chapter' })
+  expect(r.at === '/mo-member/quay-chapter' && has(r, 'The Fact Checker agent is not ready yet.') && !has(r, 'name="text"'), `fact checker page: ${r.at}`)
+  expect((await M.post(`${r.at}/send`, { text: 'hello' })).status === 404 && (await M.get(`${r.at}/library`)).status === 404, 'a project without an agent has a conversation or a library')
+  const s = await M.get(`${r.at}/settings`)
+  expect(s.status === 200 && has(s, 'Delete project') && !has(s, 'Which model does each step'), 'settings of a project without an agent')
+  const home = await M.get('/mo-member'), side = home.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
+  expect((side.match(/class="type-icon"/g) || []).length === (side.match(/<span class="name">[^<]*<span class="visually-hidden">, /g) || []).length && side.includes(', Fact Checker'), 'a project in the sidebar has no icon')
+  await M.get(`${r.at}/settings`); await M.submit(`${r.at}/delete`, { confirm: 'Quay chapter' })
 })
 await step('the look: House by default, kept on the account across browsers, in a cookie when signed out; a source opens beside the conversation', async () => {
   const cv = proj + conv.slice(conv.indexOf('/chat/'))

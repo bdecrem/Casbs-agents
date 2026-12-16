@@ -136,7 +136,8 @@ for (const width of [1440, 390]) {
 
   // Researcher: Margaret (an owner) starts a project, talks, uploads, adds Daniel
   await shot(a, `30-projects-empty${w}`, '/projects')
-  await fill(a, '/projects', { name: 'Dock labour and seasonal wages' }, 'Start project')
+  await shot(a, `30-new-project${w}`, '/new')
+  await fill(a, '/new', { name: 'Dock labour and seasonal wages' }, 'Start project')
   const proj = new URL(a.url()).pathname
   await shot(a, `31-project-new${w}`)
   // wait until no answer is being written (the page polls and reloads itself when it ends)

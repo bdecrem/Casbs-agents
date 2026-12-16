@@ -324,6 +324,16 @@ route('GET', '/p/:pid(?<rest>(?:/[^/]+)*)', ctx => {
   throw new Moved(`${p.path}${ctx.params.rest.replace(m[0], m[1])}${ctx.url.search}`, 301)
 }, { signedIn: true })
 route('GET', '/owner(?<rest>/projects|/approvals)?', ctx => { ownerOnly(ctx); throw new Moved(`/owners${ctx.params.rest || ''}`, 301) }, { signedIn: true })
+route('GET', '/new', ctx => page(ctx, 200, rv.newProject(view(ctx))), { signedIn: true })
+route('POST', '/new', ctx => {
+  const name = projects.cleanName(ctx.form.name), type = String(ctx.form.type || '')
+  if (!Object.hasOwn(projects.TYPES, type)) throw new HttpError(422, 'Choose a type of project.')
+  if (!name) return page(ctx, 422, rv.newProject({ ...view(ctx), values: { type }, error: 'Give the project a name.' }))
+  const p = projects.createProject(ctx.user.id, name, type)
+  storeFor(p.public_id)
+  log('project created', p.public_id, type)
+  redirect(ctx.res, p.path)
+}, { signedIn: true })
 route('GET', '/(?<to>home|projects)', ctx => redirect(ctx.res, `/${ctx.user.handle}`), { signedIn: true })
 
 // -- owners only (everyone else: 404)
@@ -401,6 +411,7 @@ route('GET', '/static/(?<file>.+)', ctx => sendStatic(ctx.req, ctx.res, decodeUR
 // registered after every other route, so a word the site uses itself is never read as a person (lib/names.mjs).
 // Anything about a project someone is not in answers 404, the same as a project that does not exist.
 
+const WITHOUT_AGENT = new Set(['', 'settings', 'members', 'members/remove', 'leave', 'rename', 'delete'])
 // the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
 const projectOf = ctx => {
   const r = projects.resolveProject(ctx.user.id, ctx.params.person, ctx.params.project)
@@ -410,6 +421,8 @@ const projectOf = ctx => {
     throw new Moved(`${r.redirect}${rest ? `/${rest}` : ''}${ctx.url.search}`, ctx.req.method === 'POST' ? 308 : 301)
   }
   const p = r.project
+  // a type whose agent is not built yet has its page and its settings, and nothing else
+  if (!projects.TYPES[p.type].ready && !WITHOUT_AGENT.has(ctx.url.pathname.split('/').slice(3).join('/'))) throw new HttpError(404, 'not found')
   p.is_owner_of_project = p.owner_id === ctx.user.id
   return p
 }
@@ -453,6 +466,7 @@ const PANEL_COOKIE = 'casbs_agents_overview'
 const B = '/:person/:project'
 route('GET', B, ctx => {
   const p = projectOf(ctx)
+  if (!projects.TYPES[p.type].ready) return page(ctx, 200, rv.notReady({ ...view(ctx), project: p }))
   const last = storeFor(p.public_id).conversations()[0]
   if (last) return redirect(ctx.res, `${p.path}/chat/${last.id}`)
   projectPage(ctx, p, null)
@@ -817,10 +831,10 @@ route('GET', `${B}/settings/download`, ctx => {
   log('download', p.public_id, size)
 }, { signedIn: true })
 
-// a person's page: their projects as far as you are in them; your own also starts new projects
-function personPage(ctx, owner, status = 200, extra = {}) {
+// a person's page: their projects as far as you are in them
+function personPage(ctx, owner) {
   const self = owner.id === ctx.user.id
-  page(ctx, status, rv.person({ ...view(ctx), owner, projects: self ? projects.projectsOf(owner.id) : projects.visibleProjectsOf(owner.id, ctx.user.id), ...extra }))
+  page(ctx, 200, rv.person({ ...view(ctx), owner, projects: self ? projects.projectsOf(owner.id) : projects.visibleProjectsOf(owner.id, ctx.user.id) }))
 }
 route('GET', '/:person', ctx => {
   const h = ctx.params.person
@@ -832,16 +846,6 @@ route('GET', '/:person', ctx => {
   if (!visible(moved)) throw new HttpError(404, 'not found')
   throw new Moved(`/${moved.handle}`, 301)
 }, { signedIn: true })
-route('POST', '/:person', ctx => {
-  if (ctx.params.person !== ctx.user.handle) throw new HttpError(404, 'not found')
-  const name = projects.cleanName(ctx.form.name)
-  if (!name) return personPage(ctx, ctx.user, 422, { error: 'Give the project a name.' })
-  const p = projects.createProject(ctx.user.id, name)
-  storeFor(p.public_id)
-  log('project created', p.public_id)
-  redirect(ctx.res, p.path)
-}, { signedIn: true })
-
 
 // ---- helpers for handlers
 function page(ctx, status, htmlString, headers = {}) {
