@@ -604,6 +604,7 @@ body:has(> .desk.fill) { overflow: hidden; }
 .sources .what .sub { font-size: 13px; margin-top: 2px; }
 .sources .why { color: var(--soft); }
 .sources .state { color: var(--soft); font-size: 13px; }
+.sources .state .sub { font-size: 13px; margin-top: 2px; }
 .sources tr.proposed { cursor: pointer; }
 .sources tr.proposed:hover, .sources tr.proposed:has(input:checked) { background: var(--raise); }
 .sources tr.declined { opacity: .55; }
