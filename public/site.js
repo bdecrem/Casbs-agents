@@ -242,6 +242,13 @@ document.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => { if (window.scrollY < 400 && !document.hidden) location.reload(); else setTimeout(() => location.reload(), 30000) }, Number(r.dataset.reload) * 1000)
 })
 
+// - the two menus in the sidebar (the project switcher, the person's) close on a click elsewhere and on Escape
+document.addEventListener('click', e => { for (const m of document.querySelectorAll('.menu[open]')) if (!m.contains(e.target)) m.open = false })
+document.addEventListener('keydown', e => {
+  const m = e.key === 'Escape' && document.querySelector('.menu[open]')
+  if (m) { m.open = false; m.querySelector('summary').focus() }
+})
+
 // - the look switch (House, Light, Dark): the look changes at once and is saved with fetch; without the script the form
 //   is sent and the page comes back in the new look
 document.addEventListener('click', async e => {

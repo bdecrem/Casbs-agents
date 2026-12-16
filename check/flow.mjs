@@ -1038,6 +1038,17 @@ await step('addresses: words the site uses are refused, old addresses move, nobo
   const mine = await O.get('/olga')
   expect(mine.status === 301 && mine.location === '/olga-o', 'owner is not sent to the new handle')
 })
+await step('the sidebar: in a project only that project and its parts, other projects only in the switcher; teams, account and the look in the menu behind the name; no small labels, no edge bars', async () => {
+  const r = await O.get(proj + '/library')
+  const rail = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
+  const parts = [...rail.match(/<nav class="rail-nav"[\s\S]*?<\/nav>/)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1])
+  expect(parts.length === 5 && parts.every(h => h === proj || h.startsWith(`${proj}/`)), `not only this project: ${parts}`)
+  const you = rail.slice(rail.indexOf('class="menu you"'))
+  expect(['href="/account"', 'href="/teams"', 'data-look', 'action="/signout"'].every(x => you.includes(x) && rail.split(x).length === 2), 'something of the person is outside their menu')
+  expect(!/<h\d/.test(rail), 'a heading label is back in the sidebar')
+  const css = fs.readFileSync(new URL('../public/site.css', import.meta.url), 'utf8')
+  expect(!/inset -?[1-9]px 0 0|border-left: [2-9]px solid var\(--accent/.test(css), 'a coloured edge bar is back')
+})
 await step('the look: House by default, kept on the account across browsers, in a cookie when signed out; a source opens beside the conversation', async () => {
   const cv = proj + conv.slice(conv.indexOf('/chat/'))
   const first = await M.get(cv)

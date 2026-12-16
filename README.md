@@ -96,4 +96,4 @@ PDF text comes from `pdftotext` (poppler); a page with almost no words is listed
 
 ## Type and colour
 
-Instrument Sans and Source Serif 4 (SIL Open Font License), self-hosted from `public/fonts`. Three looks a person picks in the rail, kept on their account: House (the default: charcoal darkening toward the bottom, one copper accent), Light and Dark (one blue accent). Sources and outputs sit on a light paper page in every look.
+Instrument Sans and Source Serif 4 (SIL Open Font License), self-hosted from `public/fonts`. Three looks a person picks in the menu behind their name, kept on their account: House (the default: charcoal darkening toward the bottom, one copper accent), Light and Dark (one blue accent). Sources and outputs sit on a light paper page in every look.

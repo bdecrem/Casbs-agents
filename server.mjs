@@ -820,8 +820,7 @@ route('GET', `${B}/settings/download`, ctx => {
 // a person's page: their projects as far as you are in them; your own also starts new projects
 function personPage(ctx, owner, status = 200, extra = {}) {
   const self = owner.id === ctx.user.id
-  page(ctx, status, rv.person({ ...view(ctx), owner, projects: self ? projects.projectsOf(owner.id) : projects.visibleProjectsOf(owner.id, ctx.user.id),
-    teams: self ? teams.teamsOf(owner.id) : [], ...extra }))
+  page(ctx, status, rv.person({ ...view(ctx), owner, projects: self ? projects.projectsOf(owner.id) : projects.visibleProjectsOf(owner.id, ctx.user.id), ...extra }))
 }
 route('GET', '/:person', ctx => {
   const h = ctx.params.person
