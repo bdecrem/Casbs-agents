@@ -107,6 +107,7 @@ Bart, Dec 15, 2026, after his first real project: "the split screen layout is ba
 - A plan waiting for approval is shown whole at the end of the conversation with "Approve and start" (the app then sends "I approve the plan. Go ahead." for the person) or "Approve plan" when sources are already waiting. One word everywhere: approve, not sign off.
 - Claude's answer comes in several text blocks when it quotes the web, split in the middle of sentences: join them with `answerText()`, never with blank lines.
 - Steps taken by the assistant fold into "N steps" when there are more than three; links to outputs always show.
+- The conversation stays at its end ("the chat window keeps scrolling back to the top", Bart, Dec 15): on opening, while an answer is written, after a reload. Scrolling up lets go, scrolling down takes hold again (`held` in site.js), and a page that reloads while the person reads further up comes back where they were. Addresses end in `#end`, an empty element after the last message: never give the list of messages an id that an address names, because the browser then jumps to its top. `shots.mjs` stops when a send does not end at the bottom.
 - Enter sends, Shift+Enter is a new line; what is typed during an answer outlives the reload (sessionStorage). While a job runs the page looks every five seconds and shows its report when it comes.
 
 ## The question and the plan beside the conversation

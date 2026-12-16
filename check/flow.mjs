@@ -527,8 +527,8 @@ await step('only owners set the Claude model; a project owner who is not one can
 await step('a message to the assistant: answered, sent the way the plan token needs, metered', async () => {
   await O.get(proj)
   const r = await O.submit(`${proj}/send`, { text: 'Hello, I study harbour towns.' })
-  expect(/^\/olga\/harbour-wages\/chat\/\d+#msgs$/.test(r.at) && has(r, 'Tell me more') && has(r, 'Hello, I study harbour towns.'), `ended at ${r.at}: ${(r.html.match(/<section class="chat"[\s\S]{0,1500}/) || [''])[0]}`)
-  conv = r.at.replace('#msgs', '')
+  expect(/^\/olga\/harbour-wages\/chat\/\d+#end$/.test(r.at) && has(r, 'Tell me more') && has(r, 'Hello, I study harbour towns.'), `ended at ${r.at}: ${(r.html.match(/<section class="chat"[\s\S]{0,1500}/) || [''])[0]}`)
+  conv = r.at.replace('#end', '')
   const b = lastCall()
   expect(b.model === 'claude-fable-5-2' && b.output_config?.effort === 'high' && b.system.length === 2 && b.stream === true, 'request shape wrong')
   expect(b.messages[0].content.some(c => /Project: Harbour wages/.test(c.text)), 'opening context missing')
@@ -538,7 +538,7 @@ await step('a message to the assistant: answered, sent the way the plan token ne
 await step('a turn with a tool, by the page\'s script: the send returns at once, the answer is read as it is written', async () => {
   await O.get(conv)
   const r = await O.post(`${conv}/send`, { text: 'Please write the question down.' }, { Accept: 'application/json' })
-  expect(r.status === 200 && r.headers.get('content-type').includes('application/json') && JSON.parse(r.html).url === `${conv}#msgs`, `send answered ${r.status} ${r.html.slice(0, 200)}`)
+  expect(r.status === 200 && r.headers.get('content-type').includes('application/json') && JSON.parse(r.html).url === `${conv}#end`, `send answered ${r.status} ${r.html.slice(0, 200)}`)
   const seen = []
   for (let i = 0; i < 300; i++) { const a = JSON.parse((await O.get(`${conv}/live`)).html); if (!a.answering) break; seen.push(a); await new Promise(x => setTimeout(x, 20)) }
   expect(seen.length && seen.every(a => a.by === 'Olga Owner'), 'the answer was not there to read while it was written')

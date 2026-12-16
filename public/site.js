@@ -35,19 +35,45 @@ const el = (tag, cls, t) => { const x = document.createElement(tag); if (cls) x.
 document.addEventListener('DOMContentLoaded', () => {
   for (const x of document.querySelectorAll('.js-only')) x.hidden = false
   for (const x of document.querySelectorAll('.no-js')) x.hidden = true
-  const msgs = document.getElementById('msgs')
   const live = document.querySelector('[data-live]')
   const thread = document.getElementById('thread')
-  // where to start reading: what the address names, the answer being written, sources that wait for the person, or the
-  // last message
-  const named = location.hash.length > 1 && location.hash !== '#msgs' && document.getElementById(location.hash.slice(1))
-  if (named && thread && thread.contains(named)) named.scrollIntoView({ block: 'start' })
-  else if (live) live.scrollIntoView({ block: 'end' })
-  else if (msgs && msgs.lastElementChild) {
-    const said = [...msgs.querySelectorAll(':scope > .msg-person, :scope > .msg-event')].pop()
-    const todo = [...msgs.querySelectorAll(':scope > .sources')].filter(x => x.querySelector('.approve, .collect') && (!said || said.compareDocumentPosition(x) & 4)).pop()
-    ;(todo || msgs.lastElementChild).scrollIntoView({ block: 'start' })
+  // The conversation stays at its end: when the page opens, while an answer is written, and when anything changes size.
+  // Scrolling up lets go of the end; scrolling back down takes hold of it again. Two exceptions: an address that names a
+  // source opens at that source, and a page that reloads while the person reads further up comes back where they were.
+  const place = `place:${location.pathname}`
+  let held = true
+  if (thread) {
+    const end = () => { thread.scrollTop = thread.scrollHeight }
+    const gap = () => thread.scrollHeight - thread.clientHeight - thread.scrollTop
+    let kept = null, last = 0, opened = false
+    try { kept = sessionStorage.getItem(place); sessionStorage.removeItem(place) } catch {}
+    const named = location.hash.length > 1 && location.hash !== '#end' && document.getElementById(location.hash.slice(1))
+    const start = () => {
+      if (kept !== null) { held = false; thread.scrollTop = Number(kept) }
+      else if (named && thread.contains(named)) { held = false; named.scrollIntoView({ block: 'start' }) }
+      else end()
+      last = thread.scrollTop
+    }
+    start()
+    const ready = () => { if (!opened) { start(); opened = true } }
+    if (document.readyState === 'complete') ready(); else window.addEventListener('load', ready)
+    thread.addEventListener('scroll', () => {
+      const top = thread.scrollTop
+      if (gap() < 60) held = true
+      else if (opened && top < last - 1) held = false
+      last = top
+    }, { passive: true })
+    for (const kind of ['wheel', 'touchstart']) thread.addEventListener(kind, () => { opened = true }, { passive: true })
+    if (window.ResizeObserver) {
+      const sizes = new ResizeObserver(() => { if (held) end() })
+      sizes.observe(thread)
+      for (const x of thread.children) sizes.observe(x)
+    }
+    // approving sources brings the same page back: stay at the table
+    thread.addEventListener('submit', e => { if (!e.defaultPrevented && e.target.matches('[data-sources]')) keepPlace() })
   }
+  const keepPlace = () => { try { sessionStorage.setItem(place, String(Math.round(thread.scrollTop))) } catch {} }
+  const reload = () => { if (!held) keepPlace(); if (location.hash) history.replaceState(history.state, '', location.pathname + location.search); location.reload() }
   if (!window.fetch) return
   const text = document.querySelector('textarea[name="text"]')
   if (text) text.addEventListener('keydown', e => {
@@ -102,7 +128,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const key = JSON.stringify(a.parts)
       if (key === shown) return
       shown = key
-      const near = thread.clientHeight + thread.scrollTop >= thread.scrollHeight - 200
       steps.replaceChildren(...a.parts.filter(p => p.t === 'step').map(p => el('li', '', p.d)))
       const paras = a.parts.filter(p => p.t === 'text').flatMap(p => p.d.split(/\n{2,}/)).filter(t => t.trim())
       answer.replaceChildren(...paras.map(t => el('p', '', t)))
@@ -110,14 +135,13 @@ document.addEventListener('DOMContentLoaded', () => {
       let e = live.querySelector('.msg-error')
       if (err && !e) { e = el('p', 'msg-error'); wait.before(e) }
       if (e) e.textContent = err ? err.d : ''
-      if (near) live.scrollIntoView({ block: 'end' })
     }
     const poll = async () => {
       try {
         const res = await fetch(live.dataset.live, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
         if (res.ok) {
           const a = await res.json()
-          if (!a.answering) { location.hash = 'msgs'; location.reload(); return }
+          if (!a.answering) { reload(); return }
           show(a)
         }
       } catch { /* try again */ }
@@ -133,7 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const look = async () => {
       try {
         const res = await fetch(watch.dataset.watch, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
-        if (res.ok) { const a = await res.json(); if (a.answering || String(a.last) !== watch.dataset.last) { location.reload(); return } }
+        if (res.ok) { const a = await res.json(); if (a.answering || String(a.last) !== watch.dataset.last) { reload(); return } }
       } catch { /* try again */ }
       setTimeout(look, 5000)
     }

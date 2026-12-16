@@ -503,7 +503,7 @@ async function sendHandler(ctx) {
   if (!text) return finish(ctx, back, 'Write a message first.')
   if (!connected()) return finish(ctx, back, 'The assistant is not connected on this server yet.')
   const refused = startTurn(p, ctx.user, cid, text)
-  finish(ctx, `${back}#msgs`, refused)
+  finish(ctx, `${back}#end`, refused)
 }
 route('POST', `${B}/send`, sendHandler, { signedIn: true })
 route('POST', `${B}/chat/:cid/send`, sendHandler, { signedIn: true })
@@ -526,7 +526,7 @@ async function takeIn(ctx, p, files, fromChat) {
   if (!files.length) return finish(ctx, back, 'Choose one or more files first.')
   const r = await ingest(store, files, ctx.user.name)
   log('upload', p.public_id, files.length)
-  if (fromChat && connected()) return finish(ctx, `${back}#msgs`, startTurn(p, ctx.user, cid, `I added ${plural(files.length, 'file')} to the library: ${files.map(f => f.filename).join(', ').slice(0, 1500)}.`))
+  if (fromChat && connected()) return finish(ctx, `${back}#end`, startTurn(p, ctx.user, cid, `I added ${plural(files.length, 'file')} to the library: ${files.map(f => f.filename).join(', ').slice(0, 1500)}.`))
   finish(ctx, back, r.summary)
 }
 const uploadHandler = (ctx, fromChat) => takeIn(ctx, projectOf(ctx), (ctx.files || []).filter(f => f.field === 'files'), fromChat)
@@ -630,7 +630,7 @@ route('POST', `${B}/plan/sign`, ctx => {
   store.addNote(`${ctx.user.name} approved the plan.`)
   // the work goes on from here by itself, unless sources are already waiting for the person
   const waits = cid && store.proposals(cid).some(s => s.kind !== 'key' && !s.spec && s.status === 'proposed')
-  if (cid && connected() && !waits && store.conversation(cid)) return finish(ctx, `${back}#msgs`, startTurn(p, ctx.user, cid, 'I approve the plan. Go ahead.'))
+  if (cid && connected() && !waits && store.conversation(cid)) return finish(ctx, `${back}#end`, startTurn(p, ctx.user, cid, 'I approve the plan. Go ahead.'))
   done(ctx, back, 'The plan is approved.')
 }, { signedIn: true })
 

@@ -116,7 +116,9 @@ for (const width of [1440, 390]) {
   await shot(a, `31-project-new${w}`)
   // wait until no answer is being written (the page polls and reloads itself when it ends)
   const settled = async () => { for (let i = 0; i < 120; i++) { await new Promise(r => setTimeout(r, 250)); try { if (await a.evaluate(() => document.readyState === 'complete' && !document.querySelector('[data-live]'))) return } catch {} } }
-  const say = async text => { await a.fill('textarea[name="text"]', text); await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Send")')]); await settled() }
+  const say = async text => { await a.fill('textarea[name="text"]', text); await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Send")')]); await settled()
+    const gap = await a.evaluate(() => { const t = document.getElementById('thread'); return t.scrollHeight - t.clientHeight - t.scrollTop })
+    if (gap > 4) throw new Error(`the conversation is not at its end after "${text}": ${gap} px above it`) }
   await say('I study how dockers in harbour towns were paid compared with farm hands, 1890 to 1910.')
   await say('Yes. Please write the question down.')
   await say('Now write a plan.')
