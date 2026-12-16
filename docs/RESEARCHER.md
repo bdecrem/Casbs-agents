@@ -1,8 +1,6 @@
 # Researcher
 
-Scope for the first app in the suite of casbs-agents, which are designed to help researchers do excellent and high quality research. Written 2026-12-11 for Bart, Luke and the Claude Code agents building
-from it. Anything Bart said is quoted or attributed to him. Everything else marked "Proposed:" is a suggestion
-for Bart and Luke to accept or change.
+This doc scopes Researcher, the first app in CASBS Agents, a suite of tools that help researchers do excellent research. We wrote it on 2026-12-11 for Bart, Luke, and the Claude Code agents that build from it. We quote Bart's words or attribute them to him. Anything marked "Proposed:" is a suggestion for Bart and Luke to accept or change.
 
 The plan has three steps, done in order, and this doc has a part for each:
 
