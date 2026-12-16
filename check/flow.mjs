@@ -1063,6 +1063,8 @@ await step('three types of project: the one picked is kept and has its icon; a t
   expect(s.status === 200 && has(s, 'Delete project') && !has(s, 'Which model does each step'), 'settings of a project without an agent')
   const home = await M.get('/mo-member'), side = home.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
   expect((side.match(/class="type-icon"/g) || []).length === (side.match(/<span class="name">[^<]*<span class="visually-hidden">, /g) || []).length && side.includes(', Fact Checker'), 'a project in the sidebar has no icon')
+  const sheet = fs.readFileSync(new URL('../public/site.css', import.meta.url), 'utf8')
+  expect(/<a class="all" href="[^"]+"[^>]*>Projects<\/a>/.test(side) && !side.includes('class="under"') && !/\.rail \.(?:under|projects)[^{]*\{[^}]*padding-left/.test(sheet), 'the projects in the sidebar are indented, or Projects is a row again')
   await M.get(`${r.at}/settings`); await M.submit(`${r.at}/delete`, { confirm: 'Quay chapter' })
 })
 await step('the look: House by default, kept on the account across browsers, in a cookie when signed out; a source opens beside the conversation', async () => {
