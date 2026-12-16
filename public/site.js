@@ -346,6 +346,11 @@ document.addEventListener('click', e => {
   e.preventDefault()
   openPane(a.getAttribute('data-pane'), true).catch(() => { location.href = a.href })
 })
+// an output shown in the conversation opens beside it from anywhere on it, not only its title
+document.addEventListener('click', e => {
+  const made = e.target.closest && e.target.closest('[data-made]')
+  if (made && !e.target.closest('a, button') && !String(getSelection())) made.querySelector('h3 a').click()
+})
 window.addEventListener('popstate', () => { if (document.querySelector('.desk > .side')) openPane(location.href, false).catch(() => location.reload()) })
 
 // - "Talk about this" beside the question and the plan (a link with data-say): puts the words in the message box and the

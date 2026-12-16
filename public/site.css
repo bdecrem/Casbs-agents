@@ -354,6 +354,19 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .msg-steps { list-style: none; margin: -8px 0 0; padding: 0; font-size: 15px; color: var(--soft); }
 .msg-steps:empty { display: none; }
 .msg-steps li + li { margin-top: 2px; }
+/* an output where it was made: on paper, like everywhere an output is shown */
+.made { border: 1px solid var(--paper-rule); border-radius: 12px; padding: 20px 24px; overflow: hidden; cursor: pointer; font-size: 15px; }
+.made h3 { font-size: 16px; margin: 0 0 16px; }
+.made h3 a { color: var(--paper-ink); }
+.made .output-chart, .made .output-table { margin: 0; max-width: none; }
+.made .cell { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.made .cell.long { min-width: 220px; }
+.made .output-table tbody tr:last-child td { border-bottom: 0; }
+.made-more { margin: 8px 0 0; color: var(--soft); font-size: 14px; }
+.made-doc { max-height: 280px; overflow: hidden; margin-bottom: -20px; mask-image: linear-gradient(#000 70%, transparent); -webkit-mask-image: linear-gradient(#000 70%, transparent); }
+.made-doc .doc > :first-child { margin-top: 0; }
+.made .made-doc .output-doc h2 { font-size: 18px; margin-top: 0; }
+.made .chart-frame svg { min-width: 480px; }
 .msg-event { margin: 0; font-size: 15px; color: var(--soft); }
 .proposal-links { list-style: none; margin: 4px 0 0; padding: 0; font-size: 15px; overflow-wrap: anywhere; }
 .job-items td { overflow-wrap: anywhere; }
