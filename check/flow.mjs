@@ -879,6 +879,18 @@ await step('"Talk about this": a link that opens the conversation with the messa
   const odd = await M.get(`${conv}?say=constructor`)
   expect(/<textarea id="f-text"[^>]*><\/textarea>/.test(odd.html), 'an unknown say filled the box')
 })
+await step('the history for Claude: thinking written under another model, instructions or tools is left out; words and later thinking stay', async () => {
+  const { storeFor, closeStore } = await import('../lib/research/store.mjs')
+  const s = storeFor('historytest1')
+  s.db.prepare("INSERT INTO conversations (started_by, created_at) VALUES ('Ann Old', '2026-12-01T00:00:00Z')").run()
+  const said = t => s.addMessage(1, { role: 'user', kind: 'said', content: [{ type: 'text', text: t }] })
+  const answer = (t, setup) => s.addMessage(1, { role: 'assistant', kind: 'reply', setup, content: [{ type: 'thinking', thinking: '', signature: t }, { type: 'text', text: t }] })
+  said('a'); answer('one'); said('b'); answer('two', 'old'); said('c'); answer('three', 'new'); said('d')
+  const shape = setup => s.history(1, setup).map(m => m.content.map(b => b.type[1] === 'h' ? '*' : b.text).join('')).join(' ')
+  expect(shape('new') === 'a one b two c *three d', `after a change: ${shape('new')}`)
+  expect(shape('newer') === 'a one b two c three d', `all from before: ${shape('newer')}`)
+  closeStore('historytest1')
+})
 await step('an older project file without the decision log opens, keeps everything, and gains the log', async () => {
   const { MIGRATIONS, storeFor, closeStore } = await import('../lib/research/store.mjs')
   const old = 'oldproject01'
@@ -892,7 +904,7 @@ await step('an older project file without the decision log opens, keeps everythi
   const before = JSON.stringify([db.prepare('SELECT * FROM meta').all(), db.prepare('SELECT * FROM conversations').all(), db.prepare('SELECT * FROM messages').all()])
   db.close()
   const s = storeFor(old)
-  const after = JSON.stringify([s.db.prepare('SELECT * FROM meta').all(), s.db.prepare('SELECT * FROM conversations').all(), s.db.prepare('SELECT * FROM messages').all()])
+  const after = JSON.stringify([s.db.prepare('SELECT * FROM meta').all(), s.db.prepare('SELECT * FROM conversations').all(), s.db.prepare('SELECT * FROM messages').all().map(({ setup, ...m }) => m)])   // setup: a column added since
   expect(before === after, 'the upgrade changed what was there')
   expect(s.db.prepare('PRAGMA user_version').get().user_version === MIGRATIONS.length && s.decisions().length === 0, 'the decision log was not added')
   s.replacePlan('- A new plan.', 'Ann Old')

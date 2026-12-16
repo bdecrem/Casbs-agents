@@ -110,6 +110,12 @@ Bart, Dec 15, 2026, after his first real project: "the split screen layout is ba
 - The conversation stays at its end ("the chat window keeps scrolling back to the top", Bart, Dec 15): on opening, while an answer is written, after a reload. Scrolling up lets go, scrolling down takes hold again (`held` in site.js), and a page that reloads while the person reads further up comes back where they were. Addresses end in `#end`, an empty element after the last message: never give the list of messages an id that an address names, because the browser then jumps to its top. `shots.mjs` stops when a send does not end at the bottom.
 - Enter sends, Shift+Enter is a new line; what is typed during an answer outlives the reload (sessionStorage). While a job runs the page looks every five seconds and shows its report when it comes.
 
+## How the assistant talks
+
+Bart, Dec 15, on an answer that ended in "Three decisions for you: 1. Leave documents 13-22 out ... 2. Leave the duplicates (25 and 29) out as well? 3. ...": "this communication is ANNOYING and PEDANTIC and UNCLEAR". It made the person do the assistant's job and pointed at numbers nobody had seen. The section "Deciding and asking" in SYSTEM (`lib/research/agent.mjs`) is the answer: housekeeping is decided and done, at most one question and only one that changes the findings, sources by name and never by number, two to five sentences. Hold any change to the instructions or to a tool's note to it.
+
+Changing SYSTEM, a tool's text or a project's model in the middle of a conversation: Claude's saved thinking is bound to all three, and Fable 5.2 answers 400 when one changed. Each answer is stored with the setup it was written under (`messages.setup`), and `history()` leaves out the thinking from before the last change. So these can be changed at any time; never send older thinking along.
+
 ## The question and the plan beside the conversation
 
 - Luke, Dec 15, 2026: the two fold (`<details open>`, no state kept), each has "Talk about this", and the plan marks each line the assistant named as a step: done, now, or still to come (round marks since Bart, the same day, found the check boxes confusing: they looked like something to tick).
