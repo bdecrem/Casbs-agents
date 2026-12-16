@@ -443,10 +443,13 @@ function openOf(ctx, p, store) {
 function projectPage(ctx, p, conv, status = 200, extra = {}) {
   const store = storeFor(p.public_id)
   if (conv) extra = { open: openOf(ctx, p, store), ...extra }
+  // the overview beside the conversation is closed until the person opens it; the page's script keeps that in a cookie
+  const panel = ctx.url.searchParams.get('open') === 'info' || readCookies(ctx.req)[PANEL_COOKIE] === 'open'
   page(ctx, status, rv.project({ ...view(ctx), project: p, setup: store.setup(), counts: store.counts(), conversations: store.conversations(), conv,
     messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], store, connected: connected(),
-    live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, jobs: jobsView(p), say: String(ctx.url.searchParams.get('say') || ''), ...extra }))
+    live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, jobs: jobsView(p), say: String(ctx.url.searchParams.get('say') || ''), panel, ...extra }))
 }
+const PANEL_COOKIE = 'casbs_agents_overview'
 const B = '/:person/:project'
 route('GET', B, ctx => {
   const p = projectOf(ctx)
@@ -509,7 +512,7 @@ route('GET', `${B}/chat/:cid/live`, ctx => {
   const p = projectOf(ctx)
   const c = conversationOf(storeFor(p.public_id), ctx.params.cid)
   const a = liveOf(`${p.public_id}:${c.id}`)
-  sendJson(ctx, 200, a ? { answering: true, by: a.by, parts: a.parts } : { answering: false })
+  sendJson(ctx, 200, a ? { answering: true, by: a.by, parts: a.parts } : { answering: false, last: storeFor(p.public_id).messages(c.id).at(-1)?.id || 0 })
 }, { signedIn: true })
 
 // uploads: from the conversation (the assistant then reports on them) or from the library page. The page's script
@@ -573,6 +576,22 @@ route('POST', `${B}/sources/:sid/(?<act>approve|decline)`, ctx => {
   store.addNote(`${ctx.user.name} ${approve ? 'approved' : 'declined'} the proposed source "${s.title}" (id ${s.id}).`)
   redirect(ctx.res, back)
 }, { signedIn: true })
+// the sources ticked in a conversation's table, approved together (fields s<id>=1); what was left is told to the agent
+route('POST', `${B}/chat/:cid/sources`, ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const c = conversationOf(store, ctx.params.cid)
+  const table = /^\d+$/.test(ctx.form.table || '') ? `#sources-${ctx.form.table}` : ''
+  const back = `${p.path}/chat/${c.id}${table}`
+  const ids = new Set(Object.keys(ctx.form).map(k => /^s(\d+)$/.exec(k)?.[1]).filter(Boolean).map(Number))
+  const all = store.proposals(c.id).filter(s => s.kind !== 'key' && !s.spec && s.status === 'proposed')
+  const done_ = all.filter(s => ids.has(s.id) && store.decideProposal(s.id, true, ctx.user.name))
+  if (!done_.length) return done(ctx, back, 'Tick the sources you want first.')
+  const name = s => `"${s.title}" (id ${s.id})`
+  const left = all.filter(s => !ids.has(s.id))
+  store.addNote(`${ctx.user.name} approved ${done_.length === 1 ? 'the proposed source' : `${done_.length} proposed sources:`} ${done_.map(name).join(', ')}.${left.length ? ` Not approved so far: ${left.map(name).join(', ')}.` : ''}`)
+  redirect(ctx.res, back)
+}, { signedIn: true })
 // a key the agent asked for (ask_for_key): kept in the accounts database, never shown again but for its last four
 // characters, never logged, never sent to the model (its note says only that a key was added)
 route('POST', `${B}/keys/(?<sid>\\d+)`, ctx => {
@@ -608,8 +627,11 @@ route('POST', `${B}/plan/sign`, ctx => {
   if (!store.setup().plan) throw new HttpError(404, 'not found')
   const cid = Number(back.slice(p.path.length).match(/^\/chat\/(\d+)$/)?.[1]) || null
   store.signPlan(ctx.user.name, { conversation_id: cid && store.conversation(cid) ? cid : null })
-  store.addNote(`${ctx.user.name} signed off on the plan.`)
-  done(ctx, back, 'You signed off on the plan.')
+  store.addNote(`${ctx.user.name} approved the plan.`)
+  // the work goes on from here by itself, unless sources are already waiting for the person
+  const waits = cid && store.proposals(cid).some(s => s.kind !== 'key' && !s.spec && s.status === 'proposed')
+  if (cid && connected() && !waits && store.conversation(cid)) return finish(ctx, `${back}#msgs`, startTurn(p, ctx.user, cid, 'I approve the plan. Go ahead.'))
+  done(ctx, back, 'The plan is approved.')
 }, { signedIn: true })
 
 // the library and the reader

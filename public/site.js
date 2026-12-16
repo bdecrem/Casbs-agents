@@ -37,18 +37,46 @@ document.addEventListener('DOMContentLoaded', () => {
   for (const x of document.querySelectorAll('.no-js')) x.hidden = true
   const msgs = document.getElementById('msgs')
   const live = document.querySelector('[data-live]')
-  // on a phone, a source or output opened beside the conversation comes first: leave the page at its top
-  const paneFirst = document.querySelector('.desk > .side.paper') && matchMedia('(max-width: 900px)').matches
-  if (paneFirst) {}
+  const thread = document.getElementById('thread')
+  // where to start reading: what the address names, the answer being written, sources that wait for the person, or the
+  // last message
+  const named = location.hash.length > 1 && location.hash !== '#msgs' && document.getElementById(location.hash.slice(1))
+  if (named && thread && thread.contains(named)) named.scrollIntoView({ block: 'start' })
   else if (live) live.scrollIntoView({ block: 'end' })
-  else if (msgs && msgs.lastElementChild) msgs.lastElementChild.scrollIntoView({ block: 'start' })
+  else if (msgs && msgs.lastElementChild) {
+    const said = [...msgs.querySelectorAll(':scope > .msg-person, :scope > .msg-event')].pop()
+    const todo = [...msgs.querySelectorAll(':scope > .sources')].filter(x => x.querySelector('.approve, .collect') && (!said || said.compareDocumentPosition(x) & 4)).pop()
+    ;(todo || msgs.lastElementChild).scrollIntoView({ block: 'start' })
+  }
   if (!window.fetch) return
   const text = document.querySelector('textarea[name="text"]')
   if (text) text.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); text.form.requestSubmit() }
+    // Enter sends and Shift+Enter makes a new line; on a touch keyboard Enter is a new line
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
+    if (!(e.metaKey || e.ctrlKey) && matchMedia('(pointer: coarse)').matches) return
+    e.preventDefault()
+    if (text.value.trim() && !text.form.querySelector('.send').disabled) text.form.requestSubmit()
   })
-  const lock = () => { for (const b of document.querySelectorAll('form[data-send] button, form[data-parts] button')) b.disabled = true }
-  const unlock = () => { for (const b of document.querySelectorAll('form[data-send] button, form[data-parts] button')) b.disabled = false }
+  // what is typed while an answer is being written outlives the page's reload
+  const draft = `draft:${location.pathname}`
+  const keep = v => { try { v ? sessionStorage.setItem(draft, v) : sessionStorage.removeItem(draft) } catch {} }
+  if (text) {
+    const grow = () => { if (window.CSS && CSS.supports('field-sizing', 'content')) return; text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px` }
+    try { if (!text.value) text.value = sessionStorage.getItem(draft) || '' } catch {}
+    text.addEventListener('input', () => { keep(text.value); grow() })
+    grow()
+    text.form.addEventListener('click', e => { if (!e.target.closest('button')) text.focus() })
+    if (!text.value && matchMedia('(pointer: fine)').matches) text.focus({ preventScroll: true })
+  }
+  // "Add files": choosing the files uploads them
+  const attach = document.querySelector('[data-attach]'), files = document.getElementById('f-files')
+  if (attach && files) {
+    attach.addEventListener('click', () => files.click())
+    files.addEventListener('change', () => { if (files.files.length) files.form.requestSubmit() })
+  }
+  const SENDS = 'form[data-send] button, form[data-parts] button, button[data-lock]'
+  const lock = () => { for (const b of document.querySelectorAll(SENDS)) b.disabled = true }
+  const unlock = () => { for (const b of document.querySelectorAll(SENDS)) b.disabled = false }
 
   for (const form of document.querySelectorAll('form[data-send]')) {
     form.addEventListener('submit', async e => {
@@ -60,6 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const res = await fetch(form.action, { method: 'POST', body: new URLSearchParams(data), headers: { Accept: 'application/json' }, credentials: 'same-origin' })
         const j = await res.json()
+        if ('write' in form.dataset) keep('')
         goTo(j.url)
       } catch { unlock(); form.submit() }
     })
@@ -73,7 +102,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const key = JSON.stringify(a.parts)
       if (key === shown) return
       shown = key
-      const near = window.innerHeight + window.scrollY >= document.body.scrollHeight - 200
+      const near = thread.clientHeight + thread.scrollTop >= thread.scrollHeight - 200
       steps.replaceChildren(...a.parts.filter(p => p.t === 'step').map(p => el('li', '', p.d)))
       const paras = a.parts.filter(p => p.t === 'text').flatMap(p => p.d.split(/\n{2,}/)).filter(t => t.trim())
       answer.replaceChildren(...paras.map(t => el('p', '', t)))
@@ -96,6 +125,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     lock()
     setTimeout(poll, 300)
+  }
+
+  // a job is running and will report here when it ends: look every few seconds, and show the report when it comes
+  const watch = document.querySelector('[data-watch]')
+  if (watch) {
+    const look = async () => {
+      try {
+        const res = await fetch(watch.dataset.watch, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
+        if (res.ok) { const a = await res.json(); if (a.answering || String(a.last) !== watch.dataset.last) { location.reload(); return } }
+      } catch { /* try again */ }
+      setTimeout(look, 5000)
+    }
+    setTimeout(look, 5000)
   }
 
   for (const form of document.querySelectorAll('form[data-parts]')) {
@@ -232,6 +274,41 @@ const openPane = async (url, push) => {
   if (push) history.pushState({ pane: true }, '', url.replace(/[?&]open=none$/, ''))
   if (matchMedia('(max-width: 900px)').matches) next.scrollIntoView({ block: 'start' })
 }
+// - the overview beside the conversation opens and closes; the choice is kept in a cookie so the next page comes that way
+document.addEventListener('click', async e => {
+  const a = e.target.closest && e.target.closest('a[data-panel]')
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return
+  e.preventDefault()
+  const desk = document.querySelector('.desk'), button = document.querySelector('.panel-toggle')
+  const reading = desk.querySelector(':scope > .side.paper')      // a source is open there: the overview takes its place
+  if (reading && window.fetch) { try { await openPane(`${location.pathname}?open=none`, true) } catch { location.href = `${location.pathname}?open=info`; return } }
+  const open = reading ? true : !desk.classList.contains('panel-open')
+  desk.classList.toggle('panel-open', open)
+  button.setAttribute('aria-expanded', String(open))
+  document.cookie = `casbs_agents_overview=${open ? 'open' : 'closed'}; path=/; max-age=31536000; samesite=lax`
+  if (!open) button.focus({ preventScroll: true })
+})
+// - the table of proposed sources: a click anywhere on a row ticks it, "Select all" ticks every row still open, and the
+//   button says how many it approves
+const countPicks = form => {
+  const boxes = [...form.querySelectorAll('tbody input[type="checkbox"]')], n = boxes.filter(b => b.checked).length
+  const all = form.querySelector('[data-all]'), label = form.querySelector('[data-n]')
+  if (all) { all.checked = n > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length }
+  if (label) label.textContent = n || 'selected'
+}
+document.addEventListener('change', e => {
+  const form = e.target.closest && e.target.closest('form[data-sources]')
+  if (!form) return
+  if (e.target.matches('[data-all]')) for (const b of form.querySelectorAll('tbody input[type="checkbox"]')) b.checked = e.target.checked
+  countPicks(form)
+})
+document.addEventListener('click', e => {
+  const row = e.target.closest && e.target.closest('form[data-sources] tr.proposed')
+  if (!row || e.target.closest('a, input') || String(getSelection())) return
+  row.querySelector('input').click()
+})
+document.addEventListener('DOMContentLoaded', () => { document.documentElement.classList.add('js'); document.querySelectorAll('form[data-sources]').forEach(countPicks) })
+
 document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[data-pane]')
   if (!a || !window.fetch || e.metaKey || e.ctrlKey || e.shiftKey) return
@@ -252,7 +329,9 @@ document.addEventListener('click', e => {
   const say = a.getAttribute('data-say')
   const now = t.value.replace(/\s+$/, '')
   if (!now.includes(say)) t.value = now ? `${now}\n\n${say} ` : `${say} `
-  t.scrollIntoView({ block: 'center' })
+  t.dispatchEvent(new Event('input', { bubbles: true }))
+  // on a phone the overview covers the box: close it
+  if (a.closest('.side') && matchMedia('(max-width: 900px)').matches) document.querySelector('.side a[data-panel]').click()
   toEnd(t)
 })
 document.addEventListener('DOMContentLoaded', () => {
