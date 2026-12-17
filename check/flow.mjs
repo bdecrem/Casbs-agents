@@ -1402,6 +1402,13 @@ let rproj = '', rconv = '', rpid = ''
 const rdb = () => new DatabaseSync(path.join(DATA, 'projects', rpid, 'project.db'), { readOnly: true })
 const rsay = async text => { await O.get(rconv); return O.submit(`${rconv}/send`, { text }) }
 const rdo = (tool, input) => rsay(`do ${tool} ${JSON.stringify(input)}`)
+await step('Reporter: a template can set the lead story apart with is_lead, the first story of the edition only', async () => {
+  const { valuesOf, render } = await import(path.join(ROOT, 'lib/reporter/email.mjs'))
+  const item = h => ({ headline: h, summary: 'Text.', link: 'https://example.org/' + h, kind: 'Study', lines: [], coverage: [] })
+  const v = valuesOf({ newsletter: 'N', n: 1, date: '2026-01-05', subject: 'S', content: { opening: '', closing: '', sections: [{ title: 'A', items: [item('one'), item('two')] }, { title: 'B', items: [item('three')] }] } })
+  const out = render('{{#each sections}}{{#each items}}{{#if is_lead}}<h1>{{headline}}</h1>{{else}}<p>{{headline}}</p>{{/if}}{{/each}}{{/each}}', v)
+  expect(out.includes('<h1>one</h1>') && out.includes('<p>two</p>') && out.includes('<p>three</p>') && !out.includes('<h1>two') && !out.includes('<h1>three'), out.slice(-200))
+})
 await step('Reporter: a new project opens with the assistant\'s own first words, and its own parts in the sidebar', async () => {
   await O.get('/new')
   const r = await O.submit('/new', { type: 'reporter', name: 'Harbour Letter' })
