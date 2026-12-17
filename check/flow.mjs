@@ -54,7 +54,7 @@ const paperSite = (req, res, send) => {
   if (p.startsWith('/lookup/openalex/works/doi:')) {
     const doi = p.slice('/lookup/openalex/works/doi:'.length)
     if (doi === '10.5555/slow.5' && site.hold) { site.held.push(res); return }
-    const pdf = { '10.5555/tide.1': 'tide.pdf', '10.5555/quay.2': 'quay.pdf' }[doi]
+    const pdf = { '10.5555/tide.1': 'tide.pdf', '10.5555/quay.2': 'quay.pdf', '10.5555/ships.1': 'ships.pdf' }[doi]
     const about = doi === '10.5555/night.3' ? { type: 'article', publication_year: 2001, authorships: [{ author: { display_name: 'Dora Lamp' } }], primary_location: { source: { type: 'journal', display_name: 'Night Work' } }, biblio: { volume: '7', first_page: '55', last_page: '70' } } : { type: 'article' }
     return pdf ? json({ doi: `https://doi.org/${doi}`, ...about, locations: [{ is_oa: true, pdf_url: pdfAt(pdf) }] }) : json({ doi: `https://doi.org/${doi}`, ...about, locations: [] })
   }
@@ -84,6 +84,7 @@ const paperSite = (req, res, send) => {
     return send(503, 'text/plain', 'busy')
   }
   if (p === '/oa/tide.pdf') return send(200, 'application/pdf', tinyPdf(['Tidal rhythms of dock-', 'labour in harbour towns', 'A. Quill and B. Marsh, 2003']))
+  if (p === '/oa/ships.pdf') return send(200, 'application/pdf', tinyPdf(['Ships of the harbour', 'A. Hope, 1901', 'Ships left the harbour at dawn in summer.']))
   if (p === '/oa/quay.pdf') return send(200, 'application/pdf', tinyPdf(['A different paper altogether', 'about the price of rope']))
   if (p === '/oa/slow.pdf') return send(200, 'application/pdf', tinyPdf(['THE NIGHT LEDGERS OF', 'SLOW HARBOURS', 'An account in three parts']))
   return json({ error: 'not here' }, 404)
@@ -1413,7 +1414,13 @@ await step('review tables: replacing the references clears what was built on the
     { page: 1, sentence: 'Ships sail [1].', chunk: 2, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
   const cites = s.reviewCites()
   expect(cites.length === 1 && cites[0].refs.length === 1 && cites[0].refs[0].link === 'ok', `cites: ${JSON.stringify(cites)}`)
-  s.setReviewChecks([{ cite_id: cites[0].id, ref_n: 1, verdict: 'supported', quote: 'Ships left at dawn.', quote_page: 1, quote_status: 'found', note: '', doc_id: doc }])
+  // the overlap page read again by the next chunk, the same sentence with a second reference: one row, two links
+  s.setReviewRefs([{ label: '1', text: 'A. Hope (1901). Ships of the harbour.', title: 'Ships of the harbour', authors: ['A. Hope'], year: '1901' }, { label: '2', text: 'B. Quill (1902). Tides.', title: 'Tides' }])
+  s.setReviewCites([{ page: 3, sentence: 'Ships sail [1, 2].', chunk: 1, quote_status: 'found', refs: [{ n: 1, marker: '[1, 2]', link: 'ok' }] }])
+  s.addReviewCites([{ page: 3, sentence: 'Ships sail [1, 2].', chunk: 2, quote_status: 'found', refs: [{ n: 1, marker: '[1, 2]', link: 'ok' }, { n: 2, marker: '[1, 2]', link: 'ok' }] }])
+  expect(s.reviewCites().length === 1 && s.reviewCites()[0].refs.length === 2, `overlap: ${JSON.stringify(s.reviewCites())}`)
+  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', chunk: 1, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
+  s.setReviewChecks([{ cite_id: s.reviewCites()[0].id, ref_n: 1, verdict: 'supported', quote: 'Ships left at dawn.', quote_page: 1, quote_status: 'found', note: '', doc_id: doc }])
   expect(s.reviewChecks().length === 1 && s.reviewTable().length === 1 && s.reviewTable()[0].verdict === 'supported', 'checks or table')
   s.setReviewCites(s.reviewCites().map(c => ({ ...c })))
   expect(s.reviewChecks().length === 0, 'new cites kept the old checks')
@@ -1475,6 +1482,45 @@ await step('Reviewer: references read from the PDF, a DOI found for each, a shee
   expect(has(no, 'This PDF has no readable text') && fake.calls.length === before, 'a scan was sent to Claude')
   await M.get(`${scan.at}/settings`); await M.submit(`${scan.at}/delete`, { confirm: 'Scan refs' })
   expect((await N.post(`${rv}/refs`, {})).status === 404 && (await N.get(`${rv}/refs.bib`)).status === 404, 'an outsider reached the references')
+})
+await step('Reviewer: fetching the cited papers through Fideaux, then the citing sentences, each link checked', async () => {
+  const { chunksOf, linkOk } = await import('../lib/reviewer/citations.mjs')
+  expect(JSON.stringify(chunksOf([1, 2, 3, 4, 5, 6, 7].map(n => ({ page: n, text: 't' }))).map(c => c.pages)) === '[[1,2,3],[3,4,5],[5,6,7]]', 'chunks')
+  const hope = { label: 'Hope 1901', authors: ['A. Hope'], year: '1901' }
+  expect(linkOk('[3-5]', { label: '4' }) && linkOk('[3, 7]', { label: '7' }) && !linkOk('[3, 7]', { label: '5' }), 'numeric markers')
+  expect(linkOk('(Hope, 1901)', hope) && linkOk('Hope et al. (1901)', hope) && !linkOk('(Hope, 1902)', hope) && !linkOk('(Smith, 2001)', hope), 'author-year markers')
+  const page = await M.get(rv)
+  expect(has(page, 'Fetch the cited papers') && has(page, 'keeps a file only if'), 'the page does not offer the fetch')
+  const go = await M.submit(`${rv}/fetch`, {})
+  expect(go.status === 200 && has(go, 'Fetching the cited papers'), `fetch not started: ${go.status}`)
+  await waitFor(M, rv, /1 of 1 cited paper/)
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const rvId = main.prepare("SELECT public_id FROM projects WHERE slug = 'quay-review'").get().public_id
+  main.close()
+  const db = new DatabaseSync(path.join(DATA, 'projects', rvId, 'project.db'), { readOnly: true })
+  const sheet = Number(db.prepare("SELECT value FROM meta WHERE key = 'review_sheet'").get().value)
+  expect(db.prepare('SELECT doc_id FROM study_papers WHERE sheet_doc_id = ? AND row = 2').get(sheet)?.doc_id, 'no document for the cited paper')
+  const citesNow = () => {
+    const links = db.prepare('SELECT * FROM review_cite_refs').all()
+    return db.prepare('SELECT * FROM review_cites ORDER BY id').all().map(c => ({ ...c, refs: links.filter(l => l.cite_id === c.id) }))
+  }
+  await M.get(rv)
+  const c1 = await M.submit(`${rv}/cites`, {})
+  expect(c1.status === 200 && has(c1, 'Finding the citing sentences'), `cites not started: ${c1.status}`)
+  await waitFor(M, rv, /Find the citing sentences again/)
+  const cites = citesNow()
+  const by = t => cites.find(c => c.sentence === t)
+  expect(cites.length === 3 && by('Ships sail at dawn [1].')?.refs[0].link === 'ok' && by('Wages rose (Hope, 1901).')?.refs[0].link === 'ok', `cites: ${JSON.stringify(cites)}`)
+  const made = by('A sentence that is in no paper (Smith, 2001).')
+  expect(made?.quote_status === 'not_found' && made.refs[0].link === 'unmatched', `a made-up sentence was not marked: ${JSON.stringify(made)}`)
+  const citeCalls = fake.calls.filter(c => /^You find the citing sentences/.test(String(c.body?.system?.[1]?.text || '')))
+  expect(citeCalls.length === 2, `the citing sentences were not sent back once: ${citeCalls.length}`)
+  await M.get(rv)
+  await M.submit(`${rv}/cites`, {})
+  await waitFor(M, rv, /Find the citing sentences again/)
+  expect(citesNow().length === 3, 'running it again doubled the sentences')
+  db.close()
+  expect((await N.post(`${rv}/fetch`, {})).status === 404 && (await N.post(`${rv}/cites`, {})).status === 404, 'an outsider started a step')
 })
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)

@@ -20,7 +20,7 @@ import * as ov from './lib/views/owner.mjs'
 import * as outv from './lib/views/outputs.mjs'
 import * as reviewerv from './lib/views/reviewer.mjs'
 import { BIB_TYPE, bibFilename } from './lib/bib.mjs'
-import { reviewState as reviewStateOf, takePaper, setPaperDoi, startRefs, refsBib, register as registerReviewer } from './lib/reviewer/citations.mjs'
+import { reviewState as reviewStateOf, takePaper, setPaperDoi, startRefs, startFetch, startCites, refsBib, register as registerReviewer } from './lib/reviewer/citations.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
@@ -618,6 +618,16 @@ route('POST', `${B}/refs`, ctx => {
   const p = reviewerOf(ctx)
   const j = startRefs({ store: storeFor(p.public_id), project: p, user: ctx.user })
   finish(ctx, p.path, j.refused || 'Listing the references. This takes a minute or two.')
+}, { signedIn: true })
+route('POST', `${B}/fetch`, ctx => {
+  const p = reviewerOf(ctx)
+  const r = startFetch({ store: storeFor(p.public_id), project: p, user: ctx.user })
+  finish(ctx, p.path, r.refused || 'Fetching the cited papers. Each site is asked slowly, so this can take a while.')
+}, { signedIn: true })
+route('POST', `${B}/cites`, ctx => {
+  const p = reviewerOf(ctx)
+  const j = startCites({ store: storeFor(p.public_id), project: p, user: ctx.user })
+  finish(ctx, p.path, j.refused || 'Finding the citing sentences.')
 }, { signedIn: true })
 route('GET', `${B}/refs.bib`, ctx => {
   const p = reviewerOf(ctx)
