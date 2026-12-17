@@ -1360,6 +1360,7 @@ await step('a bibliography: references from OpenAlex, Crossref and a sheet becom
   expect((text.match(/^@/gm) || []).length === 3 && (text.match(/[{}]/g) || []).length % 2 === 0, 'unbalanced entries')
   expect(bib.bibFilename('Paper search: Ünïcode & co!') === 'paper-search-unicode-co.bib', 'file name')
 })
+
 await step('"What is this?": every page a person works on links its help, which opens as a page or beside the conversation', async () => {
   const { HELP } = await import('../lib/help.mjs')
   const here = (await O.follow({ location: conv })).at || conv, now = here.replace(/\/chat\/\d+$/, '')     // the project was renamed earlier

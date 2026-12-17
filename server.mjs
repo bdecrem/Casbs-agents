@@ -25,7 +25,8 @@ import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/out
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
 import { ingest } from './lib/research/ingest.mjs'
-import { turn } from './lib/research/agent.mjs'
+import { turn } from './lib/loop.mjs'
+import { agentFor } from './lib/agents.mjs'
 import { connected } from './lib/research/claude.mjs'
 import { busy, answers, startAnswer, endAnswer } from './lib/research/busy.mjs'
 import * as parts from './lib/research/parts.mjs'
@@ -525,7 +526,7 @@ function startTurn(p, user, cid, text) {
   const key = `${p.public_id}:${cid}`
   if (busy.has(key)) return `I am still answering ${busy.get(key)}. Wait for that answer, then send yours.`
   const emit = startAnswer(key, user.name)
-  turn({ store: storeFor(p.public_id), project: p, user, cid, text, emit })
+  turn({ agent: agentFor(p.type), store: storeFor(p.public_id), project: p, user, cid, text, emit })
     .catch(e => { log('turn failed', p.public_id, cid, e?.stack || e); storeFor(p.public_id).addMessage(cid, { role: 'assistant', kind: 'error', shown: 'Something went wrong while Claude was answering. Try again.', api: 0 }) })
     .finally(() => endAnswer(key))
   return null
