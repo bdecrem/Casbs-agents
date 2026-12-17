@@ -110,7 +110,7 @@ A story is new when the run is the first to find it, so a second run over an ove
 ### How politely
 
 - PubMed is asked at most about three times a second, its limit without an API key; OpenAlex at most five times a second. Each sends the same contact details as the paper search.
-- OpenAlex gives a network without a key $0.10 of requests a day, and a page of search results costs $0.001: about a hundred pages a day for the whole server, shared with the paper search. When it is used up, the search fails and says so.
+- OpenAlex gives a network without a key $0.10 of requests a day, and a page of search results costs $0.001: about a hundred pages a day for the whole server, shared with the paper search. With the server's free key (`CASBS_AGENTS_OPENALEX_KEY_FILE`, Dec 17, 2026) it is $1 a day, about a thousand pages. When it is used up, the search fails and says so.
 - Feeds go through the same polite fetcher as everything else: robots.txt kept to, a delay between requests to one site, and a refusal stops work on that site.
 - No Google Scholar: it has no way in for programs and forbids automated use.
 

@@ -15,4 +15,7 @@
 - Reporter's email (Dec 17, 2026): `CASBS_AGENTS_SENDGRID_KEY_FILE` (a file holding the SendGrid key, chmod 600) and,
   if the sender differs, `CASBS_AGENTS_MAIL_FROM` (default `reporter@ola.cx`) in `~/.casbs-agents.env`. Without
   the key file, "Email it to me" says email is not set up. The sending domain must be verified in SendGrid first.
+- OpenAlex's key (Dec 17, 2026): `CASBS_AGENTS_OPENALEX_KEY_FILE=$HOME/.casbs-agents-openalex.key` in
+  `~/.casbs-agents.env`; the file (chmod 600) holds the key alone. A new key works only after its owner clicks the
+  link in OpenAlex's email; until then OpenAlex answers 403 `key_not_activated` and the server asks without the key.
 - Bringing it back on a new computer: `docs/recovery.md` in the hilma repo, also on the backup drive. Tried Dec 15, 2026.
