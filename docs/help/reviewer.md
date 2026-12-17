@@ -6,11 +6,13 @@ The Reviewer reviews one paper. For now it checks the paper's citations: whether
 
 1. **List its references.** The Reviewer reads the paper's reference list and looks each work up, to find its DOI. The list goes into the library as a spreadsheet, and you can download it as a `.bib` file for Zotero, JabRef, BibDesk or LaTeX.
 2. **Fetch the cited papers.** Free copies first, then the project's keys and the institution's access, as the button's text says. This is a paper search, with its own page listing what came in and what did not.
-3. **Find the citing sentences.** The Reviewer reads the paper a few pages at a time and finds each sentence that cites a work in the list. A sentence that points to a work the list does not have is shown but not checked.
+3. **Find the citing sentences.** The Reviewer reads the paper a few pages at a time and finds each sentence that cites a work in the list. The app checks that each sentence is in the paper and that its marker (a number, or an author and a year) belongs to the work it is linked to. A sentence whose marker does not match is counted but not checked.
 4. **Check each citation.** For each cited paper that came in, the Reviewer reads it against every sentence that cites it.
 
 **The verdicts:** Supported, Partly supported, Not supported, Says something else, or Could not check. Every verdict except Could not check comes with a quote from the cited paper and its page, and the app has found that quote in the paper. A verdict whose quote was not found becomes Could not check, with the reason.
 
-**Could not check** also means the cited paper was not fetched. Run "Check each citation" again once more papers have come in.
+**The result** is a table under the steps: the page, the sentence, the work it cites, the verdict, the quote with a link to its page in the cited paper, and a note. When a sentence cites several works, each is judged on its own and the row says which others it was cited with. Download the table as a CSV, or the references as a `.bib` file.
+
+**Could not check** also means the cited paper was not fetched. Press "Check each citation again" once more papers have come in.
 
 Steps 1, 3 and 4 use Claude, and the button says roughly how much before you press it.

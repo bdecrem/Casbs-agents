@@ -1527,7 +1527,7 @@ await step('Reviewer: verdicts, each with a quote found in the cited paper; a pa
   await M.get(rv)
   const go = await M.submit(`${rv}/checks`, {})
   expect(go.status === 200 && has(go, 'Checking each citation'), `checks not started: ${go.status}`)
-  await waitFor(M, rv, /Check the citations again/)
+  await waitFor(M, rv, /Check each citation again/)
   const idOf = slug => {
     const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
     try { return main.prepare('SELECT public_id FROM projects WHERE slug = ?').get(slug).public_id } finally { main.close() }
@@ -1553,7 +1553,7 @@ await step('Reviewer: verdicts, each with a quote found in the cited paper; a pa
   await M.get(two.at); await M.submit(`${two.at}/refs`, {}); await waitFor(M, two.at, /List the references again/)
   await M.get(two.at); await M.submit(`${two.at}/cites`, {}); await waitFor(M, two.at, /Find the citing sentences again/)
   const mid = fake.calls.length
-  await M.get(two.at); await M.submit(`${two.at}/checks`, {}); await waitFor(M, two.at, /Check the citations again/)
+  await M.get(two.at); await M.submit(`${two.at}/checks`, {}); await waitFor(M, two.at, /Check each citation again/)
   const rows2 = checksOf(two.at.split('/').pop())
   expect(rows2.length === 2 && rows2.every(r => r.verdict === 'could_not_check' && r.note === 'The cited paper was not fetched.') && fake.calls.length === mid, `not fetched: ${JSON.stringify(rows2)}`)
   await M.get(`${two.at}/settings`); await M.submit(`${two.at}/delete`, { confirm: 'Quay review two' })
@@ -1567,6 +1567,31 @@ await step('Reviewer: verdicts, each with a quote found in the cited paper; a pa
   expect(t.cut && t.text.includes('[page 2]') && !t.text.includes('[page 1]') && t.note === 'Only part of the cited paper was read: it is long.', `long: ${JSON.stringify(t).slice(0, 300)}`)
   closeStore('reviewlong1')
   expect((await N.post(`${rv}/checks`, {})).status === 404, 'an outsider started the checks')
+})
+await step('Reviewer: the result: counts by verdict, a row per citation with its evidence, a CSV; an outsider reaches nothing; over the allowance no job', async () => {
+  const page = await M.get(rv)
+  expect(has(page, '2 citations: 1 supported, 1 could not check'), 'no counts line')
+  const table = page.html.match(/<table[^>]*class="[^"]*review-result[\s\S]*?<\/table>/)?.[0] || ''
+  expect((table.match(/<tr>/g) || []).length === 3 && table.includes('Ships sail at dawn [1].') && table.includes('Supported') && table.includes('Could not check') && table.includes('Ships left the harbour at dawn in summer.'), `result table: ${table.slice(0, 400)}`)
+  expect(/href="[^"]*\/library\/\d+\?page=1&amp;q=Ships/.test(table), 'the evidence does not open the cited page')
+  expect(has(page, 'About ') && has(page, ' tokens'), 'the buttons do not say what they cost')
+  expect(has(page, 'href="' + rv + '/result.csv"') && has(page, 'href="' + rv + '/refs.bib"'), 'no downloads')
+  const csv = await M.get(`${rv}/result.csv`)
+  const lines = csv.html.replace(/^\ufeff/, '').trim().split('\n')
+  expect(csv.status === 200 && /text\/csv/.test(csv.headers.get('content-type')) && lines[0] === 'page,sentence,reference,verdict,evidence,evidence_page,note' && lines.length === 3, `csv: ${csv.html.slice(0, 300)}`)
+  for (const u of ['/result.csv', '/refs.bib']) expect((await N.get(rv + u)).status === 404, `${u} answered an outsider`)
+  for (const u of ['/refs', '/fetch', '/cites', '/checks']) expect((await N.post(rv + u, {})).status === 404, `${u} answered an outsider`)
+  // over the allowance: the reason, and no job
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
+  const mo = main.prepare("SELECT id FROM users WHERE handle = 'mo-member'").get().id
+  const jobsBefore = main.prepare('SELECT count(*) AS n FROM jobs').get().n
+  main.prepare('UPDATE users SET claude_limit = 1 WHERE id = ?').run(mo)
+  await M.get(rv)
+  const no = await M.submit(`${rv}/checks`, {})
+  const after = main.prepare('SELECT count(*) AS n FROM jobs').get().n
+  main.prepare('UPDATE users SET claude_limit = 100000000 WHERE id = ?').run(mo)
+  main.close()
+  expect(has(no, 'left this month') && after === jobsBefore, 'over the allowance, a job was made')
 })
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
