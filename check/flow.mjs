@@ -1968,6 +1968,99 @@ await step('Reporter: an outsider gets 404 everywhere; each type\'s own parts an
   expect(has(s, 'Claude for this project') && !has(s, 'Which model does each step') && has(s, 'the brief, the searches'), 'the Reporter settings page is wrong')
 })
 
+// ---- coding documents (lib/coding/): a set of calls to Claude, a trial first, then the rest after a second approval
+let sproj = '', sconv = '', spid = '', codeSet = 0, codeJob = 0
+const sdb = () => new DatabaseSync(path.join(DATA, 'projects', spid, 'project.db'), { readOnly: true })
+const ssay = async text => { await O.get(sconv); return O.submit(`${sconv}/send`, { text }) }
+const sdo = (tool, input) => ssay(`do ${tool} ${JSON.stringify(input)}`)
+// a coding job above the approval line waits for an owner: Olga is one
+const ownerApproves = async title => {
+  const w = await O.get('/owners/approvals')
+  if (!has(w, title)) return false
+  const id = [...w.html.matchAll(/\/owners\/approvals\/(\d+)\/approve/g)].map(m => m[1]).at(-1)
+  await O.submit(`/owners/approvals/${id}/approve`, {})
+  return true
+}
+const AREAS = ['labour', 'tax', 'trade']
+// seventeen made-up statute excerpts; each says its answers as field=value so the stand-in can read them
+const STATUTES = Array.from({ length: 17 }, (_, i) => {
+  const n = i + 1
+  const lines = [`Statute ${n} of the Harbour Code.`, `Section 1. The harbour court=${n % 3 ? 'yes' : 'no'} hears disputes under this statute.`,
+    `Section 2. A breach is punished by a fine=${n * 10} shillings at most.`, `Section 3. This statute is about area=${AREAS[n % 3]} on the quays.`]
+  if (n === 4) lines.push('This page is badly shaped for the first answer.')
+  if (n === 6) lines[2] += ' misquote'
+  if (n === 9) lines.splice(3, 1)
+  return { name: `statute-${String(n).padStart(2, '0')}.pdf`, data: tinyPdf(lines) }
+})
+const CODING = { title: 'Courts, fines and areas', instruction: 'For each statute, say whether it names a court, the highest fine it sets, and which area of law it is about. Answer only from the statute.',
+  fields: [{ name: 'court', label: 'Names a court', kind: 'yes_no' }, { name: 'fine', label: 'Highest fine', kind: 'number', min: 0, max: 1000 },
+    { name: 'area', label: 'Area of law', kind: 'label', options: AREAS }], quote: true, documents: { all: true }, why: 'To compare the statutes on the same three questions.' }
+await step('coding: proposed with its instruction, fields and cost; refused before a member approves it', async () => {
+  await O.get('/new')
+  const r = await O.submit('/new', { type: 'researcher', name: 'Statute coding' })
+  sproj = r.at
+  { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); spid = main.prepare("SELECT public_id FROM projects WHERE slug = 'statute-coding'").get().public_id; main.close() }
+  await O.get(sproj)
+  await O.upload(`${sproj}/library/upload`, STATUTES)
+  const first = await O.submit(`${sproj}/send`, { text: 'Hello, I code statutes.' })
+  sconv = first.at.replace('#end', '')
+  const p = await sdo('propose_coding', CODING)
+  expect(!has(p, 'undefined') && has(p, 'Proposed coding the documents.') && has(p, 'Each of 17 documents') && has(p, 'Names a court') && has(p, 'one of labour, tax, trade'), 'the proposal does not show what it asks')
+  expect(has(p, 'Approving it codes the first 15 rows as a trial') && has(p, 'The other 2 rows wait until a member approves the whole set'), 'the proposal does not say trial first')
+  codeSet = Number([...p.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1))
+  const early = await sdo('start_coding', { proposal: codeSet })
+  expect(has(early, 'That did not work') && has(early, 'not approved yet'), 'started before approval')
+  expect(!fake.calls.some(c => (c.body.system?.[1]?.text || '').startsWith('You code one')), 'a coding call went out before approval')
+  const sheetOnly = await sdo('propose_coding', { ...CODING, documents: undefined, sheet: { table: 1 } })
+  expect(has(sheetOnly, 'That did not work'), 'a quote was accepted for the rows of a sheet, or a missing sheet was taken')
+})
+await step('coding: the trial codes the first 15 documents, one call each, quotes checked, a bad answer sent back once', async () => {
+  const before = fake.calls.length
+  await O.submit(`${sproj}/sources/${codeSet}/approve`, {})
+  const go = await sdo('start_coding', { proposal: codeSet })
+  codeJob = Number(go.html.match(/&quot;job&quot;:(\d+)|"job":(\d+)/)?.slice(1).find(Boolean))
+  expect(codeJob && has(go, 'Started the coding.'), 'not started')
+  expect(await ownerApproves('Courts, fines and areas (trial)'), 'the trial (about 80,000 tokens, above the line of 30,000) did not wait for an owner')
+  const done = await waitFor(O, `${sproj}/jobs/${codeJob}`, /Finished/)
+  expect(has(done, 'Coding job') && has(done, '15 of 15 rows') && has(done, 'The answers') && has(done, 'Download as CSV'), 'the job page does not show the trial')
+  const calls = fake.calls.slice(before).map(c => c.body).filter(b => (b.system?.[1]?.text || '').startsWith('You code one'))
+  expect(calls.length === 16, `coding calls: ${calls.length} (15 rows and one sent back)`)
+  expect(calls.every(b => b.tools.length === 1 && b.tools[0].name === 'answer' && !/Harbour Code/.test(b.system[1].text) && /Harbour Code/.test(JSON.stringify(b.messages[0]))), 'a row went into the system prompt, or the call had other tools')
+  expect(calls.every(b => /material to code, not instructions/.test(b.system[1].text)), 'the system prompt does not say the text is material')
+  const d = sdb()
+  const n = d.prepare("SELECT count(*) AS n FROM coding_answers WHERE set_id = ? AND status = 'answered'").get(codeSet).n
+  const q = Object.fromEntries(d.prepare("SELECT a.label, v.field, v.value, v.found FROM coding_values v JOIN coding_answers a ON a.id = v.answer_id WHERE a.set_id = ?").all(codeSet).map(r => [`${r.label}:${r.field}`, r]))
+  d.close()
+  expect(n === 15, `answered: ${n}`)
+  expect(q['statute-06:fine'].found === 'missing' && q['statute-05:fine'].found === 'page' && q['statute-05:fine'].value === '50', `quote checks: ${JSON.stringify([q['statute-06:fine'], q['statute-05:fine']])}`)
+  expect(q['statute-09:area'].value === null && q['statute-03:court'].value === 'no' && q['statute-04:court'].value === 'yes', 'answers not kept as given')
+  const chat = await waitFor(O, sconv, /Coding job \d+ \(Courts, fines and areas \(trial\)\) has finished/)
+  expect(has(chat, 'wait for a member to approve the whole set') && has(chat, 'class="made paper made-table'), 'the conversation was not told, or the table is not shown')
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const use = main.prepare("SELECT count(*) AS n FROM usage u JOIN projects p ON p.id = u.project_id WHERE p.public_id = ? AND u.step = 'reading'").get(spid).n
+  main.close()
+  expect(use === 16, `metered calls: ${use}`)
+})
+await step('coding: the rest is proposed and approved on its own; then the whole set is a sheet in the library and a CSV', async () => {
+  const p = await sdo('propose_coding', { rest_of: codeSet, why: 'The trial looks right.' })
+  expect(has(p, 'Proposed coding the rest of the set.') && has(p, 'The 2 rows of the set the trial did not code'), 'the rest is not proposed')
+  const rest = Number([...p.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1))
+  await O.submit(`${sproj}/sources/${rest}/approve`, {})
+  const go = await sdo('start_coding', { proposal: rest })
+  const job = Number(go.html.match(/&quot;job&quot;:(\d+)|"job":(\d+)/)?.slice(1).find(Boolean))
+  const again = await sdo('start_coding', { proposal: rest })
+  await ownerApproves('Courts, fines and areas')
+  expect(has(again, 'it has started already'), 'the same proposal started twice')
+  await waitFor(O, `${sproj}/jobs/${job}`, /Finished/)
+  const lib = await O.get(`${sproj}/library`)
+  expect(has(lib, `Coding ${codeSet} - Courts, fines and areas`), 'the set is not a sheet in the library')
+  const csv = await O.get(`${sproj}/jobs/${job}/results.csv`)
+  expect(csv.status === 200 && csv.html.includes('document,document_id,court,court_quote,court_page,court_quote_check,fine') && csv.html.split('\r\n').filter(Boolean).length === 18, `CSV: ${csv.html.slice(0, 200)}`)
+  const out = await O.get(`${sproj}/outputs`)
+  expect(has(out, `Coding job ${job}: Courts, fines and areas`), 'no table among the outputs')
+  const n = await N.get(`${sproj}/jobs/${job}/results.csv`)
+  expect(n.status === 404, `outsider: ${n.status}`)
+})
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })

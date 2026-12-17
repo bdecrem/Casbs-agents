@@ -33,6 +33,7 @@ import { connected } from './lib/research/claude.mjs'
 import { busy, answers, startAnswer, endAnswer } from './lib/research/busy.mjs'
 import * as parts from './lib/research/parts.mjs'
 import * as jobs from './lib/jobs.mjs'
+import * as coding from './lib/coding/index.mjs'
 import { runCollection } from './lib/research/collect.mjs'
 import * as fideaux from './lib/fideaux.mjs'
 import * as keys from './lib/keys.mjs'
@@ -780,16 +781,19 @@ route('GET', `${B}/jobs/:n`, ctx => {
   page(ctx, 200, rv.job({ ...view(ctx), project: p, job: withLine(j), items: j.kind === 'papers' ? [] : store.items(j.id),
     results: j.kind === 'read' ? rv.readingResults(p.path, j, store.readings(j.id))
       : j.kind === 'papers' ? rv.paperResults(p.path, j, store.paperFinds(j.id))
-      : j.kind === 'stories' ? repv.storyResults(fideaux.storyCounts(store, j), JSON.parse(j.spec)) : null }))
+      : j.kind === 'stories' ? repv.storyResults(fideaux.storyCounts(store, j), JSON.parse(j.spec))
+      : j.kind === 'code' ? rv.codingResults(p.path, j, coding.setOf(store, JSON.parse(j.spec).set), store.codingAnswers(JSON.parse(j.spec).set)) : null }))
 }, { signedIn: true })
 route('GET', `${B}/jobs/:n/results.csv`, ctx => {
   const p = projectOf(ctx)
   const j = jobOf(ctx, p)
-  if (!['read', 'papers'].includes(j.kind)) throw new HttpError(404, 'not found')
+  if (!['read', 'papers', 'code'].includes(j.kind)) throw new HttpError(404, 'not found')
   const store = storeFor(p.public_id)
-  const body = Buffer.from('\ufeff' + (j.kind === 'read' ? rv.readingCsv(store.readings(j.id)) : fideaux.papersCsv(store.paperFinds(j.id))))
+  const set = j.kind === 'code' ? coding.setOf(store, JSON.parse(j.spec).set) : null
+  if (j.kind === 'code' && !set) throw new HttpError(404, 'not found')
+  const body = Buffer.from('\ufeff' + (j.kind === 'read' ? rv.readingCsv(store.readings(j.id)) : j.kind === 'code' ? coding.codingCsv(store, set) : fideaux.papersCsv(store.paperFinds(j.id))))
   ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store',
-    'Content-Disposition': `attachment; filename="${p.slug}-${j.kind === 'read' ? 'reading' : 'papers'}-${j.n}.csv"` })
+    'Content-Disposition': `attachment; filename="${p.slug}-${{ read: 'reading', code: 'coding' }[j.kind] || 'papers'}-${j.n}.csv"` })
   ctx.res.end(body)
 }, { signedIn: true })
 // a paper search's rows as a bibliography file (lib/bib.mjs through lib/fideaux.mjs)
@@ -1036,6 +1040,7 @@ server.headersTimeout = 30e3
 server.requestTimeout = 15 * 60e3     // an upload of many PDFs can take minutes
 jobs.registerRunner('collect', runCollection)
 fideaux.register()
+coding.register()
 registerReviewer()
 setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3600e3).unref()
 parts.sweep()

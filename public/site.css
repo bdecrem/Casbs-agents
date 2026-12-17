@@ -400,7 +400,7 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .msg-event { margin: 0; font-size: 15px; color: var(--soft); }
 .proposal-links { list-style: none; margin: 4px 0 0; padding: 0; font-size: 15px; overflow-wrap: anywhere; }
 .job-items td { overflow-wrap: anywhere; }
-.docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child) { white-space: normal; }
+.docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child), .docs.codings td:not(:first-child) { white-space: normal; }
 .docs.papers td[data-label="Study"] { color: var(--ink); }
 .docs.papers td[data-label="DOI"] { white-space: nowrap; }
 .docs.papers td[data-label="DOI"] .sub { white-space: normal; }
@@ -409,6 +409,14 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .findings { margin: 0 0 8px; padding-left: 20px; }
 .findings li + li { margin-top: 8px; }
 .finding-quote { display: block; color: var(--soft); font-size: 15px; }
+/* a coding job's answers: each question, then its answer and the quote it rests on */
+dl.coded { margin: 0; }
+dl.coded dt { color: var(--soft); font-size: 15px; margin-top: 10px; }
+dl.coded dt:first-child { margin-top: 0; }
+dl.coded dd { margin: 0; overflow-wrap: anywhere; }
+.coding-instruction { margin: 0 0 12px; padding-left: 16px; border-left: 1px solid var(--rule); }
+.coding-fields { margin: 0 0 12px; padding-left: 20px; }
+.coding-fields .sub { display: block; }
 .msg-error { color: var(--error); font-weight: 600; margin-top: 8px; }
 .answer { overflow-wrap: anywhere; }
 .answer p, .answer ul, .answer ol, .answer blockquote, .answer .table-wrap { margin: 0 0 16px; }
