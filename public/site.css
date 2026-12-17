@@ -888,3 +888,11 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .concept-view iframe { width: 160%; height: 160%; transform: scale(.625); }
   .concept-nav { justify-content: space-between; }
 }
+
+/* In the Workshop's own apps (iPhone and Mac) the app draws the sidebar, so a page there shows only the work (lib/look.mjs isApp). */
+[data-app] .rail { display: none; }
+[data-app] .desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+[data-app] .desk.has-side, [data-app] .desk.fill.has-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+[data-app] .desk.fill:has(> .side.info) { grid-template-columns: minmax(0, 1fr); }
+[data-app] .desk.fill.panel-open:has(> .side.info) { grid-template-columns: minmax(0, 1fr) 360px; }
+@media (max-width: 900px) { [data-app] .desk.has-side, [data-app] .desk.fill.has-side { grid-template-columns: minmax(0, 1fr); } }

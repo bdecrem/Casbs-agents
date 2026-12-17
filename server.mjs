@@ -40,7 +40,8 @@ import { runReading } from './lib/research/read.mjs'
 import { runMaking } from './lib/research/make.mjs'
 import { HttpError, sendHtml, sendText, redirect, readCookies, readForm, readMultipart, readRaw, sameOrigin, clientIp, sendStatic,
   SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie, lookCookie } from './lib/http.mjs'
-import { isLook, lookFor, withRequest, LOOK_COOKIE } from './lib/look.mjs'
+import { isLook, lookFor, withRequest, LOOK_COOKIE, isApp } from './lib/look.mjs'
+import { register as registerApi } from './lib/api.mjs'
 
 class Moved extends Error { constructor(location, status) { super('moved'); this.location = location; this.status = status } }
 const log = (...a) => console.log(new Date().toISOString().slice(0, 19), ...a)
@@ -415,6 +416,8 @@ route('POST', '/owners/approvals/:id/(?<act>approve|decline)', ctx => {
   done(ctx, '/owners/approvals', ctx.params.act === 'approve' ? 'Approved.' : 'Declined.')
 }, { signedIn: true })
 
+// the data the Workshop's own apps read (lib/api.mjs); before the /<person>/<project> addresses
+registerApi({ route, sendJson })
 route('GET', '/health', ctx => sendText(ctx.res, 200, 'ok'))
 route('GET', '/robots.txt', ctx => sendText(ctx.res, 200, 'User-agent: *\nDisallow: /\nAllow: /$\nAllow: /signin\nAllow: /signup\n'))
 route('GET', '/favicon.ico', ctx => sendStatic(ctx.req, ctx.res, 'favicon.ico') || page(ctx, 404, views.notFound(ctx)))
@@ -977,6 +980,7 @@ const server = http.createServer((req, res) => { const r = { path: '/', look: lo
 async function handle(req, res, here) {
   const url = new URL(req.url, ORIGIN)
   here.path = url.pathname
+  here.app = isApp(req)
   const method = req.method === 'HEAD' ? 'GET' : req.method
   const ctx = { req, res, url, ip: clientIp(req), params: {}, setCookies: [] }
   try {

@@ -1968,6 +1968,23 @@ await step('Reporter: an outsider gets 404 everywhere; each type\'s own parts an
   expect(has(s, 'Claude for this project') && !has(s, 'Which model does each step') && has(s, 'the brief, the searches'), 'the Reporter settings page is wrong')
 })
 
+await step('the apps\' data (lib/api.mjs): members read it, an outsider gets 404, the site\'s pages leave the rail out for the app', async () => {
+  const me = JSON.parse((await O.get('/api/me')).html)
+  expect(me.signedIn && me.csrf && me.projects.some(p => p.path === proj), 'the owner\'s /api/me lacks the project')
+  const info = JSON.parse((await M.get(`/api/p${proj}`)).html)
+  expect(info.project.path === proj && info.conversations.length > 0, 'a member cannot read the project')
+  const c = info.conversations[0].id
+  const t = JSON.parse((await M.get(`/api/p${proj}/chat/${c}`)).html)
+  expect(Array.isArray(t.items) && t.items.some(i => i.t === 'person'), 'the conversation has no messages')
+  for (const u of [`/api/p${proj}`, `/api/p${proj}/chat/${c}`]) { const x = await N.get(u); expect(x.status === 404, `outsider ${u}: ${x.status}`) }
+  const out = JSON.parse((await N.get('/api/me')).html)
+  expect(!out.projects.some(p => p.path === proj), 'an outsider\'s /api/me lists the project')
+  const page = await (await fetch(`${ORIGIN}${proj}/library`, { headers: { Cookie: O.cookie(), 'User-Agent': 'Workshop TheWorkshopApp/0.1' } })).text()
+  expect(page.includes('data-app') && page.includes('class="rail'), 'the app\'s page is not marked for the app')
+  const site = await (await fetch(`${ORIGIN}${proj}/library`, { headers: { Cookie: O.cookie() } })).text()
+  expect(!site.includes('data-app'), 'a browser\'s page is marked for the app')
+})
+
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })
