@@ -2138,6 +2138,10 @@ await step('fetching from a list: approved site by site, one row per address say
   expect(generic.status === 404, `approved without choosing sites: ${generic.status}`)
   const none = await O.submit(`${sproj}/sources/${pid}/sites`, {})
   expect(has(none, 'Tick the sites you want first.'), 'approved with no site ticked')
+  const shown = JSON.parse((await O.get(`/api/p${sconv}`)).html).items.filter(i => i.t === 'proposals').flatMap(i => i.list)
+  const listed = shown.find(x => x.id === pid), coded = shown.find(x => x.id === codeSet)
+  expect(listed.sites.length === 2 && listed.decideSites.endsWith(`/sources/${pid}/sites`) && /10 addresses/.test(listed.detail), 'the apps do not get the list\'s sites')
+  expect(/Names a court: yes or no/.test(coded.detail) && !shown.some(x => /undefined/.test(JSON.stringify(x))), 'the apps do not get the coding as the page shows it')
   const early = await sdo('start_fetching_list', { proposal: pid })
   expect(has(early, 'That did not work') && has(early, 'not approved yet'), 'started before approval')
   const hitsBefore = site.hits.length
