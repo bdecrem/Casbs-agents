@@ -40,6 +40,12 @@ Bart's legal work and the FDA study did not fit Researcher. Both needed their ow
 
 Model work over many documents uses the reading runs we already have. It starts with a trial on about 15 documents, and the whole set runs once a member approves the size.
 
+## Calls to a model
+
+Luke asked (Dec 17): "the coding includes writing code that fires off a set of structured calls to Claude or other LLM? But no nested tool use for the moment?"
+
+Yes, Coder can run sets of structured calls. The project's computer has no network, so a script never calls a model itself. The agent prepares the set: a table of rows, one instruction, and the shape of the answer wanted (for example a label plus a quote). The Workshop runs it as a job, one call per row. A trial on about 15 rows runs first, and the whole set runs after a member approves the size. The cost goes on the person's allowance, and the answers come back as a table the scripts can use. When the rows are documents, the quote in each answer is checked against the document, as in today's reading runs. Each call is one question and one answer, and the model inside the job has no tools, so there is no nested tool use. It uses Claude only for now; another model would be a later decision.
+
 ## What the agent may not do, and why
 
 The server also runs Bart's other product, so code a model writes stays shut in its own computer.
