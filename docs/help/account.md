@@ -1,4 +1,6 @@
-Your own details: your profile (team members see your name, email and affiliation), your address on the site, your email and your password. To change the look of the site, click your name at the bottom of the sidebar.
+Your own details: your profile (team members see your name, email and affiliation), your address on the site, your email and your password.
+
+**Look** changes the colours of the site: press a picture, and the site changes at once. Your choice is kept with your account, so it follows you to every browser and to the apps.
 
 **Where you are signed in** lists your sessions; sign out of any you do not recognise. Setting a new password signs out every other session.
 

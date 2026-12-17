@@ -20,7 +20,9 @@ const fake = await startFakeClaude()
 const site = http.createServer((req, res) => {
   const send = (status, type, body) => { res.writeHead(status, { 'content-type': type }); res.end(body) }
   site.hits.push(req.url)
-  site.visits.push({ url: req.url, ua: String(req.headers['user-agent'] || ''), key: req.headers['x-els-apikey'] || null, token: req.headers['wiley-tdm-client-token'] || null, at: Date.now() })
+  site.visits.push({ url: req.url, ua: String(req.headers['user-agent'] || ''), key: req.headers['x-els-apikey'] || null, token: req.headers['wiley-tdm-client-token'] || null, auth: req.headers.authorization || null, at: Date.now() })
+  // OpenAlex with a key that is not activated yet: 403 key_not_activated to any request that carries one
+  if (site.oaInactive && req.url.startsWith('/lookup/openalex/') && req.headers.authorization) return send(403, 'application/json', JSON.stringify({ error: 'key_not_activated', message: 'Activate your key from the email' }))
   if (req.url.startsWith('/pub/')) return publisher(req, res, send)
   if (req.url === '/robots.txt') return send(200, 'text/plain', 'User-agent: *\nDisallow: /private/\n')
   if (req.url === '/records') return send(200, 'text/html', `<html><head><title>Harbour records</title></head><body><nav>Menu</nav><h1>Records</h1>
@@ -120,6 +122,7 @@ await new Promise(r => guard.listen(0, '127.0.0.1', r))
 const GUARD = `http://127.0.0.1:${guard.address().port}`
 const ELS_KEY = 'made-up-els-key-0000-7Q4z'
 const WILEY_KEY = 'made-up-wiley-token-0000-W9x2'
+const OA_KEY = 'made-up-openalex-key-0000-K3y9'
 await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
 // a browser on this machine for the institution's access, or none (that step then says it was skipped);
@@ -152,6 +155,8 @@ await new Promise(r => mailbox.listen(0, '127.0.0.1', r))
 fs.writeFileSync(path.join(DATA, 'sendgrid-key'), 'made-up-sendgrid-key\n', { mode: 0o600 })
 env.CASBS_AGENTS_MAIL_URL = `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`
 env.CASBS_AGENTS_SENDGRID_KEY_FILE = path.join(DATA, 'sendgrid-key')
+fs.writeFileSync(path.join(DATA, 'openalex-key'), `${OA_KEY}\n`, { mode: 0o600 })
+env.CASBS_AGENTS_OPENALEX_KEY_FILE = path.join(DATA, 'openalex-key')
 delete env.CASBS_AGENTS_MAIL_FROM
 let server, serverLog = ''
 async function startServer() {
@@ -1073,7 +1078,7 @@ await step('the sidebar: in a project only that project and its parts, other pro
   const parts = [...rail.match(/<nav class="rail-nav"[\s\S]*?<\/nav>/)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1])
   expect(parts.length === 5 && parts.every(h => h === proj || h.startsWith(`${proj}/`)), `not only this project: ${parts}`)
   const you = rail.slice(rail.indexOf('class="menu you"'))
-  expect(['href="/account"', 'href="/teams"', 'data-look', 'action="/signout"'].every(x => you.includes(x) && rail.split(x).length === 2), 'something of the person is outside their menu')
+  expect(['href="/account"', 'href="/account#look"', 'href="/teams"', 'action="/signout"'].every(x => you.includes(x) && rail.split(x).length === 2), 'something of the person is outside their menu')
   expect(!/<h\d/.test(rail), 'a heading label is back in the sidebar')
   const css = fs.readFileSync(new URL('../public/site.css', import.meta.url), 'utf8')
   expect(!/inset -?[1-9]px 0 0|border-left: [2-9]px solid var\(--accent/.test(css), 'a coloured edge bar is back')
@@ -1098,7 +1103,7 @@ await step('three types of project: the one picked is kept and has its icon; a t
 await step('the look: House by default, kept on the account across browsers, in a cookie when signed out; a source opens beside the conversation', async () => {
   const cv = proj + conv.slice(conv.indexOf('/chat/'))
   const first = await M.get(cv)
-  expect(has(first, '<html lang="en" data-theme="house">') && has(first, 'value="house" aria-pressed="true"'), `House is not the default: ${first.status} ${first.html.slice(0, 120)}`)
+  expect(has(first, '<html lang="en" data-theme="house">') && has(await M.get('/account'), 'value="house" aria-pressed="true"'), `House is not the default: ${first.status} ${first.html.slice(0, 120)}`)
   const r = await M.submit('/look', { look: 'light' })
   expect(has(r, 'data-theme="light"'), 'the look was not changed')
   const other = browser('member-elsewhere')
@@ -1121,6 +1126,67 @@ await step('the look: House by default, kept on the account across browsers, in 
   const none = await M.get(`${cv}?open=doc:999:1`)
   expect(has(none, 'class="side info"'), 'a document that is not there opened')
   await M.submit('/look', { look: 'house' })
+})
+await step('the look chooser: a tile per look in the list on the Account page and nowhere else, saved to the account and kept across signing out and in, an unknown look refused, the sky for signed-out pages, /api/me with the looks', async () => {
+  const L = await import('../lib/look.mjs')
+  const acc = await M.get('/account')
+  const section = acc.html.slice(acc.html.indexOf('id="look"'), acc.html.indexOf('</section>', acc.html.indexOf('id="look"')))
+  const tiles = [...section.matchAll(/<button class="look-tile" type="submit" name="look" value="([^"]+)" aria-pressed="(true|false)"/g)]
+  expect(tiles.length === L.LOOK_LIST.length && L.LOOK_LIST.every((l, i) => tiles[i][1] === l.key && section.includes(`data-theme="${l.key}"`) && section.includes(`>${l.name}<svg`)),
+    `the tiles are not the list: ${tiles.map(t => t[1])}`)
+  expect(tiles.filter(t => t[2] === 'true').length === 1 && section.includes('role="group" aria-labelledby="look-h"') && section.includes('<h2 id="look-h">Look</h2>'), 'not one look marked, or the group has no name')
+  expect(!/class="muted"|<p\b/.test(section), 'words besides the heading and the names in the chooser')
+  for (const page of [acc, await M.get(proj), await M.get('/mo-member')]) expect(!/<form class="look"/.test(page.html) && (page.html.match(/data-look\b/g) || []).length === (page === acc ? 1 : 0), 'the old row of look buttons is still on a page')
+  const r = await M.submit('/look', { look: 'dark' })
+  expect(has(r, 'data-theme="dark"'), 'choosing a look without the script did not change it')
+  await M.submit('/signout', {})
+  await M.get('/signin'); await M.submit('/signin', { email: 'mo@example.org', password: 'long enough password' })
+  const back = await M.get('/account')
+  expect(has(back, '<html lang="en" data-theme="dark">') && has(back, 'value="dark" aria-pressed="true"') && has(back, '<meta name="theme-color" content="#1b1c1e">'), 'the look was not kept across signing out and in')
+  const bad = await M.post('/look', { look: 'test' })
+  expect(bad.status === 400 && has(await M.get('/account'), 'value="dark" aria-pressed="true"'), 'a look not in the list was taken')
+  const me = JSON.parse((await M.get('/api/me')).html)
+  expect(me.user.look === 'dark' && JSON.stringify(me.lookList) === JSON.stringify(L.lookOptions()) && me.lookList.every(l => l.key && l.name && /^#[0-9a-f]{6}$/.test(l.themeColor)
+    && ['rail', 'main', 'line', 'ink', 'soft', 'accent', 'onAccent'].every(k => /^#[0-9a-f]{6}$/.test(l.colors[k]))) && me.looks.house === 'House', `/api/me has no looks: ${JSON.stringify(me.lookList)}`)
+  const anon = browser('sky')
+  const out = await anon.get('/signin')
+  expect(has(out, 'data-sky') && !/data-look\b/.test(out.html) && has(out, 'aria-label="Dusk. Switch to night."'), 'a signed-out page has no sky')
+  await M.submit('/look', { look: 'house' })
+})
+await step('a look is one entry: its tile, its tokens in site.css, and its own icons, with the other looks keeping theirs (a made-up look, only in this check)', async () => {
+  // every look's colours for the apps are its tokens in public/site.css (see-through ones as they show over the rail)
+  const css = fs.readFileSync(new URL('../public/site.css', import.meta.url), 'utf8')
+  const L = await import('../lib/look.mjs'), I = await import('../lib/icons.mjs'), V = await import('../lib/views/look.mjs')
+  const hex = v => '#' + v.map(n => Math.round(n).toString(16).padStart(2, '0')).join('')
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+  for (const l of L.LOOK_LIST) {
+    const tok = {}
+    for (const m of css.matchAll(new RegExp(`\\[data-theme="${l.key}"\\]\\s*\\{([^}]*)\\}`, 'g'))) for (const t of m[1].matchAll(/--([\w-]+):\s*([^;]+);/g)) tok[t[1]] = t[2].trim()
+    const rail = tok.bg === 'transparent' ? tok.body.match(/#[0-9a-f]{6}/)[0] : tok.bg
+    const over = v => { const m = v.match(/^rgba\(255,\s*255,\s*255,\s*([\d.]+)\)$/); return m ? hex(rgb(rail).map(c => c + (255 - c) * Number(m[1]))) : v }
+    const want = { rail, main: over(tok.pane), line: over(tok.rule), ink: tok.ink, soft: tok.soft, accent: tok.accent, onAccent: tok['on-accent'] }
+    const off = Object.keys(want).filter(k => want[k] !== l.colors[k])
+    expect(!off.length, `${l.key}: colors ${off.map(k => `${k} is ${l.colors[k]}, site.css says ${want[k]}`).join('; ')}`)
+    expect(l.themeColor === rail, `${l.key}: themeColor ${l.themeColor}, the top of the page is ${rail}`)
+  }
+  // a look with its own icons shows them by CSS: the two lines at the end of its block
+  for (const l of L.LOOK_LIST.filter(l => l.icons)) expect(css.includes(`[data-theme="${l.key}"] svg > [data-set="${l.key}"] { display: inline; }`) && css.includes(`[data-theme="${l.key}"] svg:has(> [data-set="${l.key}"]) > .std { display: none; }`), `${l.key} has icons and not the two lines that show them`)
+  const plus = '<svg class="i" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>'
+  const shared = String(I.ICONS.researcher.draw)
+  const circle = '<circle cx="8" cy="8" r="5.5"/>', line = '<path d="M10 18V2"/>'
+  L.LOOK_LIST.push({ key: 'test', name: 'Test', themeColor: '#102030', colors: { ...L.LOOK_LIST[0].colors }, icons: { researcher: circle, send: line } })
+  try {
+    expect(L.isLook('test') && L.lookOptions().some(l => l.key === 'test'), 'the made-up look is not a look')
+    const c = String(V.lookChooser({ csrf: 't', look: 'test', labelledBy: 'look-h' }))
+    const tile = c.slice(c.indexOf('value="test"')), others = c.slice(0, c.indexOf('value="test"'))
+    expect((c.match(/class="look-tile"/g) || []).length === L.LOOK_LIST.length && /value="test" aria-pressed="true" data-theme-color="#102030">/.test(c) && tile.includes('data-theme="test"') && tile.includes('>Test<svg'), 'the made-up look has no tile')
+    expect(tile.includes(`<svg class="type-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${circle}</svg>`), 'the made-up look\'s tile does not show its own icon')
+    expect(!others.includes(circle) && ['house', 'light', 'dark'].every(k => others.slice(others.indexOf(`value="${k}"`)).includes(`<svg class="type-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${shared}</svg>`)), 'another look\'s tile shows the made-up icon, or lost its own')
+    const send = String(I.icon('send'))
+    expect(send.startsWith('<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><g class="std"><path d="M10 16V4.5') && send.includes(`<g data-set="test">${line}</g>`) && !send.includes('data-set="blueprint"'), `the page does not carry the look's icon beside the shared one: ${send}`)
+    expect(!String(I.icon('reporter')).includes('data-set="test"') && String(I.icon('plus', { cls: 'i' })) === plus, 'an icon the made-up look leaves out changed')
+  } finally { L.LOOK_LIST.pop() }
+  expect(['house', 'light', 'dark'].every(k => String(I.icon('researcher', { cls: 'type-icon', look: k })) === `<svg class="type-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${shared}</svg>`) && String(I.icon('send')) === '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M10 16V4.5M4.75 9.5 10 4.25l5.25 5.25"/></svg>', 'a look of the three lost its icons')
 })
 // ---- finding the papers for a list of studies (made-up studies and DOIs; the lookup services are the test site)
 let paperJob = 0, paperDoc = 0
@@ -1218,6 +1284,32 @@ await step('finding papers: the server restarts in the middle; rows done stay do
   const cv = proj + conv.slice(conv.indexOf('/chat/'))
   const told = await waitFor(M, cv, new RegExp(`Paper search ${paperJob} \\(Papers for studies\\) has finished`))
   expect(has(told, `Paper search ${paperJob} (Papers for studies) has finished`), 'no report in the conversation')
+})
+await step("OpenAlex's key: sent in a header on every request to OpenAlex, never in an address, a log line or the project's file; a key not yet activated falls back to no key", async () => {
+  const oa = site.visits.filter(v => v.url.startsWith('/lookup/openalex/'))
+  expect(oa.length >= 3, `the paper search asked OpenAlex ${oa.length} times`)
+  expect(oa.every(v => v.auth === `Bearer ${OA_KEY}`), `a request went without the key: ${oa.filter(v => v.auth !== `Bearer ${OA_KEY}`).map(v => v.url).join(', ')}`)
+  expect(site.visits.filter(v => !v.url.startsWith('/lookup/openalex/')).every(v => !v.auth), 'the key went to another service')
+  expect(site.visits.every(v => !v.url.includes(OA_KEY)) && !serverLog.includes(OA_KEY), 'the key is in an address or the log')
+  const files = fs.readdirSync(path.join(DATA, 'projects'), { recursive: true }).map(f => path.join(DATA, 'projects', f)).filter(f => fs.statSync(f).isFile())
+  expect(files.length && files.every(f => !fs.readFileSync(f).includes(OA_KEY)) && !fs.readFileSync(path.join(DATA, 'casbs-agents.db')).includes(OA_KEY), 'the key is stored in a database file')
+  // a key not activated yet (403 key_not_activated): the same question once more without it, and the answer used
+  const before = site.visits.length
+  site.oaInactive = true
+  const run = await new Promise((resolve, reject) => {
+    const c = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e',
+    "const { lookup } = await import('./lib/research/papers.mjs'); const r = await lookup('openalex', '/works?search=Ships%20and%20wages%20on%20the%20quay&per-page=5'); console.log(JSON.stringify(r))"],
+    { cwd: ROOT, env: { ...env, CASBS_AGENTS_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'casbs-agents-oa-')) } })
+    let stdout = '', stderr = ''
+    c.stdout.on('data', d => { stdout += d }); c.stderr.on('data', d => { stderr += d })
+    c.on('error', reject); c.on('close', () => resolve({ stdout, stderr }))
+  })
+  site.oaInactive = false
+  const out = run.stdout
+  const asked = site.visits.slice(before).filter(v => v.url.startsWith('/lookup/openalex/'))
+  expect(asked.length === 2 && asked[0].auth === `Bearer ${OA_KEY}` && !asked[1].auth && asked[0].url === asked[1].url, `asked: ${JSON.stringify(asked.map(v => ({ url: v.url, auth: !!v.auth })))}`)
+  expect(JSON.parse(out).results?.[0]?.display_name === 'Ships and wages on the quay', `no answer after the fallback: ${out}`)
+  expect(!out.includes(OA_KEY) && !run.stderr.includes(OA_KEY) && /the key was refused \(403\)/.test(run.stderr), `the log: ${run.stderr.slice(0, 300)}`)
 })
 // ---- the institution's access (a browser on this machine, hidden) and a key the agent asks for
 let accessJob = 0
@@ -2138,6 +2230,10 @@ await step('fetching from a list: approved site by site, one row per address say
   expect(generic.status === 404, `approved without choosing sites: ${generic.status}`)
   const none = await O.submit(`${sproj}/sources/${pid}/sites`, {})
   expect(has(none, 'Tick the sites you want first.'), 'approved with no site ticked')
+  const shown = JSON.parse((await O.get(`/api/p${sconv}`)).html).items.filter(i => i.t === 'proposals').flatMap(i => i.list)
+  const listed = shown.find(x => x.id === pid), coded = shown.find(x => x.id === codeSet)
+  expect(listed.sites.length === 2 && listed.decideSites.endsWith(`/sources/${pid}/sites`) && /10 addresses/.test(listed.detail), 'the apps do not get the list\'s sites')
+  expect(/Names a court: yes or no/.test(coded.detail) && !shown.some(x => /undefined/.test(JSON.stringify(x))), 'the apps do not get the coding as the page shows it')
   const early = await sdo('start_fetching_list', { proposal: pid })
   expect(has(early, 'That did not work') && has(early, 'not approved yet'), 'started before approval')
   const hitsBefore = site.hits.length
@@ -2268,6 +2364,97 @@ await step('Builder: deleting the project removes it', async () => {
   expect(has(r, 'Quay numbers is deleted.'), `ended at ${r.at}`)
   expect((await O.get(bproj)).status === 404 && !fs.existsSync(path.join(DATA, 'projects', bpid)), 'still there')
 })
+await step('the apps\' data, as the pages show it: the overview (Researcher only), the plan\'s step marks, sources\' states, Reporter\'s searches and its designs where they were made', async () => {
+  const info = JSON.parse((await O.get(`/api/p${proj}`)).html)
+  expect(info.overview === true && info.help === 'conversation' && Array.isArray(info.planSteps) && info.say?.plan === 'I want to talk about the plan', 'Researcher\'s overview data is missing')
+  expect(info.planSteps.every(x => x.text && ['done', 'here', 'todo'].includes(x.state)) && info.conversations.every(c => typeof c.startedBy === 'string'), 'the plan\'s steps or the conversations are not as the page has them')
+  const items = (await Promise.all(info.conversations.map(async k => JSON.parse((await O.get(`/api/p${proj}/chat/${k.id}`)).html).items))).flat()
+  const tables = items.filter(i => i.t === 'proposals' && i.list.some(x => x.kind === 'source'))
+  expect(tables.length && tables.every(i => /^\d+ sources?/.test(i.count) && i.list.every(x => x.decide.startsWith(`${proj}/sources/`) && typeof x.state === 'string')), 'the sources tables lack their count, states or where to decide')
+  const rinfo = JSON.parse((await O.get(`/api/p${rproj}`)).html)
+  expect(rinfo.overview === false && rinfo.help === 'newsletter' && rinfo.greeting, 'Reporter shows an overview, or lacks its greeting')
+  const rt = JSON.parse((await O.get(`/api/p${rconv}`)).html)
+  const searches = rt.items.filter(i => i.t === 'proposals').flatMap(i => i.list)
+  expect(searches.length && searches.every(x => x.label && x.serviceName && x.decide.startsWith(`${rproj}/searches/`) && (x.status === 'proposed' ? x.decided === '' : /^(Approved|Declined|Retired) by /.test(x.decided))), 'Reporter\'s searches are not as the page shows them')
+  const strips = rt.items.filter(i => i.t === 'designs')
+  expect(strips.length && strips.every(d => d.list.length && d.list.every(c => c.name && c.email === `${rproj}/designs/${c.id}/email` && c.choose === `${rproj}/designs/${c.id}/choose`)), 'the designs are not in the conversation')
+  expect(strips.flatMap(d => d.list).filter(c => c.chosen).length === 1 && strips.flatMap(d => d.list).find(c => c.chosen).chosenBy, 'the design in force is not marked once, with who chose it')
+  const at = rt.items.findIndex(i => i.t === 'designs')
+  expect(rt.items.slice(0, at).some(i => i.t === 'steps' && i.steps.some(s => /four designs/.test(s.text))), 'the designs do not follow the steps that made them')
+})
+
+// ---- the parts on their own, for the site's owners only (lib/parts.mjs; Luke, Dec 17)
+const PART_TOOLS = {
+  fideaux: ['propose_finding_papers', 'ask_for_key', 'start_finding_papers', 'propose_fetching_list', 'start_fetching_list', 'find_stories', 'stories_found', 'list_jobs', 'library_overview', 'upload_report', 'search_library', 'read_document', 'list_outputs'],
+  coding: ['propose_coding', 'start_coding', 'list_jobs', 'library_overview', 'upload_report', 'search_library', 'read_document', 'list_outputs'],
+  validation: ['compare_with_human_codes', 'propose_coding', 'start_coding', 'list_jobs', 'library_overview', 'upload_report', 'search_library', 'read_document', 'list_outputs'],
+}
+const partAt = {}
+await step('parts: a member\'s New project page offers no part and never says Fideaux; a member cannot start one, also by a direct POST', async () => {
+  const page = await M.get('/new')
+  expect(page.status === 200 && !/fideaux/i.test(page.html) && !has(page, 'Document coding') && !has(page, 'value="validation"') && !has(page, 'One part on its own'), 'a member sees the parts')
+  for (const type of Object.keys(PART_TOOLS)) {
+    const r = await M.post('/new', { type, name: `Sneaky ${type}` })
+    expect(r.status === 404, `a member started a ${type} project: ${r.status}`)
+  }
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const made = main.prepare("SELECT count(*) AS n FROM projects WHERE type IN ('fideaux', 'coding', 'validation')").get().n
+  main.close()
+  expect(made === 0, `${made} part projects exist`)
+})
+await step('parts: an owner starts each part as a project and runs one call through it, with that part\'s tools and the Library\'s only', async () => {
+  const page = await O.get('/new')
+  expect(has(page, 'One part on its own') && has(page, 'value="fideaux"') && has(page, 'Fideaux') && has(page, 'Document coding') && has(page, 'Validation'), 'the owner does not see the parts')
+  for (const [type, name] of [['fideaux', 'Fideaux trial'], ['coding', 'Coding trial'], ['validation', 'Validation trial']]) {
+    await O.get('/new')
+    const r = await O.submit('/new', { type, name })
+    expect(/^\/olga[\w-]*\/[\w-]+-trial$/.test(r.at) && has(r, 'Write to me') && !has(r, 'What do you want to find out?'), `${type}: ended at ${r.at}`)
+    partAt[type] = r.at
+  }
+  // Fideaux: a story search over the stand-in's OpenAlex
+  await O.get(partAt.fideaux)
+  const f = await O.submit(`${partAt.fideaux}/send`, { text: `do find_stories ${JSON.stringify({ searches: [{ service: 'openalex', label: 'OpenAlex: quays', query: 'quay' }], since: '2026-11-01', until: '2026-11-07' })}` })
+  const fcall = lastCall()
+  expect(/^You are Fideaux, one part of The Workshop/.test(fcall.system[1].text) && JSON.stringify(fcall.tools.map(t => t.name)) === JSON.stringify(PART_TOOLS.fideaux), `Fideaux's tools: ${fcall.tools.map(t => t.name).join(', ')}`)
+  expect(has(f, 'Started a story search.') && has(f, 'Done (find_stories)'), 'the story search did not start')
+  const n = Number(f.html.match(/&quot;job&quot;:(\d+)/)?.[1])
+  const job = await waitFor(O, `${partAt.fideaux}/jobs/${n}`, /Finished|Failed/)
+  expect(job.status === 200 && has(job, 'OpenAlex: quays'), 'the story search\'s job page')
+  // Document coding: proposing a coding of an uploaded statute
+  await O.get(`${partAt.coding}/library`)
+  await O.upload(`${partAt.coding}/library/upload`, STATUTES.slice(0, 2))
+  await O.get(partAt.coding)
+  const c = await O.submit(`${partAt.coding}/send`, { text: `do propose_coding ${JSON.stringify(CODING)}` })
+  const ccall = lastCall()
+  expect(/^You are Document coding, one part/.test(ccall.system[1].text) && JSON.stringify(ccall.tools.map(t => t.name)) === JSON.stringify(PART_TOOLS.coding), `coding's tools: ${ccall.tools.map(t => t.name).join(', ')}`)
+  expect(has(c, 'Proposed coding the documents.') && has(c, 'Each of 2 documents') && /\/sources\/\d+\/approve"/.test(c.html), 'the coding was not proposed with its buttons')
+  // Validation: what is in the library
+  await O.get(partAt.validation)
+  const v = await O.submit(`${partAt.validation}/send`, { text: 'do library_overview {}' })
+  const vcall = lastCall()
+  expect(/^You are Validation, one part/.test(vcall.system[1].text) && JSON.stringify(vcall.tools.map(t => t.name)) === JSON.stringify(PART_TOOLS.validation), `validation's tools: ${vcall.tools.map(t => t.name).join(', ')}`)
+  expect(has(v, 'Looked at what is in the library.'), 'the library was not looked at')
+  // the pages a part has, and those it has not
+  for (const sub of ['/library', '/outputs', '/settings', `/jobs/${n}`]) expect((await O.get(`${partAt.fideaux}${sub}`)).status === 200, `${sub} does not answer`)
+  for (const sub of ['/decisions', '/editions', '/brief', '/refs', '/plan/sign']) expect((await O.get(`${partAt.fideaux}${sub}`)).status === 404, `${sub} answers on a part`)
+  const rail = (await O.get(`${partAt.coding}/library`)).html.match(/<nav class="rail-nav"[\s\S]*?<\/nav>/)?.[0] || ''
+  expect(rail.includes('>Conversation<') && rail.includes('>Library<') && rail.includes('>Outputs<') && !rail.includes('Notebook'), 'the rail of a part')
+})
+await step('parts: a member added to a part\'s project still cannot see it, open it or send to it, by its address or a direct POST', async () => {
+  const s = await O.get(`${partAt.coding}/settings`)
+  const id = s.html.match(/<option value="(\d+)">Mo Member/)?.[1]
+  expect(id, 'the member is not offered')
+  await O.submit(`${partAt.coding}/members`, { user: id })
+  for (const sub of ['', '/library', '/outputs', '/settings', '/chat/1']) expect((await M.get(`${partAt.coding}${sub}`)).status === 404, `a member opened ${sub || 'the project'}`)
+  expect((await M.post(`${partAt.coding}/send`, { text: 'hello' })).status === 404, 'a member could send')
+  expect((await N.get(partAt.fideaux)).status === 404, 'an outsider opened a part')
+  const home = await M.get('/mo-member'), olga = await M.get(`/${partAt.coding.split('/')[1]}`)
+  expect(!has(home, 'Coding trial') && !has(olga, 'Coding trial') && !/fideaux|Fideaux trial/i.test(home.html + olga.html), 'a member\'s pages list a part')
+  const me = JSON.parse((await M.get('/api/me')).html)
+  expect(!me.projects.some(p => ['fideaux', 'coding', 'validation'].includes(p.type)), 'a member\'s /api/me lists a part')
+  expect((await M.get(`/api/p${partAt.coding}`)).status === 404, 'a member read a part through the apps\' address')
+})
+
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })

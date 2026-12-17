@@ -80,7 +80,7 @@ const STATUS_OK = 'active'
 
 route('GET', '/', ctx => ctx.user ? redirect(ctx.res, `/${ctx.user.handle}`) : page(ctx, 200, views.landing({ csrf: ctx.csrf })))
 
-// the look (House, Light, Dark): on the account when signed in, else in a cookie. The page's script sends it with
+// the look (one of LOOK_LIST in lib/look.mjs): on the account when signed in, else in a cookie. The page's script sends it with
 // fetch and switches at once; without it the form is sent and the page it was on comes back in the new look.
 route('POST', '/look', ctx => {
   const v = String(ctx.form.look || '')
@@ -336,12 +336,12 @@ route('GET', '/p/:pid(?<rest>(?:/[^/]+)*)', ctx => {
   throw new Moved(`${p.path}${ctx.params.rest.replace(m[0], m[1])}${ctx.url.search}`, 301)
 }, { signedIn: true })
 route('GET', '/owner(?<rest>/projects|/approvals)?', ctx => { ownerOnly(ctx); throw new Moved(`/owners${ctx.params.rest || ''}`, 301) }, { signedIn: true })
-route('GET', '/new', ctx => page(ctx, 200, rv.newProject(view(ctx))), { signedIn: true })
+route('GET', '/new', ctx => page(ctx, 200, rv.newProject({ ...view(ctx), parts: projects.isOwner(ctx.user) })), { signedIn: true })
 route('POST', '/new', ctx => {
   const name = projects.cleanName(ctx.form.name), type = String(ctx.form.type || '')
   if (!Object.hasOwn(projects.TYPES, type)) throw new HttpError(422, 'Choose a type of project.')
-  if (!Object.hasOwn(projects.typesFor(ctx.user), type)) throw new HttpError(404, 'not found')
-  if (!name) return page(ctx, 422, rv.newProject({ ...view(ctx), values: { type }, error: 'Give the project a name.' }))
+  if (!Object.hasOwn(projects.typesFor(ctx.user), type)) throw new HttpError(404, 'not found')   // the parts and Builder: owners only
+  if (!name) return page(ctx, 422, rv.newProject({ ...view(ctx), parts: projects.isOwner(ctx.user), values: { type }, error: 'Give the project a name.' }))
   const p = projects.createProject(ctx.user.id, name, type)
   storeFor(p.public_id)
   log('project created', p.public_id, type)
@@ -440,12 +440,15 @@ const WITHOUT_AGENT = new Set(['', 'settings', 'members', 'members/remove', 'lea
 const REVIEWER_PATHS = /^(|settings(\/[\w-]+)?|members|members\/remove|leave|rename|delete|keys\/[\w-]+|keys\/remove|library(\/[\w./-]*)?|uploads(\/[\w-]+(\/part)?)?|uploads\/done|jobs\/\d+(\/[\w.-]+)?|paper(\/[\w-]+)?|refs|refs\.bib|fetch|cites|checks|result\.csv)$/
 // the parts of a project only some types have (a type, or a list of them) (the first word after the project's address); another type's project answers
 // 404 there, as for a project that does not exist
+// The parts an owner opens on their own (lib/parts.mjs) have the conversation, the Library, Jobs and Outputs, and
+// approve their proposals at /sources; Fideaux's can take a key.
+const PARTS = Object.keys(projects.TYPES).filter(k => projects.TYPES[k].part)
 const RESEARCH = ['researcher', 'builder']     // the types with Researcher's library, outputs, notebook and steps
-const ONLY = { library: [...RESEARCH, 'reviewer'], decisions: RESEARCH, outputs: RESEARCH, uploads: [...RESEARCH, 'reviewer'], upload: RESEARCH, keys: [...RESEARCH, 'reviewer'],
-  plan: RESEARCH, sources: RESEARCH, editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: 'reporter',
+const ONLY = { library: [...RESEARCH, 'reviewer', ...PARTS], decisions: RESEARCH, outputs: [...RESEARCH, ...PARTS], uploads: [...RESEARCH, 'reviewer', ...PARTS], upload: [...RESEARCH, ...PARTS], keys: [...RESEARCH, 'reviewer', 'fideaux'],
+  plan: RESEARCH, sources: [...RESEARCH, ...PARTS], editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: 'reporter',
   paper: 'reviewer', refs: 'reviewer', 'refs.bib': 'reviewer', fetch: 'reviewer', cites: 'reviewer', checks: 'reviewer', 'result.csv': 'reviewer',
   files: 'builder', runs: 'builder' }
-const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && ['sources', 'upload', 'uploads'].includes(rest[2]) ? RESEARCH : rest.join('/') === 'settings/steps' ? RESEARCH : null)
+const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && rest[2] === 'sources' ? RESEARCH : rest[0] === 'chat' && ['upload', 'uploads'].includes(rest[2]) ? [...RESEARCH, ...PARTS] : rest.join('/') === 'settings/steps' ? RESEARCH : null)
 // the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
 const projectOf = ctx => {
   const r = projects.resolveProject(ctx.user.id, ctx.params.person, ctx.params.project)

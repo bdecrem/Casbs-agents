@@ -66,7 +66,7 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-theme="light"] a { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
 [data-theme="light"] a:hover { text-decoration-color: var(--ink); }
-[data-theme="light"] .rail a, [data-theme="light"] .look a, [data-theme="light"] .button, [data-theme="light"] .btn, [data-theme="light"] .l-top a { text-decoration: none; }
+[data-theme="light"] .rail a, [data-theme="light"] .button, [data-theme="light"] .btn, [data-theme="light"] .l-top a { text-decoration: none; }
 
 /* ---- signed in: rail | page (| side). The page scrolls; the rail and the side pane stay. Rail 232. */
 .desk { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100dvh; }
@@ -109,10 +109,6 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .you > summary { color: var(--soft); }
 .you > summary:hover, .you[open] > summary { color: var(--ink); }
 .you .pop { bottom: calc(100% + 4px); }
-.look { display: flex; gap: 2px; font-size: 14px; }
-.look button { flex: 1; text-align: center; padding: 5px 0; border: 0; border-radius: 6px; background: none; color: var(--soft); font: inherit; cursor: pointer; }
-.look button:hover { color: var(--ink); }
-.look button[aria-pressed="true"] { background: var(--raise); color: var(--ink); }
 
 .main { background: var(--pane); min-width: 0; }
 .main > .page { max-width: 880px; margin: 0 auto; padding: 40px 40px 96px; }
@@ -167,7 +163,7 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .side .pane-foot { display: flex; gap: 24px; padding: 0 40px 40px; font-size: 14px; }
 .side .pane-foot a:last-child { margin-left: auto; }
 
-/* ---- signed out: the top bar, the page, the footer with the look */
+/* ---- signed out: the top bar, the page, the footer with the sky (the look) */
 .l-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 40px; padding-top: max(20px, env(safe-area-inset-top)); }
 .l-top .word { font-weight: 600; color: var(--ink); }
 .l-top nav { display: flex; gap: 12px; align-items: center; }
@@ -218,7 +214,6 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .out-main .notice { margin-bottom: 32px; }
 .l-foot { color: var(--faint); font-size: 13px; padding: 24px 40px max(40px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
 .l-foot p { margin: 0; }
-.l-foot .look { margin: 0; width: 220px; }
 
 /* the landing page, concept B's */
 .l-hero { max-width: 1200px; margin: 0 auto; padding: 120px 40px 0; text-align: center; }
@@ -309,6 +304,7 @@ fieldset.optional > .hint { margin: 0; padding: 4px 0 24px; font-size: 15px; }
 .new-project { max-width: 640px; }
 .new-project .page-title { margin-bottom: 28px; }
 .types { margin: 0 0 32px; padding: 0; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.types-h { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
 .type { position: relative; display: flex; align-items: center; gap: 18px; padding: 18px 20px; cursor: pointer; }
 .type + .type { border-top: 1px solid var(--rule); }
 .type .type-icon { color: var(--soft); stroke-width: .95; }
@@ -340,6 +336,36 @@ fieldset.optional > .hint { margin: 0; padding: 4px 0 24px; font-size: 15px; }
 .block > h2 { margin-bottom: 16px; }
 .split { display: grid; grid-template-columns: 280px minmax(0, 560px); gap: 48px; }
 .split .muted { font-size: 15px; }
+/* ---- the look chooser on the Account page (lib/views/look.mjs): one tile per look, four across, two by two where its
+   column is under 480. The column is 560 at most: (560 - 3 x 16) / 4 = 128 a tile. On a phone (page padding 16):
+   390 wide (358 - 12) / 2 = 173, 320 wide (288 - 12) / 2 = 138. Each tile is a page in miniature, 4 by 3, drawn in its
+   look's own tokens (data-theme on .mini) and sized in its own width (cqw), so it is the same drawing at every size:
+   rail 32, the rest the page; rail 6 + 2.6 + 4 + 3 x 10 + 2 x 1.5 = 45.6 of 75 high, page 9 + 4.4 + 2 + 3 x 3 + 2 x 2 + 7 + 9 = 44.4. */
+.looks { container-type: inline-size; }
+.look-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 16px; }
+@container (max-width: 479px) { .look-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; } }
+.look-tile { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--soft); font: inherit; text-align: left; cursor: pointer; }
+.look-tile:hover { color: var(--ink); }
+.look-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 8px; }
+.look-tile .frame { display: block; border-radius: 8px; box-shadow: 0 0 0 1px var(--rule); overflow: hidden; }
+.look-tile[aria-pressed="true"] .frame { outline: 2px solid var(--ink); outline-offset: 3px; }
+.look-name { display: flex; align-items: center; gap: 4px; font-size: 15px; line-height: 1.3; }
+.look-tile[aria-pressed="true"] .look-name { color: var(--ink); font-weight: 600; }
+.look-check { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.look-tile[aria-pressed="true"] .look-check { visibility: visible; }
+.mini { container-type: inline-size; display: flex; aspect-ratio: 4 / 3; background: var(--body); color: var(--ink); }
+.mini span { display: block; }
+.mini .mini-rail { flex: none; width: 32cqw; display: flex; flex-direction: column; gap: 1.5cqw; padding: 6cqw 3cqw; background: var(--bg); border-right: 1px solid var(--rule); }
+.mini .mini-word { width: 15cqw; height: 2.6cqw; margin: 0 0 4cqw 1.5cqw; border-radius: 1cqw; background: var(--ink); }
+.mini .mini-row { display: flex; align-items: center; gap: 2cqw; height: 10cqw; padding: 0 1.5cqw; border-radius: 1.5cqw; color: var(--soft); }
+.mini .mini-row.on { background: var(--raise); color: var(--ink); }
+.mini-row svg { flex: none; width: 7cqw; height: 7cqw; stroke-width: 1.4; }
+.mini .mini-row span { flex: 1; height: 1.8cqw; border-radius: 1cqw; background: currentColor; opacity: .6; }
+.mini .mini-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3cqw; padding: 9cqw 7cqw; background: var(--pane); }
+.mini .mini-h { width: 30cqw; height: 4.4cqw; margin-bottom: 2cqw; border-radius: 1cqw; background: var(--ink); }
+.mini .mini-l { width: 46cqw; height: 2cqw; border-radius: 1cqw; background: var(--soft); }
+.mini .mini-l.short { width: 34cqw; }
+.mini .mini-b { width: 17cqw; height: 7cqw; margin-top: 2cqw; border-radius: 1.5cqw; background: var(--accent); }
 .small-h { font-size: 17px; margin: 32px 0 8px; }
 .block-note { padding-top: 24px; border-top: 1px solid var(--rule); font-size: 15px; }
 /* on a team page the sections end in ruled lists, so they are set apart by space alone */
@@ -942,10 +968,12 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .comparison-table td:empty { display: none; }
 }
 
-/* ---- looks that bring their own icons (LOOK_ICONS in lib/views.mjs): each set is in the page, and only the one of
-   the look that is on shows; a stroke with class "mark" is in the look's accent */
-.type-icon [data-set] { display: none; }
-.type-icon .mark { stroke: var(--accent); }
+/* ---- looks that bring their own icons (`icons` in a look's entry, lib/look.mjs; lib/icons.mjs): an icon a look draws
+   its own way has every drawing in the page, the shared one in <g class="std"> and each look's in <g data-set="<key>">,
+   and only the one for <html data-theme> shows, so the look changes without a reload. Each such look has the two lines
+   at the end of its own block below. A stroke with class "mark" is in the look's accent. */
+svg > [data-set] { display: none; }
+svg .mark { stroke: var(--accent); }
 
 /* ---- Blueprint (Bart, 2026-12-17; the values of ola.cx/design/casbs-agents/workshop): drafting blue, white line, and
    the red pencil an engineer marks a drawing with. Its own icons for the types of project. */
@@ -959,5 +987,5 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   --compose-bg: #1b3454; --compose-line: #33527a; --compose-focus: #7089a4; --compose-shade: .16;
   --bar-solid: #1a3352;
 }
-[data-theme="blueprint"] .type-icon [data-set="blueprint"] { display: inline; }
-[data-theme="blueprint"] .type-icon:has([data-set="blueprint"]) .std { display: none; }
+[data-theme="blueprint"] svg > [data-set="blueprint"] { display: inline; }
+[data-theme="blueprint"] svg:has(> [data-set="blueprint"]) > .std { display: none; }

@@ -77,6 +77,10 @@ For a single work, without a search: `findDoi({ title, authors, year }, log)` is
 
 `node --no-warnings check/fideaux.mjs` makes a Reporter project, puts a made-up sheet in its library, proposes, approves and starts a search through the door, and checks that the paper ends up in that project's own file, linked to its row, with outcome `got`. It also checks that Researcher's agent offers exactly the door's tools.
 
+## Fideaux on its own, for owners
+
+The site's owners can start a project of the type Fideaux (New project, "One part on its own"; Luke, Dec 17, 2026), whose assistant has only Fideaux's tools and the Library's (`FIDEAUX` in `lib/parts.mjs`): the door's `TOOLS` as they are, plus two tools of its own for the story search (`find_stories` runs the searches the person names over a window of days through `startStorySearch`; `stories_found` lists what a run brought back through `storiesOfRun`), since the door has no agent tools for it. It reports what it fed Fideaux and what came back, and does nothing else. Members never see the type or the word.
+
 ## Searching for stories
 
 *Added Dec 17, 2026, for Reporter. Bart: "We use fideaux for the searches".*
@@ -110,7 +114,7 @@ A story is new when the run is the first to find it, so a second run over an ove
 ### How politely
 
 - PubMed is asked at most about three times a second, its limit without an API key; OpenAlex at most five times a second. Each sends the same contact details as the paper search.
-- OpenAlex gives a network without a key $0.10 of requests a day, and a page of search results costs $0.001: about a hundred pages a day for the whole server, shared with the paper search. When it is used up, the search fails and says so.
+- OpenAlex gives a network without a key $0.10 of requests a day, and a page of search results costs $0.001: about a hundred pages a day for the whole server, shared with the paper search. With the server's free key (`CASBS_AGENTS_OPENALEX_KEY_FILE`, Dec 17, 2026) it is $1 a day, about a thousand pages. When it is used up, the search fails and says so.
 - Feeds go through the same polite fetcher as everything else: robots.txt kept to, a delay between requests to one site, and a refusal stops work on that site.
 - No Google Scholar: it has no way in for programs and forbids automated use.
 
