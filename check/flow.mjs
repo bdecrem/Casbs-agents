@@ -821,7 +821,7 @@ await step('the decision log: the agent logs what a person decided, plan changes
   await M.submit(`${conv}/send`, { text: 'Write a new plan.' })
   await M.submit(`${proj}/plan/sign`, { back: conv })
   const page = await M.get(`${proj}/decisions`)
-  expect(page.status === 200 && has(page, `href="${proj}/decisions" aria-current="page"><span class="long-form">Lab </span>Notebook`), `decisions page ${page.status}, or not in the navigation`)
+  expect(page.status === 200 && has(page, `href="${proj}/decisions" aria-current="page"><span><span class="long-form">Lab </span>Notebook</span>`), `decisions page ${page.status}, or not in the navigation`)
   const order = ['Approved the plan.', 'Replaced the plan.', 'Fields a record does not give', 'A file that comes in twice', 'Approved the plan.']
   let at = 0
   for (const t of order) { const i = page.html.indexOf(t, at); expect(i >= 0, `not newest first: "${t}" missing after ${at}`); at = i + 1 }
