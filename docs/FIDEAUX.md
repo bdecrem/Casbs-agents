@@ -73,6 +73,8 @@ What a project needs: its own store (`storeFor(project.public_id)`) with a sheet
 
 The pages import `OUTCOME` and `papersCsv` from the door too.
 
+For a single work, without a search: `findDoi({ title, authors, year }, log)` is the paper search's own DOI step (Crossref, then OpenAlex, a confident match only) and answers `{ doi, from, ref }` (`ref` a reference of `lib/bib.mjs`) or `{ doi: null, notes }` (the services that could not be asked). `lookup(service, path, log)` asks one service one question; the Reviewer uses it for a paper's own reference list in OpenAlex (`/works/doi:…` and its `referenced_works`). Every caller shares one pace per service for the whole server, so a search and the Reviewer never ask a service at once.
+
 `node --no-warnings check/fideaux.mjs` makes a Reporter project, puts a made-up sheet in its library, proposes, approves and starts a search through the door, and checks that the paper ends up in that project's own file, linked to its row, with outcome `got`. It also checks that Researcher's agent offers exactly the door's tools.
 
 ## Searching for stories
