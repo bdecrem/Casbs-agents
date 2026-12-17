@@ -40,7 +40,8 @@ const paperSite = (req, res, send) => {
   const pdfAt = name => `${SITE}/oa/${name}`
   if (p === '/lookup/crossref/works') {
     const q = u.searchParams.get('query.bibliographic') || ''
-    if (/Tidal rhythms/.test(q)) return json({ message: { items: [{ DOI: '10.5555/TIDE.1', title: ['Tidal Rhythms of Dock Labour in Harbour Towns'], author: [{ family: 'Quill' }, { family: 'Marsh' }], issued: { 'date-parts': [[2003]] } }] } })
+    if (/Tidal rhythms/.test(q)) return json({ message: { items: [{ DOI: '10.5555/TIDE.1', title: ['Tidal Rhythms of Dock Labour in Harbour Towns'], author: [{ family: 'Quill', given: 'Ada' }, { family: 'Marsh', given: 'Bo' }], issued: { 'date-parts': [[2003]] },
+      'container-title': ['Harbour Studies'], volume: '12', issue: '3', page: '101-120', type: 'journal-article' }] } })
     if (/made-up study/.test(q)) return json({ message: { items: [{ DOI: '10.5555/other.9', title: ['Something else entirely about ports'], author: [{ family: 'Nobody' }], issued: { 'date-parts': [[1999]] } }] } })
     return json({ message: { items: [] } })
   }
@@ -53,7 +54,8 @@ const paperSite = (req, res, send) => {
     const doi = p.slice('/lookup/openalex/works/doi:'.length)
     if (doi === '10.5555/slow.5' && site.hold) { site.held.push(res); return }
     const pdf = { '10.5555/tide.1': 'tide.pdf', '10.5555/quay.2': 'quay.pdf' }[doi]
-    return pdf ? json({ doi: `https://doi.org/${doi}`, locations: [{ is_oa: true, pdf_url: pdfAt(pdf) }] }) : json({ doi: `https://doi.org/${doi}`, locations: [] })
+    const about = doi === '10.5555/night.3' ? { type: 'article', publication_year: 2001, authorships: [{ author: { display_name: 'Dora Lamp' } }], primary_location: { source: { type: 'journal', display_name: 'Night Work' } }, biblio: { volume: '7', first_page: '55', last_page: '70' } } : { type: 'article' }
+    return pdf ? json({ doi: `https://doi.org/${doi}`, ...about, locations: [{ is_oa: true, pdf_url: pdfAt(pdf) }] }) : json({ doi: `https://doi.org/${doi}`, ...about, locations: [] })
   }
   if (p.startsWith('/lookup/s2/graph/v1/paper/DOI:')) return p.endsWith('10.5555/shut.6') ? json({ openAccessPdf: { url: `${SITE}/closed/shut.pdf` } }) : json({ error: 'not found' }, 404)
   if (p === '/lookup/epmc/search') return /slow\.5/.test(u.searchParams.get('query') || '')
@@ -1175,6 +1177,22 @@ await step('finding papers: the server restarts in the middle; rows done stay do
   const csv = await M.get(`${proj}/jobs/${paperJob}/results.csv`)
   expect(csv.status === 200 && csv.html.includes('row,title,doi,doi_found_in,outcome') && csv.html.includes('10.5555/night.3') && csv.html.includes('No open copy'), 'csv')
   expect((await N.get(`${proj}/jobs/${paperJob}/results.csv`)).status === 404, 'outsider got the csv')
+  // the same rows as a bibliography file: a reference per row, the two rows of one paper (one DOI) as one entry
+  expect(has(job, `href="${proj}/jobs/${paperJob}/references.bib" download>Download as BibTeX</a>`), 'no link to the bibliography file')
+  const bib = await M.get(`${proj}/jobs/${paperJob}/references.bib`)
+  expect(bib.status === 200 && bib.html.startsWith('% 6 references: Papers for studies'), `bib: ${bib.status} ${bib.html.slice(0, 80)}`)
+  expect(bib.html.includes('@article{quill2003tidal,') && bib.html.includes('author = {Quill, Ada and Marsh, Bo}') && bib.html.includes('doi = {10.5555/tide.1}') && bib.html.includes('@article{nobody1999made,'), `bib entries: ${bib.html.slice(0, 600)}`)
+  // the full reference the search kept for a row (Crossref's for the DOI found by title, OpenAlex's for a DOI the sheet gave), in the file and in the CSV;
+  // a row no service knew keeps the sheet's authors and year
+  expect(bib.html.includes('journal = {Harbour Studies}') && bib.html.includes('volume = {12}') && bib.html.includes('number = {3}') && bib.html.includes('pages = {101--120}'), `no full reference from Crossref: ${bib.html.slice(0, 500)}`)
+  expect(bib.html.includes('author = {Lamp, Dora}') && bib.html.includes('journal = {Night Work}') && bib.html.includes('pages = {55--70}'), 'no full reference from OpenAlex')
+  expect(bib.html.includes('author = {Nobody, N.}') && bib.html.includes('author = {Rope, C.}'), 'a row without a kept reference lost the sheet\'s authors')
+  expect(csv.html.includes(',reason,authors,year,journal,volume,issue,pages') && csv.html.includes('"Quill, Ada; Marsh, Bo",2003,Harbour Studies,12,3,101-120'), `the csv has no reference columns: ${csv.html.slice(0, 400)}`)
+  { const d = projDb(); const kept = JSON.parse(d.prepare('SELECT ref FROM paper_finds WHERE job_id = (SELECT job_id FROM paper_finds WHERE row = 2 AND sheet_doc_id = ? LIMIT 1) AND row = 7').get(paperDoc).ref || '{}'); d.close()
+    expect(kept.journal === 'Harbour Studies', `the second row of the same paper did not take the reference already kept: ${JSON.stringify(kept)}`) }
+  expect((bib.html.match(/^@/gm) || []).length === 6, 'not one entry per paper')
+  expect((await N.get(`${proj}/jobs/${paperJob}/references.bib`)).status === 404, 'outsider got the bibliography')
+  expect((await M.get(`${proj}/jobs/1/references.bib`)).status === 404, 'a job that is not a paper search gave a bibliography')
   const cv = proj + conv.slice(conv.indexOf('/chat/'))
   const told = await waitFor(M, cv, new RegExp(`Paper search ${paperJob} \\(Papers for studies\\) has finished`))
   expect(has(told, `Paper search ${paperJob} (Papers for studies) has finished`), 'no report in the conversation')

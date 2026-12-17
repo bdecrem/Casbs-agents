@@ -736,6 +736,16 @@ route('GET', `${B}/jobs/:n/results.csv`, ctx => {
     'Content-Disposition': `attachment; filename="${p.slug}-${j.kind === 'read' ? 'reading' : 'papers'}-${j.n}.csv"` })
   ctx.res.end(body)
 }, { signedIn: true })
+// a paper search's rows as a bibliography file (lib/bib.mjs through lib/fideaux.mjs)
+route('GET', `${B}/jobs/:n/references.bib`, ctx => {
+  const p = projectOf(ctx)
+  const j = jobOf(ctx, p)
+  if (j.kind !== 'papers') throw new HttpError(404, 'not found')
+  const body = Buffer.from(fideaux.bibliography(storeFor(p.public_id), j))
+  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': fideaux.BIB_TYPE, 'Content-Length': body.length, 'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="${p.slug}-papers-${j.n}.bib"` })
+  ctx.res.end(body)
+}, { signedIn: true })
 route('POST', `${B}/jobs/:n/cancel`, ctx => {
   const p = projectOf(ctx)
   const j = jobOf(ctx, p)
