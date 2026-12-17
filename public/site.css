@@ -428,7 +428,8 @@ dl.coded dd { margin: 0; overflow-wrap: anywhere; }
 .comparison-table tr.cmp-differ { background: color-mix(in srgb, var(--error) 20%, transparent); }
 .comparison-table tr.cmp-no-answer, .comparison-table tr.cmp-no-human { background: color-mix(in srgb, var(--soft) 10%, transparent); }
 .comparison-table tr.cmp-to-read { background: color-mix(in srgb, var(--mark) 18%, transparent); }
-.comparison-table .cmp-word { white-space: nowrap; }
+table.docs.comparison-table td:not(:first-child) { white-space: normal; overflow-wrap: break-word; }
+table.docs.comparison-table td.cmp-word { white-space: nowrap; }
 .msg-error { color: var(--error); font-weight: 600; margin-top: 8px; }
 .answer { overflow-wrap: anywhere; }
 .answer p, .answer ul, .answer ol, .answer blockquote, .answer .table-wrap { margin: 0 0 16px; }

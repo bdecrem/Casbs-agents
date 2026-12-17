@@ -2091,7 +2091,7 @@ await step('validation: counts and a table grouped by document; the human codes 
   // 17 statutes x 3 questions = 51 points: statute-02 court differs (no vs yes), statute-05 area differs, statute-07 fine
   // has no human code, statute-09 area the machine could not answer, the rest agree (" YES " agrees with yes)
   const o = await O.get(`${sproj}/outputs/${oid}`)
-  expect(has(o, '51 points of comparison: 47 agree, 2 differ, the machine could not answer 1 and 1 have no human code.'), `counts: ${(o.html.match(/\d+ points of comparison[^<]*/) || [''])[0]}`)
+  expect(has(o, '51 points of comparison: 47 agree, 2 differ, 1 the machine could not answer and 1 have no human code.'), `counts: ${(o.html.match(/\d+ points of comparison[^<]*/) || [''])[0]}`)
   expect(has(o, 'after trimming spaces and ignoring capitals') && has(o, 'no model was used'), 'the rule is not stated')
   expect((o.html.match(/class="cmp-doc"/g) || []).length === 17 && (o.html.match(/class="cmp-differ"/g) || []).length === 2 && has(o, '>differ</td>'), 'not grouped by document, or rows not marked')
   const csv = await O.get(`${sproj}/outputs/${oid}/data.csv`)
