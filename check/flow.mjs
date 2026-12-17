@@ -821,7 +821,7 @@ await step('the decision log: the agent logs what a person decided, plan changes
   await M.submit(`${conv}/send`, { text: 'Write a new plan.' })
   await M.submit(`${proj}/plan/sign`, { back: conv })
   const page = await M.get(`${proj}/decisions`)
-  expect(page.status === 200 && has(page, `href="${proj}/decisions" aria-current="page">Lab Notebook`), `decisions page ${page.status}, or not in the navigation`)
+  expect(page.status === 200 && has(page, `href="${proj}/decisions" aria-current="page"><span class="long-form">Lab </span>Notebook`), `decisions page ${page.status}, or not in the navigation`)
   const order = ['Approved the plan.', 'Replaced the plan.', 'Fields a record does not give', 'A file that comes in twice', 'Approved the plan.']
   let at = 0
   for (const t of order) { const i = page.html.indexOf(t, at); expect(i >= 0, `not newest first: "${t}" missing after ${at}`); at = i + 1 }
@@ -1334,10 +1334,10 @@ await step('"What is this?": every page a person works on links its help, which 
     expect(r.status === 200 && has(r, `class="help-link" href="/help/${key}?from=`), `${url} has no "What is this?" link to ${key}`)
   }
   const c = await O.get(here)
-  expect(has(c, `data-pane="${here}?open=help:conversation">What is this?</a>`), 'the conversation has no "What is this?" link for the pane')
+  expect(has(c, `data-pane="${here}?open=help:conversation" aria-label="What is this?">`), 'the conversation has no "What is this?" link for the pane')
   const pane = await O.get(`${here}?open=help:conversation`)
-  expect(has(pane, 'aria-label="What is this?"') && has(pane, `<h2>${HELP.conversation}</h2>`), 'the help does not open beside the conversation')
-  expect(!has(await O.get(`${here}?open=help:nothing`), 'aria-label="What is this?"'), 'an unknown help key opened a pane')
+  expect(has(pane, '<aside class="side paper" aria-label="What is this?">') && has(pane, `<h2>${HELP.conversation}</h2>`), 'the help does not open beside the conversation')
+  expect(!has(await O.get(`${here}?open=help:nothing`), '<aside class="side paper" aria-label="What is this?">'), 'an unknown help key opened a pane')
 })
 
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
