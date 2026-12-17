@@ -10,7 +10,7 @@ The suite's shared part, the landing page, accounts, teams and the server, is wh
 |---|---|---|
 | **Researcher** | A research assistant over a fellow's own sources: a searchable library, a chat that answers with exact quotes and pages, and coding runs over many sources. | Scoped in `docs/RESEARCHER.md` |
 | **Fact Checker** | Named by Bart as the second app, on the same accounts and teams. Built next (Bart, 2026-12-16); already a type of project one can start. | Not scoped yet |
-| **Reporter** | A newsletter agent (Bart, 2026-12-16); already a type of project one can start. | Not scoped yet |
+| **Reporter** | A newsletter agent (Bart, 2026-12-16): one conversation that agrees a brief, proposes and tests searches through Fideaux, writes editions from kept text only, and changes their design; a person reads each edition on the site and can email it to themselves. | Built to a designed edition, Dec 17 (`docs/REPORTER.md`); recipients, list sending and the schedule not yet |
 | **Paper Spider** | Proposed by Luke. Given a corpus of academic papers, it fetches every work those papers cite and checks each citation against it. | Proposed in `docs/PAPER-SPIDER.md` |
 
 Decisions that every app shares belong to the suite, not to Researcher. The open questions about the suite are listed under "The suite" in `docs/RESEARCHER.md`, "Open questions".

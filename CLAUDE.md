@@ -141,7 +141,20 @@ Bart, Dec 15, on a rail with small grey headings "Projects" and "You", a project
 Bart, Dec 16: "we will have 3 TYPES of projects: Researcher, Fact Checker (a fact check agent we will build next) and Reporter (a newsletter agent we will build) and when you do New Project you pick one of those 3 types", each with "a simple icon/logo in the sidebar that's not HEAVY", left of the name.
 
 - `TYPES` in `lib/projects.mjs`, column `projects.type`, chosen at `/new` and not changed later. The icons are `TYPE_ICONS` in `lib/views.mjs`: one thin line (1.1 on a 16 grid), no fill, the colour of the text, quieter than the name. A new type gets one in the same hand. Use `typeIcon()` wherever a project is listed.
-- `ready: false` means the agent is not built: such a project can be started and has its page (which says so), members and settings; every other address under it answers 404 (`projectOf` in server.mjs). When an agent is built, set `ready: true`, give the type its own page in place of `projectPage` and its own parts in `rail()`, and the projects people already started carry on there.
+- Researcher and Reporter are built; Fact Checker is `ready: false`. `ready: false` means the agent is not built: such a project can be started and has its page (which says so), members and settings; every other address under it answers 404 (`projectOf` in server.mjs). When an agent is built, set `ready: true`, give the type its own page in place of `projectPage` and its own parts in `rail()`, and the projects people already started carry on there.
+
+## Reporter
+
+Bart, Dec 16: "an agent that makes email newsletters. The user describes what they want, they discuss sources, sources proposed, then news stories fetch, uniqueness is recorded, curation and writing happens, email is drafted, reviewed and format discussed until customer happy. Then a round of design discussion. A schedule. We use fideaux for the searches", and "This should be a flexible conversational system". The whole of it is in `docs/REPORTER.md`.
+
+- Code in `lib/reporter/` (agent, store, edition and designer, email template language, routes) and `lib/views/reporter.mjs`; server.mjs only registers the routes and sends a Reporter conversation to its own page. Keep it that way: another branch edits server.mjs, lib/views.mjs and lib/projects.mjs.
+- Each type's own parts answer 404 on the other type: `ONLY` and `onlyFor` in server.mjs. A new route under a project that belongs to one type goes in that table.
+- No fixed steps. The brief (table `brief`) reaches the agent fresh at every message through `turnNote` (lib/loop.mjs); a story search's counts reach it with the job's report through `jobDetail`. A save replaces a part; only when it last changed is kept.
+- Searches are proposals of kind `search`; approve and decline at `/searches/:id/...`. Retiring happens only through the agent. An edition's items must come from an approved search or a kept page, have kept text, and be unused (`edition_stories` of a final edition, or `stories.sent_before`); the server takes source, date, authors and link from the story row, never from the model. "Mark as final" has no undo.
+- The email template language is ours (`lib/reporter/email.mjs`): `{{name}}` always escaped, `#each`, `#if`/`else`. `templateProblem` refuses what email cannot hold or what is unsafe; `renderChecked` refuses a template that leaves out a headline or a link. The designer is its own Claude call (system `DESIGNER` in `lib/reporter/edition.mjs`), metered as `design`. A design change redraws the newest draft, never a final edition.
+- The edition is shown in a sandboxed frame from `/editions/:n/email`, whose CSP allows only inline styles and images and is framed only by the site. Site pages keep their CSP; the edition page's look is in `public/site.css`.
+- "Email it to me" (`lib/mail.mjs`): one recipient, the signed-in person's own address; no list code path exists. 20 an hour per person across the site (`mail_sent` in the accounts database). The key file is read at send time and never logged.
+- Not built: recipients, sending to a list, the schedule. The agent says so when asked. `docs/REPORTER.md`, "Next", says where a scheduled run hooks in.
 
 ## How the assistant talks
 
