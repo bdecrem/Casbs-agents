@@ -1,6 +1,6 @@
 # Fideaux: how papers are fetched and stored
 
-*Draft, Dec 15, 2026, written by Toodles from the code on GitHub (`lib/research/papers.mjs`, `fetcher.mjs`, `browser.mjs`, `lib/keys.mjs`, `store.mjs`, `ingest.mjs`, as of commit 7efabf1) and checked against Claudia's answers in Discord the same day. Checked against the code by Claudia on Dec 16, 2026 (commit 4a25bb8); the paper search's own files have not changed since 7efabf1. No paper search has run on the live site yet, and no key has been entered. "Fideaux" is Luke's name for the paper search. Since Dec 16 it is a service of the suite, not only of Researcher: `lib/fideaux.mjs` is its one door, which any project type's agent uses. The pages and the agent still say "paper search".*
+*Draft, Dec 15, 2026, written by Toodles from the code on GitHub (`lib/research/papers.mjs`, `fetcher.mjs`, `browser.mjs`, `lib/keys.mjs`, `store.mjs`, `ingest.mjs`, as of commit 7efabf1) and checked against Claudia's answers in Discord the same day. Checked against the code by Claudia on Dec 16, 2026 (commit 4a25bb8); the paper search's own files have not changed since 7efabf1. No paper search has run on the live site yet, and no key has been entered. "Fideaux" is Luke's name for the paper search. Since Dec 17 it has a third job, fetching documents from a list of addresses (its own section below). Since Dec 16 it is a service of the suite, not only of Researcher: `lib/fideaux.mjs` is its one door, which any project type's agent uses. The pages and the agent still say "paper search".*
 
 ## What Fideaux does
 
@@ -124,17 +124,20 @@ A story is new when the run is the first to find it, so a second run over an ove
 
 The engine is `lib/research/stories.mjs`; a project type reaches it through `lib/fideaux.mjs`: `STORY_SERVICES` (what each service needs), `checkStorySearch(search)` (what is wrong with one search, in plain words, or null), `startStorySearch({ store, project, user, cid, searches, since, until, title })` (a job of kind `stories` on the web lane; a conversation is not required), and to read back `storiesOfRun(store, job)`, `storiesIn(store, { since, until })` and `storyCounts(store, job)`. `keepPage({ store, url })` keeps one page (`PageNotKept` carries the reason when it does not; `PAGE_LIMITS`). The door has no agent tools or prompt text for it; the type that uses it writes its own. `node --no-warnings check/fideaux.mjs` runs two story searches with stand-ins for every service, and keeps one page.
 
-## Fetching documents from a list of addresses (proposed)
+## Fetching documents from a list of addresses
 
-*Added Dec 17, 2026. Proposed in `docs/CODER.md` (component 5); not built.* Luke: "part of this project is in effect an extension of fideaux – an agent that is given a list of sites and is scraping those sites for documents?"
+*Built Dec 17, 2026 (branch `builder-components`, from `docs/CODER.md`, component 5).* Luke: "part of this project is in effect an extension of fideaux – an agent that is given a list of sites and is scraping those sites for documents?"
 
 A third job for Fideaux, beside the paper search and the story search, usable from any project type.
 
-- **Fed**: a list of addresses, taken from a sheet or computed by the agent with a script in a Builder project. A member approves the list site by site before anything is fetched.
-- **Hands back**: the files, into the project's library (and in a Builder project also into its computer's folder), and one row per address saying what happened: got it, refused by the site, barred by its robots.txt, not found, too big, not a document.
-- **How**: the same polite fetcher as everything else (public addresses only, robots.txt kept to, a delay per site, a refusal stops work on that site). It fetches the addresses on the list and nothing else: no model inside it and no free browsing.
+- **Fed**: a list of web addresses, from a column of a sheet in the library (optionally a range of its rows) or given by the agent. Repeats are dropped; entries that are not web addresses are kept and listed as such.
+- **Approved site by site**: the proposal is shown with one check box per site and how many addresses each has. A member ticks the sites and presses "Approve the ticked sites"; addresses on a site left unticked are never fetched. The plain approve button does not work for this kind of proposal. The decision goes in the project's notes.
+- **Hands back**: the files, into the library as an upload would (a PDF, a CSV or XLSX, or the page itself as a web page), and one row per address saying what happened: got it, already in the library, refused by the site, barred by the site's robots rules, not found, too big, not a document, failed (with the reason), site not approved, or not fetched because a limit was reached. The job's page lists every address with its outcome and downloads as CSV; the agent reports the counts in the conversation.
+- **How**: the polite fetcher (`lib/research/fetcher.mjs`): public addresses only, robots.txt kept to, a delay per site, and a refusal (401, 403, 429, 503, a check for robots) stops work on that site, so the addresses still waiting there are marked refused without a request. No model, no browsing, no following links: the addresses on the list and nothing else.
+- **Limits** (`lib/config.mjs`): `FETCH_MAX_ADDRESSES` (2,000 a list), `FETCH_FILE_MB` (50 MB a file), `FETCH_TOTAL_MB` (2,000 MB a job), `FETCH_MAX_HOURS` (12 hours; what is left after that is listed as not fetched).
+- **Where**: the engine is `lib/research/fetchlist.mjs`; the door `lib/fideaux.mjs` exports `proposeFetchList({ store, project, cid, input })`, `approveSites({ store, proposal, sites, by })`, `startFetchList({ store, project, user, cid, proposal })`, `fetchCsv(finds)`, `FETCH_OUTCOME` and `FETCH_LIMITS`, and the agent tools `propose_fetching_list` and `start_fetching_list` (offered by Researcher with the others). The job kind is `fetchlist` on the web lane (accounts migration 14); outcomes are in the project's `fetch_finds` table (project migration 19). The approval route is `POST /<person>/<project>/sources/<id>/sites`.
 
-Researcher's collecting already fetches approved addresses with this fetcher; the new job would take that to long lists, with an outcome row per address, through `lib/fideaux.mjs`.
+Researcher's collecting still fetches the sources it proposes one by one and follows a listing page's links to files; this job takes long lists with an outcome row per address and follows nothing. In a Builder project the files would also go into its computer's folder; that waits for Builder.
 
 ## Open question
 

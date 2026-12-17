@@ -400,7 +400,7 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .msg-event { margin: 0; font-size: 15px; color: var(--soft); }
 .proposal-links { list-style: none; margin: 4px 0 0; padding: 0; font-size: 15px; overflow-wrap: anywhere; }
 .job-items td { overflow-wrap: anywhere; }
-.docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child), .docs.codings td:not(:first-child) { white-space: normal; }
+.docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child), .docs.codings td:not(:first-child), .docs.fetch-finds td:not(:first-child) { white-space: normal; }
 .docs.papers td[data-label="Study"] { color: var(--ink); }
 .docs.papers td[data-label="DOI"] { white-space: nowrap; }
 .docs.papers td[data-label="DOI"] .sub { white-space: normal; }
@@ -417,6 +417,10 @@ dl.coded dd { margin: 0; overflow-wrap: anywhere; }
 .coding-instruction { margin: 0 0 12px; padding-left: 16px; border-left: 1px solid var(--rule); }
 .coding-fields { margin: 0 0 12px; padding-left: 20px; }
 .coding-fields .sub { display: block; }
+/* a list of addresses to approve, a site a line; the addresses on a fetching job's page wrap anywhere */
+.fetch-sites { list-style: none; margin: 8px 0 12px; padding: 0; }
+.fetch-sites li { margin: 4px 0; overflow-wrap: anywhere; }
+.fetch-finds .fetch-url { overflow-wrap: anywhere; }
 /* a comparison of machine and human codes: rows grouped by document, tinted by what happened (the word is in the row too) */
 .comparison-counts { font-size: 18px; }
 .comparison-table th[scope="rowgroup"] { text-align: left; padding-top: 20px; font-weight: 600; }
@@ -621,7 +625,7 @@ body:has(> .desk.fill) { overflow: hidden; }
 .thread > .live-answer { margin-top: 24px; }
 .msgs > .msg-person { display: flex; flex-direction: column; align-items: flex-end; background: none; padding: 0; }
 .msg-person .msg-who { font-size: 13px; font-weight: 500; }
-.msg-person .msg-body { max-width: 85%; background: var(--raise); border-radius: 16px; padding: 12px 16px; }
+.msg-person .msg-body { max-width: 85%; background: var(--raise); border-radius: 16px; padding: 12px 16px; overflow-wrap: anywhere; }
 .msg-person .msg-body p:last-child { margin-bottom: 0; }
 .msgs > .msg-steps { margin-top: 0; font-size: 14px; }
 .work { font-size: 14px; color: var(--soft); }
@@ -825,7 +829,7 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .docs td, .people td { border: 0; padding: 0; }
   .docs td:not(:first-child) { display: inline; width: auto; font-size: 15px; }
   .docs td[data-label="Size"]::after { content: " · "; }
-  .docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child) { display: block; margin-top: 4px; }
+  .docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child), .docs.codings td:not(:first-child), .docs.fetch-finds td:not(:first-child) { display: block; margin-top: 4px; }
   .docs.papers td[data-label="DOI"] { white-space: normal; overflow-wrap: anywhere; }
   .people td + td { margin-top: 8px; }
   .steps td { width: 72px; }

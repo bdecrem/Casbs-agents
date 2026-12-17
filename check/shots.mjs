@@ -383,6 +383,19 @@ for (const width of [1440, 390]) {
   // documents 1 to 5 are the statutes, 6 the coded set as a sheet, 7 the human codes
   const cmp = await a.getAttribute('.made h3 a:has-text("machine and human codes")', 'href')
   await shot(a, `99c-comparison${w}`, cmp)
+  // fetching from a list of addresses: the sites to tick, then each address with what happened to it
+  await a.goto(ORIGIN + cbase)
+  await settled()
+  await say(`do propose_fetching_list ${JSON.stringify({ title: 'Harbour files', why: 'To bring in the files the statutes cite.', addresses: [`${SITE}/files/wages-1901.pdf`, `${SITE}/files/ships.csv`,
+    `${SITE}/private/kept.pdf`, `${SITE}/list/gone.pdf`, 'https://records.harbour.example.org/annual-1902.pdf', 'https://records.harbour.example.org/annual-1903.pdf'] })}`)
+  await shot(a, `99d-fetch-proposed${w}`)
+  await a.check(`.fetch-sites input[value="${SITE}"]`)
+  await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Approve the ticked sites")')])
+  await settled()
+  await say('do start_fetching_list {"proposal":2}')
+  await a.goto(`${ORIGIN}${cbase}/jobs/2`)
+  for (let t = Date.now(); !/Finished/.test(await a.content()); ) { if (Date.now() - t > 60000) throw new Error('the fetching job never finished'); await a.waitForTimeout(500); await a.reload() }
+  await shot(a, `99e-fetch-job${w}`)
 
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')

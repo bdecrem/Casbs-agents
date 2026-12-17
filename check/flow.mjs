@@ -29,6 +29,10 @@ const site = http.createServer((req, res) => {
   if (req.url === '/files/ships.csv') return send(200, 'text/csv', 'ship,year,tons\nAurora,1901,300\nHope,1902,450\n')
   if (req.url.startsWith('/lookup/pubmed/') || req.url.startsWith('/reporter/')) return reporterSite(req, res, send)
   if (req.url.startsWith('/lookup/') || req.url.startsWith('/oa/')) return paperSite(req, res, send)
+  // for fetching from a list: a file too big for the check's limit of 1 MB, a picture, an address that is not there
+  if (req.url === '/list/big.pdf') return send(200, 'application/pdf', Buffer.alloc(1_500_000, 32))
+  if (req.url === '/list/picture.png') return send(200, 'image/png', Buffer.from('89504e470d0a1a0a', 'hex'))
+  if (req.url === '/list/gone.pdf') return send(404, 'text/plain', 'not here')
   if (req.url === '/notes') return send(200, 'text/html', `<html><head><title>Notes on the quays</title><script>evil()</script></head><body><p>${'The dockers of the harbour worked by the tide. '.repeat(40)}</p></body></html>`)
   send(403, 'text/plain', 'no')
 })
@@ -130,7 +134,7 @@ delete process.env.CASBS_AGENTS_BROWSER        // the check's own process import
 const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN, CASBS_AGENTS_TRUST_PROXY: '1',
   CASBS_AGENTS_OWNERS: 'owner@example.org', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: TOKEN_FILE,
   CASBS_AGENTS_COLLECT_ALLOW_HOSTS: `${SITE.replace('http://', '')},${GUARD.replace('http://', '')}`, CASBS_AGENTS_COLLECT_DELAY_MS: '50',
-  CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'), CASBS_AGENTS_APPROVAL_TOKENS: '30000',
+  CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'), CASBS_AGENTS_APPROVAL_TOKENS: '30000', CASBS_AGENTS_FETCH_FILE_MB: '1',
   CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup` }
 delete env.CASBS_AGENTS_CONTACT_EMAIL         // without a contact address, Unpaywall is never asked
 delete env.CASBS_AGENTS_BROWSER               // the browser is turned on later, with a restart
@@ -1973,6 +1977,8 @@ let sproj = '', sconv = '', spid = '', codeSet = 0, codeJob = 0
 const sdb = () => new DatabaseSync(path.join(DATA, 'projects', spid, 'project.db'), { readOnly: true })
 const ssay = async text => { await O.get(sconv); return O.submit(`${sconv}/send`, { text }) }
 const sdo = (tool, input) => ssay(`do ${tool} ${JSON.stringify(input)}`)
+// the job a tool call just started: the last one named on the page
+const lastJob = page => Number([...page.matchAll(/&quot;job&quot;:(\d+)/g)].at(-1)?.[1])
 // a coding job above the approval line waits for an owner: Olga is one
 const ownerApproves = async title => {
   const w = await O.get('/owners/approvals')
@@ -2018,7 +2024,7 @@ await step('coding: the trial codes the first 15 documents, one call each, quote
   const before = fake.calls.length
   await O.submit(`${sproj}/sources/${codeSet}/approve`, {})
   const go = await sdo('start_coding', { proposal: codeSet })
-  codeJob = Number(go.html.match(/&quot;job&quot;:(\d+)|"job":(\d+)/)?.slice(1).find(Boolean))
+  codeJob = lastJob(go.html)
   expect(codeJob && has(go, 'Started the coding.'), 'not started')
   expect(await ownerApproves('Courts, fines and areas (trial)'), 'the trial (about 80,000 tokens, above the line of 30,000) did not wait for an owner')
   const done = await waitFor(O, `${sproj}/jobs/${codeJob}`, /Finished/)
@@ -2047,7 +2053,7 @@ await step('coding: the rest is proposed and approved on its own; then the whole
   const rest = Number([...p.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1))
   await O.submit(`${sproj}/sources/${rest}/approve`, {})
   const go = await sdo('start_coding', { proposal: rest })
-  const job = Number(go.html.match(/&quot;job&quot;:(\d+)|"job":(\d+)/)?.slice(1).find(Boolean))
+  const job = lastJob(go.html)
   const again = await sdo('start_coding', { proposal: rest })
   await ownerApproves('Courts, fines and areas')
   expect(has(again, 'it has started already'), 'the same proposal started twice')
@@ -2099,6 +2105,46 @@ await step('validation: counts and a table grouped by document; the human codes 
   expect(!fake.calls.slice(callsBefore).some(c => (c.body.system?.[1]?.text || '').startsWith('You code one')), 'the comparison called a model to code')
   const rerun = await sdo('propose_coding', { ...CODING, documents: { ids: [sheet] } })
   expect(has(rerun, 'That did not work') && has(rerun, 'is a spreadsheet'), 'the human-codes sheet could be coded')
+})
+// ---- fetching from a list of addresses (lib/research/fetchlist.mjs, a Fideaux job): approved site by site
+await step('fetching from a list: approved site by site, one row per address saying what happened, a CSV', async () => {
+  const list = [`${SITE}/files/wages-1901.pdf`, `${SITE}/files/ships.csv`, `${SITE}/list/gone.pdf`, `${SITE}/list/big.pdf`, `${SITE}/list/picture.png`,
+    `${SITE}/private/secret.pdf`, `${SITE}/list/refused`, `${SITE}/list/after-refused.pdf`, 'https://unapproved.example.org/a.pdf', 'not an address', `${SITE}/files/ships.csv`]
+  const p = await sdo('propose_fetching_list', { addresses: list, title: 'Harbour files', why: 'To bring in the files the statutes cite.' })
+  expect(has(p, 'Proposed fetching a list of addresses.') && has(p, '9 addresses') && has(p, 'on 2 sites') && has(p, '1 entry is not a web address'), 'the proposal does not show the list')
+  const pid = Number(p.html.match(/\/sources\/(\d+)\/sites"/g).at(-1).match(/\d+/)[0])
+  const generic = await O.post(`${sproj}/sources/${pid}/approve`, {})
+  expect(generic.status === 404, `approved without choosing sites: ${generic.status}`)
+  const none = await O.submit(`${sproj}/sources/${pid}/sites`, {})
+  expect(has(none, 'Tick the sites you want first.'), 'approved with no site ticked')
+  const early = await sdo('start_fetching_list', { proposal: pid })
+  expect(has(early, 'That did not work') && has(early, 'not approved yet'), 'started before approval')
+  const hitsBefore = site.hits.length
+  await O.submit(`${sproj}/sources/${pid}/sites`, { site0: SITE })
+  const go = await sdo('start_fetching_list', { proposal: pid })
+  const n = lastJob(go.html)
+  expect(n && has(go, 'Started fetching the list.'), 'not started')
+  const page = await waitFor(O, `${sproj}/jobs/${n}`, /Finished/)
+  const d = sdb()
+  const f = Object.fromEntries(d.prepare('SELECT * FROM fetch_finds WHERE job_id = (SELECT max(job_id) FROM fetch_finds) ORDER BY item_id').all().map(r => [r.url, r]))
+  const humanSheet = d.prepare("SELECT id FROM documents WHERE filename = 'human-codes.csv'").get().id
+  const docs = d.prepare("SELECT count(*) AS n FROM documents WHERE source_url LIKE ?").get(`${SITE}/files/%`).n
+  d.close()
+  const want = { [`${SITE}/files/wages-1901.pdf`]: 'got', [`${SITE}/files/ships.csv`]: 'got', [`${SITE}/list/gone.pdf`]: 'not_found', [`${SITE}/list/big.pdf`]: 'too_big',
+    [`${SITE}/list/picture.png`]: 'not_document', [`${SITE}/private/secret.pdf`]: 'barred', [`${SITE}/list/refused`]: 'refused', [`${SITE}/list/after-refused.pdf`]: 'refused',
+    'https://unapproved.example.org/a.pdf': 'not_approved', 'not an address': 'failed' }
+  for (const [u, o] of Object.entries(want)) expect(f[u]?.outcome === o, `${u}: ${f[u]?.outcome} (${f[u]?.reason}), wanted ${o}; rows ${JSON.stringify(Object.values(f).map(r => [r.url, r.outcome, r.reason]))}; page ${(page.html.match(/Finished[^<]*/) || [''])[0]} ${(page.html.match(/<p>[^<]*(addresses|It )[^<]*<\/p>/g) || []).join(' ')}`)
+  expect(Object.keys(f).length === 10 && docs === 2, `rows ${Object.keys(f).length}, documents ${docs}`)
+  const fetched = site.hits.slice(hitsBefore)
+  expect(!fetched.includes('/private/secret.pdf') && !fetched.includes('/list/after-refused.pdf') && fetched.includes('/robots.txt'), `fetched: ${fetched}`)
+  expect(has(page, 'Each address') && has(page, 'barred by the site&#39;s robots rules') && has(page, 'site not approved') && has(page, 'too big'), 'the job page does not list the outcomes')
+  const csv = await O.get(`${sproj}/jobs/${n}/results.csv`)
+  expect(csv.status === 200 && csv.html.includes('address,outcome,why,document_id,bytes') && csv.html.split('\r\n').filter(Boolean).length === 11, `CSV: ${csv.html.slice(0, 200)}`)
+  const chat = await waitFor(O, sconv, /Fetching from a list \d+ \(Harbour files\) has finished/)
+  expect(has(chat, '2 sites') || has(chat, 'not approved'), 'the approved card does not say which sites')
+  // from a column of a sheet: the addresses are read from it
+  const fromSheet = await sdo('propose_fetching_list', { sheet: { table: humanSheet, column: 'code' }, why: 'x' })
+  expect(has(fromSheet, 'That did not work') && has(fromSheet, 'no web addresses'), 'a column of codes was taken as addresses')
 })
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
