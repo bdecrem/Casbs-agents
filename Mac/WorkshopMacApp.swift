@@ -94,7 +94,7 @@ struct MacRoot: View {
 
   func projectLabel(_ p: ProjectRow) -> some View {
     HStack(spacing: 10) {
-      Image(systemName: typeSymbol(p.type)).font(.system(size: 13)).frame(width: 18)
+      TypeIcon(type: p.type, size: 13).frame(width: 18)
       Text(p.name).lineLimit(1).truncationMode(.tail)
       Spacer(minLength: 4)
       if !p.mine { Text(p.owner).font(WFont.sans(Size.small)).foregroundStyle(look.faint).lineLimit(1) }
@@ -114,7 +114,7 @@ struct MacRoot: View {
       Button("New project") { pick = .new }
     } label: {
       HStack(spacing: 10) {
-        Image(systemName: typeSymbol(p.type)).font(.system(size: 13)).frame(width: 18).foregroundStyle(look.soft)
+        TypeIcon(type: p.type, size: 13).frame(width: 18).foregroundStyle(look.soft)
         Text(p.name).font(WFont.sans(Size.body, .medium)).foregroundStyle(look.ink).lineLimit(1)
         Spacer(minLength: 4)
         Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .medium)).foregroundStyle(look.soft)

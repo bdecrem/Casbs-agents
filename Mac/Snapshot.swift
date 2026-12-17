@@ -30,12 +30,16 @@ enum Snapshot {
       shot(SignInView(), app, "signin", dir)
       if let e = await app.signIn(email: env["WORKSHOP_EMAIL"] ?? "", password: env["WORKSHOP_PASSWORD"] ?? "") { print("sign-in: \(e)"); exit(1) }
       print("signed in as \(app.user?.name ?? "?"), \(app.projects.count) projects")
-      for look in ["house", "light", "dark"] {
+      for look in Look.names.map(\.0) {
         app.look = .named(look)
         shot(MacRoot(), app, "home-\(look)", dir)
       }
       app.look = .house
       shot(NewProjectView(started: { _ in }), app, "new", dir)
+      // a look with its own icons: the list of types, and below the conversation and a project's rail
+      app.look = .blueprint
+      shot(NewProjectView(started: { _ in }), app, "new-blueprint", dir)
+      app.look = .house
       guard let p = app.projects.first(where: { $0.type == "researcher" }) else { print("no researcher project"); exit(1) }
       let project = ProjectModel(path: p.path)
       await project.load()
@@ -51,6 +55,11 @@ enum Snapshot {
       shot(ConversationView(model: conv, project: project, open: { _ in }).background(Look.house.background), app, "conversation", dir, size: CGSize(width: 900, height: 1100))
       app.look = .light
       shot(ConversationView(model: conv, project: project, open: { _ in }).background(Look.light.background), app, "conversation-light", dir, size: CGSize(width: 900, height: 1100))
+      app.look = .blueprint
+      shot(ConversationView(model: conv, project: project, open: { _ in }).background(Look.blueprint.background), app, "conversation-blueprint", dir, size: CGSize(width: 900, height: 1100))
+      shot(MacRoot(start: .project(p.path, "")), app, "project-rail-blueprint", dir)
+      // the same screens at a phone's width, where the app's phone layout cannot be drawn on a Mac
+      shot(ProjectsHome(openProject: { _ in }, newProject: {}), app, "projects-narrow-blueprint", dir, size: CGSize(width: 390, height: 700))
       app.look = .house
       shot(MacRoot(start: .project(p.path, "/library")), app, "project-rail", dir)
       shot(OverviewSheet(model: project, open: { _ in }), app, "overview", dir, size: CGSize(width: 520, height: 800))

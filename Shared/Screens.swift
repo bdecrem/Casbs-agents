@@ -115,7 +115,7 @@ struct ProjectRowView: View {
   @Environment(\.look) var look
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Image(systemName: typeSymbol(p.type)).font(.system(size: 16)).foregroundStyle(look.soft).frame(width: 22)
+      TypeIcon(type: p.type, size: 16).foregroundStyle(look.soft).frame(width: 22)
       VStack(alignment: .leading, spacing: 3) {
         Text(p.name).font(WFont.sans(Size.body, .medium)).foregroundStyle(look.ink).multilineTextAlignment(.leading)
         Text(detail).font(WFont.sans(Size.tiny)).foregroundStyle(look.soft)
@@ -152,7 +152,7 @@ struct NewProjectView: View {
           ForEach(app.types) { t in
             Button { type = t.key } label: {
               HStack(alignment: .top, spacing: 12) {
-                Image(systemName: typeSymbol(t.key)).font(.system(size: 18)).foregroundStyle(look.ink).frame(width: 26)
+                TypeIcon(type: t.key, size: 18).foregroundStyle(look.ink).frame(width: 26)
                 VStack(alignment: .leading, spacing: 3) {
                   HStack(spacing: 8) {
                     Text(t.label).font(WFont.sans(Size.body, .semibold)).foregroundStyle(look.ink)

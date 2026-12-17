@@ -1,8 +1,8 @@
 import SwiftUI
 import CoreText
 
-/// The site's three looks (public/site.css, [data-theme]): House (the default), Light and Dark, the same
-/// values, so the app and casbs.ola.cx look like one thing. Sources, outputs and the plan sit on "paper",
+/// The site's looks (public/site.css, [data-theme]): House (the default), Light, Dark and Blueprint (its own file,
+/// Blueprint.swift), the same values, so the app and casbs.ola.cx look like one thing. Sources, outputs and the plan sit on "paper",
 /// light in every look, set in Source Serif 4; everything else is Instrument Sans.
 struct Look: Equatable {
   var key: String
@@ -33,8 +33,8 @@ struct Look: Equatable {
                              ink: Color(hex: 0xececed), soft: Color(hex: 0x9c9da3), faint: Color(hex: 0x6b6c72), accent: Color(hex: 0x7fb0ff), onAccent: Color(hex: 0x0f1a2e),
                              field: Color(hex: 0x2d2e32), fieldLine: Color(hex: 0x3e3f45), error: Color(hex: 0xff9b8f), dark: true)
 
-  static func named(_ key: String) -> Look { key == "light" ? .light : key == "dark" ? .darkLook : .house }
-  static let names: [(String, String)] = [("house", "House"), ("light", "Light"), ("dark", "Dark")]
+  static func named(_ key: String) -> Look { key == "light" ? .light : key == "dark" ? .darkLook : key == "blueprint" ? .blueprint : .house }
+  static let names: [(String, String)] = [("house", "House"), ("light", "Light"), ("dark", "Dark"), ("blueprint", "Blueprint")]
 
   var background: some View { LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
 }
@@ -108,7 +108,8 @@ struct WField: TextFieldStyle {
   }
 }
 
-/// the four types of project, drawn from one icon set (SF Symbols)
+/// the four types of project, drawn from one icon set (SF Symbols); a look with its own drawings shows those instead
+/// (TypeIcon in LookIcons.swift, which is what a screen draws)
 func typeSymbol(_ type: String) -> String {
   switch type {
   case "researcher": return "book"
