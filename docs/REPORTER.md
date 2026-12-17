@@ -12,6 +12,8 @@ Dec 16, 2026:
 
 > Email: sendgrid mail from reporter@casbs.ola.cx or some such
 
+The mail comes from reporter@ola.cx: the mail service refuses the casbs.ola.cx address, because only ola.cx is verified with it.
+
 Later the same day, on the design:
 
 > Use an opus subagent to make 4 visual design concepts and then the user can pick one of those as a starting point. These should for the most part be fun and bright with a custom name and logo. And the app will need to show them in an inline carousel or some such convenient way to compare them from within the app

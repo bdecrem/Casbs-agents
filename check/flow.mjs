@@ -1512,7 +1512,7 @@ await step('Reporter: an edition from a paper and its popular coverage, with the
   const csp = mail.headers.get('content-security-policy')
   expect(/default-src 'none'/.test(csp) && /frame-ancestors 'self'/.test(csp) && !/script-src/.test(csp) && /sandbox/.test(csp) && mail.headers.get('x-frame-options') === 'SAMEORIGIN', `the email's headers: ${csp}`)
 })
-await step('Reporter: "Email it to me" reaches only the signed-in person, from reporter@casbs.ola.cx, with both parts; then the hourly limit', async () => {
+await step('Reporter: "Email it to me" reaches only the signed-in person, from reporter@ola.cx, with both parts; then the hourly limit', async () => {
   await O.get(`${rproj}/editions/1`)
   const r = await O.submit(`${rproj}/editions/1/send`, {})
   expect(has(r, 'Sent to owner@example.org.'), 'not sent')
@@ -1520,7 +1520,7 @@ await step('Reporter: "Email it to me" reaches only the signed-in person, from r
   const m = mailbox.got[0]
   expect(m.auth === 'Bearer made-up-sendgrid-key' && m.path === '/v3/mail/send', 'wrong key or address')
   expect(m.body.personalizations.length === 1 && m.body.personalizations[0].to.length === 1 && m.body.personalizations[0].to[0].email === 'owner@example.org' && !m.body.personalizations[0].cc && !m.body.personalizations[0].bcc, `recipients: ${JSON.stringify(m.body.personalizations)}`)
-  expect(m.body.from.email === 'reporter@casbs.ola.cx' && m.body.from.name === 'The Harbour Letter' && m.body.subject === 'Night shifts and sleep' && !/\[test\]/i.test(m.body.subject), `from or subject: ${JSON.stringify([m.body.from, m.body.subject])}`)
+  expect(m.body.from.email === 'reporter@ola.cx' && m.body.from.name === 'The Harbour Letter' && m.body.subject === 'Night shifts and sleep' && !/\[test\]/i.test(m.body.subject), `from or subject: ${JSON.stringify([m.body.from, m.body.subject])}`)
   const [plain, rich] = m.body.content
   expect(plain.type === 'text/plain' && plain.value.includes('Night shifts cost dock workers an hour of sleep') && plain.value.includes(rlink) && !plain.value.includes('<'), 'the plain part is wrong')
   expect(rich.type === 'text/html' && rich.value.includes('Night shifts cost dock workers an hour of sleep') && !rich.value.includes('target="_blank"'), 'the HTML part is wrong')
