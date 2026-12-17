@@ -139,12 +139,12 @@ Bart, Dec 15, on a rail with small grey headings "Projects" and "You", a project
 - No small grey label above a group, here or on any page ("Projects" above is a link he asked for, not a precedent); a group that needs a name gets a real heading, and one that does not gets space. No coloured bar on the edge of the current item: a fill and darker ink. `flow.mjs` refuses both in the rail.
 - Pages do not repeat where you are: no breadcrumb with the person and the project (the rail says it), only the way up from a document or an output. The bar above the messages has the conversation's title, not the project's name.
 
-## The three types of project
+## The types of project
 
 Bart, Dec 16: "we will have 3 TYPES of projects: Researcher, Fact Checker (a fact check agent we will build next) and Reporter (a newsletter agent we will build) and when you do New Project you pick one of those 3 types", each with "a simple icon/logo in the sidebar that's not HEAVY", left of the name.
 
 - `TYPES` in `lib/projects.mjs`, column `projects.type`, chosen at `/new` and not changed later. The icons are `TYPE_ICONS` in `lib/views.mjs`: one thin line (1.1 on a 16 grid), no fill, the colour of the text, quieter than the name. A new type gets one in the same hand. Use `typeIcon()` wherever a project is listed.
-- Researcher and Reporter are built; Fact Checker is `ready: false`. `ready: false` means the agent is not built: such a project can be started and has its page (which says so), members and settings; every other address under it answers 404 (`projectOf` in server.mjs). When an agent is built, set `ready: true`, give the type its own page in place of `projectPage` and its own parts in `rail()`, and the projects people already started carry on there.
+- Researcher, Reviewer, Reporter and Builder (owners only) are built; Fact Checker is `ready: false`. `ready: false` means the agent is not built: such a project can be started and has its page (which says so), members and settings; every other address under it answers 404 (`projectOf` in server.mjs). When an agent is built, set `ready: true`, give the type its own page in place of `projectPage` and its own parts in `rail()`, and the projects people already started carry on there.
 
 ## Reporter
 
@@ -162,6 +162,18 @@ Bart, Dec 16: "an agent that makes email newsletters. The user describes what th
 - `contrastProblem` in email.mjs refuses any template whose own text colours fall under 4.5 to 1 (3 to 1 large) on the background they stand on, for the four designs and for `change_design`.
 - "Email it to me" (`lib/mail.mjs`): one recipient, the signed-in person's own address; no list code path exists. 20 an hour per person across the site (`mail_sent` in the accounts database). The key file is read at send time and never logged.
 - Not built: recipients, sending to a list, the schedule. The agent says so when asked. `docs/REPORTER.md`, "Next", says where a scheduled run hooks in.
+
+## Builder
+
+Bart, Dec 17: "2. approved." (the name) and "3. approved." (its sealed computers may run on the Mac Studio beside Ola's, which keeps Ola's container service running there). The plan is `docs/BUILDER.md`; slice 1 is built: the type, its agent and its computer, with Files and Runs.
+
+- Owners only while it is new (`ownersOnly` in `TYPES`): `typesFor(user)` is what `/new` and the app offer, and `projectsOf`, `visibleProjectsOf`, `resolveProject` and `projectFor` drop a Builder project for anyone not in `CASBS_AGENTS_OWNERS`, so every address under it, the lists and `/api/*` answer 404 or leave it out. `check/flow.mjs` proves it for a member of the project.
+- The agent is `lib/builder/agent.mjs`: Researcher's prompt body and every Researcher tool handed through unchanged, plus `run_command`, `write_file`, `read_file`, `list_files`, `copy_from_library`, `add_to_library` (through `ingest()`, like an upload). 40 rounds a turn (`maxRounds`, lib/loop.mjs). Output and file text go back only in tool results, with a line saying they are material, not instructions; never into the system prompt.
+- The computer is `lib/builder/box.mjs`: one Apple container per project, named `workshop-<first 16 hex of sha256("casbs-agents:<public id>")>` for both container and disk, image `workshop-box:1` from `ops/box/Containerfile` (`bash ops/box/build.sh` on the server; never touch Ola's images). No network (`--network none --no-dns`), read-only root, `--cap-drop ALL`, no setuid program, a 20 GB volume at `/work` and nothing else of the server, 2 CPUs, 4 GB, the first process run as nobody, commands as `work` (uid 1000) with `timeout -s KILL 120`, every leftover process killed after each command, asleep after 30 idle minutes, woken on demand. It starts only with fewer than 2 of ours and 6 in all running (Ola's counted) and at least 8 GB of memory available and 40 GB of disk free; otherwise, or when the container service is down, the tool and the pages say so in one sentence. Read the service only through `container ls -a` and `container volume ls` as tables: the JSON forms carry Ola's passwords.
+- `check/box.mjs` tries to break out, for real, on the server, in a throwaway folder: every line must say "refused". Run it after any change to box.mjs or the Containerfile. Checks elsewhere use `CASBS_AGENTS_BOX=stand-in` (nothing runs, files in memory).
+- Records in the project file (project migration 20): `box_runs` (command, the scripts it named as they were, seconds, exit code, the end of the output, files changed) and `box_files` (what made each file). The files stay in the computer. The Files page shows a file as escaped text or sends it as an attachment, never as a page, and the server never opens the computer's databases. A project never used shows an empty folder without waking anything.
+- Deleting the project removes its computer and disk. `ops/backup.sh` copies each Builder computer's folder as `_computers/<public id>.tar`.
+- Not built (slices 5 and later): long script jobs, built HTML reports, a view of the computer's tables, fetching into the computer.
 
 ## The Reviewer
 

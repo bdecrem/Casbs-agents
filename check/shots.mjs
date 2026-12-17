@@ -66,7 +66,8 @@ const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS
   CASBS_AGENTS_OWNERS: 'margaret.w@example.edu,margaret.p@example.edu', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: path.join(DATA, 'claude-token'),
   CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50',
   CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'),
-  CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup`, CASBS_AGENTS_MAIL_URL: `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`, CASBS_AGENTS_SENDGRID_KEY_FILE: path.join(DATA, 'sendgrid-key') }
+  CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup`, CASBS_AGENTS_MAIL_URL: `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`, CASBS_AGENTS_SENDGRID_KEY_FILE: path.join(DATA, 'sendgrid-key'),
+  CASBS_AGENTS_BOX: 'stand-in' }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: 'ignore' })
 for (let i = 0; i < 50; i++) { try { if ((await fetch(`${ORIGIN}/health`)).ok) break } catch {} await new Promise(r => setTimeout(r, 100)) }
 
@@ -404,6 +405,22 @@ for (const width of [1440, 390]) {
   await a.goto(`${ORIGIN}${cbase}/jobs/2`)
   for (let t = Date.now(); !/Finished/.test(await a.content()); ) { if (Date.now() - t > 60000) throw new Error('the fetching job never finished'); await a.waitForTimeout(500); await a.reload() }
   await shot(a, `99e-fetch-job${w}`)
+
+  // Builder (owners only): a script written and run in the project's computer (the stand-in: nothing runs here), then
+  // the Runs and Files pages and one file
+  await a.goto(ORIGIN + '/new')
+  await a.check('input[name="type"][value="builder"]', { force: true })
+  await a.fill('[name="name"]', 'Migrant rights scores')
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Start project")')])
+  const bbase = new URL(a.url()).pathname
+  await say('Rebuild the score tables from the answers, and check Argentina 2023.')
+  await say(`do write_file ${JSON.stringify({ path: 'scripts/scores.py', content: 'import pandas as pd\n\nanswers = pd.read_csv("library/answers.csv")\nscores = answers.groupby(["country", "year", "category", "question_type"])["subscore"].mean().round(1)\nscores.to_csv("out/scores.csv")\nprint(scores.loc["Argentina", 2023].head())\n' })}`)
+  await say('do run_command {"command":"echo country,year,score > out/scores.csv && python3 scripts/scores.py","why":"Rebuild the scores"}')
+  await a.evaluate(() => window.scrollTo(0, 0))
+  await shot(a, `9a-builder-chat${w}`)
+  await shot(a, `9b-builder-runs${w}`, `${bbase}/runs`)
+  await shot(a, `9c-builder-files${w}`, `${bbase}/files`)
+  await shot(a, `9d-builder-file${w}`, `${bbase}/files/view?path=scripts%2Fscores.py`)
 
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')

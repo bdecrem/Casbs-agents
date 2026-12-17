@@ -764,6 +764,8 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .in-project .rail-nav { order: 3; width: 100%; flex-direction: row; gap: 0; justify-content: space-between; }
   .in-project .rail-nav .p { width: auto; flex: none; padding: 6px; font-size: 14px; }
   @media (max-width: 374px) { .in-project .rail-nav .p { padding: 6px 3px; font-size: 12px; } }
+  /* a type with more parts than fit in one row (Builder's seven) takes two, left to right */
+  .in-project .rail-nav.many { flex-wrap: wrap; justify-content: flex-start; column-gap: 6px; }
   .main > .page { padding: 24px 16px 64px; }
   .desk.fill, .desk.fill.has-side, .desk.fill.panel-open:has(> .side.info) { display: flex; flex-direction: column; }
   .desk.fill .rail { flex: none; }
@@ -839,7 +841,7 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .docs tr:last-child, .people tr:last-child { border-bottom: 1px solid var(--rule); }
   .docs td, .people td { border: 0; padding: 0; }
   .docs td:not(:first-child) { display: inline; width: auto; font-size: 15px; }
-  .docs td[data-label="Size"]::after { content: " · "; }
+  .docs td[data-label="Size"]::after, .box-files td[data-label="Changed"]::after { content: " · "; }
   .docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child), .docs.codings td:not(:first-child), .docs.fetch-finds td:not(:first-child) { display: block; margin-top: 4px; }
   .docs.papers td[data-label="DOI"] { white-space: normal; overflow-wrap: anywhere; }
   .people td + td { margin-top: 8px; }

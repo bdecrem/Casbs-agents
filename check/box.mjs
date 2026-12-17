@@ -109,8 +109,8 @@ except PermissionError:
   console.log(`FAIL  the check could not run: ${e.message}`)
 } finally {
   for (const p of [A, B]) { try { await box.destroy(p) } catch (e) { console.log(`could not remove ${box.boxName(p)}: ${e.message}`) } }
-  const left = execFileSync(CONTAINER_BIN, ['list', '--all', '--format', 'json'], { encoding: 'utf8' })
-  const vols = execFileSync(CONTAINER_BIN, ['volume', 'ls', '--format', 'json'], { encoding: 'utf8' })
+  const left = execFileSync(CONTAINER_BIN, ['ls', '--all'], { encoding: 'utf8' })
+  const vols = execFileSync(CONTAINER_BIN, ['volume', 'ls'], { encoding: 'utf8' })
   const ours = [box.boxName(A), box.boxName(B)].filter(n => left.includes(n) || vols.includes(n))
   console.log(ours.length ? `left behind: ${ours.join(', ')}` : 'both computers and disks removed')
 }
