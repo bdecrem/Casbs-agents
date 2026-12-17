@@ -44,7 +44,11 @@ const paperSite = (req, res, send) => {
     if (/made-up study/.test(q)) return json({ message: { items: [{ DOI: '10.5555/other.9', title: ['Something else entirely about ports'], author: [{ family: 'Nobody' }], issued: { 'date-parts': [[1999]] } }] } })
     return json({ message: { items: [] } })
   }
-  if (p === '/lookup/openalex/works') return json({ results: [] })
+  if (p === '/lookup/openalex/works') {
+    const q = u.searchParams.get('search') || ''
+    if (/Ships and wages on the quay/.test(q)) return json({ results: [{ doi: 'https://doi.org/10.5555/quay.9', display_name: 'Ships and wages on the quay', publication_year: 1950, authorships: [] }] })
+    return json({ results: [] })
+  }
   if (p.startsWith('/lookup/openalex/works/doi:')) {
     const doi = p.slice('/lookup/openalex/works/doi:'.length)
     if (doi === '10.5555/slow.5' && site.hold) { site.held.push(res); return }
@@ -1067,42 +1071,6 @@ await step('three types of project: the one picked is kept and has its icon; a t
   expect(/<a class="all" href="[^"]+"[^>]*>Projects<\/a>/.test(side) && !side.includes('class="under"') && !/\.rail \.(?:under|projects)[^{]*\{[^}]*padding-left/.test(sheet), 'the projects in the sidebar are indented, or Projects is a row again')
   await M.get(`${r.at}/settings`); await M.submit(`${r.at}/delete`, { confirm: 'Quay chapter' })
 })
-let rv = null     // the Reviewer project the next steps work in
-await step('a Reviewer project: its page asks for the paper; its rail has the paper, the library and the settings; no conversation; an outsider gets 404', async () => {
-  await M.get('/new')
-  const r = await M.submit('/new', { type: 'reviewer', name: 'Quay review' })
-  rv = r.at
-  expect(r.at === '/mo-member/quay-review' && has(r, '<h1 class="page-title">The paper</h1>') && has(r, `action="${rv}/paper"`) && has(r, 'name="files" type="file"') && has(r, 'name="csrf"'), `reviewer page: ${r.at}`)
-  expect(has(r, 'class="help-link" href="/help/reviewer?from='), 'no "What is this?" link')
-  const side = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
-  expect(side.includes('>The paper<') && side.includes('>Library<') && side.includes('>Settings<') && !side.includes('>Conversation<'), 'the rail of a Reviewer project')
-  expect((await M.post(`${rv}/send`, { text: 'hello' })).status === 404 && (await M.get(`${rv}/outputs`)).status === 404, 'a Reviewer project has a conversation or outputs')
-  expect((await M.get(`${rv}/library`)).status === 200 && (await M.get(`${rv}/settings`)).status === 200, 'no library or settings')
-  for (const u of ['', '/library', '/settings']) { const x = await N.get(rv + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`) }
-  expect((await O.get('/help/reviewer')).status === 200, 'no help page')
-})
-await step('review tables: replacing the references clears what was built on them; a sentence on a page is kept once', async () => {
-  const { storeFor, closeStore } = await import('../lib/research/store.mjs')
-  const s = storeFor('reviewtables1')
-  const doc = s.addDocument({ kind: 'pdf', title: 'Ships and wages', filename: 'ships.pdf', pages: 3, status: 'ok' })
-  expect(s.reviewPaper() === null, 'a paper before one was set')
-  s.setReviewPaper(doc, 'Mo Member')
-  expect(s.reviewPaper()?.id === doc, 'the paper is not kept')
-  s.setReviewRefs([{ label: '1', text: 'A. Hope (1901). Ships of the harbour.', title: 'Ships of the harbour', authors: ['A. Hope'], year: '1901' }])
-  expect(s.reviewRefs().length === 1 && s.reviewRefs()[0].n === 1 && JSON.stringify(s.reviewRefs()[0].authors) === '["A. Hope"]', 'refs')
-  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', chunk: 1, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] },
-    { page: 1, sentence: 'Ships sail [1].', chunk: 2, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
-  const cites = s.reviewCites()
-  expect(cites.length === 1 && cites[0].refs.length === 1 && cites[0].refs[0].link === 'ok', `cites: ${JSON.stringify(cites)}`)
-  s.setReviewChecks([{ cite_id: cites[0].id, ref_n: 1, verdict: 'supported', quote: 'Ships left at dawn.', quote_page: 1, quote_status: 'found', note: '', doc_id: doc }])
-  expect(s.reviewChecks().length === 1 && s.reviewTable().length === 1 && s.reviewTable()[0].verdict === 'supported', 'checks or table')
-  s.setReviewCites(s.reviewCites().map(c => ({ ...c })))
-  expect(s.reviewChecks().length === 0, 'new cites kept the old checks')
-  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
-  s.setReviewRefs([{ label: '1', text: 'Again.', title: 'Again' }])
-  expect(s.reviewCites().length === 0 && s.reviewChecks().length === 0 && s.reviewRefs()[0].title === 'Again', 'new refs kept the old cites')
-  closeStore('reviewtables1')
-})
 await step('the look: House by default, kept on the account across browsers, in a cookie when signed out; a source opens beside the conversation', async () => {
   const cv = proj + conv.slice(conv.indexOf('/chat/'))
   const first = await M.get(cv)
@@ -1399,6 +1367,64 @@ await step('"What is this?": every page a person works on links its help, which 
   expect(!has(await O.get(`${here}?open=help:nothing`), '<aside class="side paper" aria-label="What is this?">'), 'an unknown help key opened a pane')
 })
 
+let rv = null     // the Reviewer project the next steps work in
+await step('a Reviewer project: its page asks for the paper; its rail has the paper, the library and the settings; no conversation; an outsider gets 404', async () => {
+  await M.get('/new')
+  const r = await M.submit('/new', { type: 'reviewer', name: 'Quay review' })
+  rv = r.at
+  expect(r.at === '/mo-member/quay-review' && has(r, '<h1 class="page-title">The paper</h1>') && has(r, `action="${rv}/paper"`) && has(r, 'name="files" type="file"') && has(r, 'name="csrf"'), `reviewer page: ${r.at}`)
+  expect(has(r, 'class="help-link" href="/help/reviewer?from='), 'no "What is this?" link')
+  const side = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
+  expect(side.includes('>The paper<') && side.includes('>Library<') && side.includes('>Settings<') && !side.includes('>Conversation<'), 'the rail of a Reviewer project')
+  expect((await M.post(`${rv}/send`, { text: 'hello' })).status === 404 && (await M.get(`${rv}/outputs`)).status === 404, 'a Reviewer project has a conversation or outputs')
+  expect((await M.get(`${rv}/library`)).status === 200 && (await M.get(`${rv}/settings`)).status === 200, 'no library or settings')
+  for (const u of ['', '/library', '/settings']) { const x = await N.get(rv + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`) }
+  expect((await O.get('/help/reviewer')).status === 200, 'no help page')
+})
+await step('review tables: replacing the references clears what was built on them; a sentence on a page is kept once', async () => {
+  const { storeFor, closeStore } = await import('../lib/research/store.mjs')
+  const s = storeFor('reviewtables1')
+  const doc = s.addDocument({ kind: 'pdf', title: 'Ships and wages', filename: 'ships.pdf', pages: 3, status: 'ok' })
+  expect(s.reviewPaper() === null, 'a paper before one was set')
+  s.setReviewPaper(doc, 'Mo Member')
+  expect(s.reviewPaper()?.id === doc, 'the paper is not kept')
+  s.setReviewRefs([{ label: '1', text: 'A. Hope (1901). Ships of the harbour.', title: 'Ships of the harbour', authors: ['A. Hope'], year: '1901' }])
+  expect(s.reviewRefs().length === 1 && s.reviewRefs()[0].n === 1 && JSON.stringify(s.reviewRefs()[0].authors) === '["A. Hope"]', 'refs')
+  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', chunk: 1, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] },
+    { page: 1, sentence: 'Ships sail [1].', chunk: 2, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
+  const cites = s.reviewCites()
+  expect(cites.length === 1 && cites[0].refs.length === 1 && cites[0].refs[0].link === 'ok', `cites: ${JSON.stringify(cites)}`)
+  s.setReviewChecks([{ cite_id: cites[0].id, ref_n: 1, verdict: 'supported', quote: 'Ships left at dawn.', quote_page: 1, quote_status: 'found', note: '', doc_id: doc }])
+  expect(s.reviewChecks().length === 1 && s.reviewTable().length === 1 && s.reviewTable()[0].verdict === 'supported', 'checks or table')
+  s.setReviewCites(s.reviewCites().map(c => ({ ...c })))
+  expect(s.reviewChecks().length === 0, 'new cites kept the old checks')
+  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
+  s.setReviewRefs([{ label: '1', text: 'Again.', title: 'Again' }])
+  expect(s.reviewCites().length === 0 && s.reviewChecks().length === 0 && s.reviewRefs()[0].title === 'Again', 'new refs kept the old cites')
+  closeStore('reviewtables1')
+})
+// the made-up paper the Reviewer reads: a title and text on page 1, more text on 2, its references on 3
+const REVIEW_PAPER = [['Ships and wages on the quay', 'Ships sail at dawn [1]. Wages rose (Hope, 1901).'], ['The tide sets the hours of work.'],
+  ['References', '[1] A. Hope (1901). Ships of the harbour. Harbour Notes 3, 10-20.']]
+await step('Reviewer: the paper is uploaded and kept as the one paper; its DOI found by title or typed; a second paper or a bad DOI refused', async () => {
+  const up = await M.upload(`${rv}/paper`, [{ name: 'quay.pdf', data: tinyPdf(REVIEW_PAPER) }])
+  expect(has(up, 'Ships and wages on the quay') && has(up, '3 pages') && !has(up, `action="${rv}/paper"`), `the paper is not shown: ${up.at}`)
+  expect(has(up, '10.5555/quay.9'), 'the DOI was not found by the title')
+  const again = await M.upload(`${rv}/paper`, [{ name: 'other.pdf', data: tinyPdf(['Another paper entirely']) }])
+  expect(has(again, 'Start a new Reviewer project for another paper.'), 'a second paper was taken')
+  const bad = await M.submit(`${rv}/paper/doi`, { doi: 'not a doi' })
+  expect(has(bad, 'That is not a DOI. It looks like 10.1234/abcd.'), 'a bad DOI was taken')
+  const typed = await M.submit(`${rv}/paper/doi`, { doi: 'https://doi.org/10.5555/QUAY.10' })
+  expect(has(typed, '10.5555/quay.10'), 'the typed DOI is not shown')
+  await M.submit(`${rv}/paper/doi`, { doi: '10.5555/quay.9' })
+  expect((await N.post(`${rv}/paper/doi`, { doi: '10.5555/x.1' })).status === 404, 'an outsider set the DOI')
+  // a scan: no text
+  await M.get('/new')
+  const scan = await M.submit('/new', { type: 'reviewer', name: 'Scan review' })
+  const s2 = await M.upload(`${scan.at}/paper`, [{ name: 'scan.pdf', data: tinyPdf([[], []]) }])
+  expect(has(s2, 'This PDF has no readable text, so it cannot be reviewed.'), 'a scan is not called out')
+  await M.get(`${scan.at}/settings`); await M.submit(`${scan.at}/delete`, { confirm: 'Scan review' })
+})
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })

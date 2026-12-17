@@ -217,15 +217,18 @@ export async function startFakeInkling() {
 
 // A one-page PDF with the given lines of text, written by hand (no package), for upload checks.
 export function tinyPdf(lines, pages = 1) {
+  // lines: the text of every page, or (a list of lists) the text of each page in turn
   const esc = s => s.replace(/[\\()]/g, '\\$&')
-  const stream = `BT /F1 12 Tf 72 720 Td 16 TL ${lines.map(l => `(${esc(l)}) Tj T*`).join(' ')} ET`
-  const kids = Array.from({ length: pages }, (_, i) => `${5 + i} 0 R`).join(' ')
+  const perPage = Array.isArray(lines[0]) ? lines : Array.from({ length: pages }, () => lines)
+  const n = perPage.length
+  const streams = perPage.map(ls => `BT /F1 12 Tf 72 720 Td 16 TL ${ls.map(l => `(${esc(l)}) Tj T*`).join(' ')} ET`)
+  // 1 catalog, 2 pages, 3 font, then each page's contents (4, 6, ...) and the page itself (5, 7, ...)
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    `<< /Type /Pages /Kids [${kids}] /Count ${pages} >>`,
-    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+    `<< /Type /Pages /Kids [${Array.from({ length: n }, (_, i) => `${5 + 2 * i} 0 R`).join(' ')}] /Count ${n} >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    ...Array.from({ length: pages }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>'),
+    ...streams.flatMap((st, i) => [`<< /Length ${Buffer.byteLength(st)} >>\nstream\n${st}\nendstream`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${4 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`]),
   ]
   let out = '%PDF-1.4\n'
   const offsets = []

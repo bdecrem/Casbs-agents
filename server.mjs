@@ -19,7 +19,7 @@ import * as rv from './lib/views/researcher.mjs'
 import * as ov from './lib/views/owner.mjs'
 import * as outv from './lib/views/outputs.mjs'
 import * as reviewerv from './lib/views/reviewer.mjs'
-import { reviewState as reviewStateOf } from './lib/reviewer/citations.mjs'
+import { reviewState as reviewStateOf, takePaper, setPaperDoi } from './lib/reviewer/citations.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
@@ -595,6 +595,24 @@ route('POST', `${B}/uploads/done`, ctx => finishUploads(ctx, false), { signedIn:
 route('POST', `${B}/chat/:cid/uploads/done`, ctx => finishUploads(ctx, true), { signedIn: true })
 route('POST', `${B}/uploads/done-chat`, ctx => finishUploads(ctx, true), { signedIn: true })
 route('POST', `${B}/upload`, ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
+
+// ---- the Reviewer (lib/reviewer/citations.mjs): its one paper, and the paper's DOI
+const reviewerOf = ctx => { const p = projectOf(ctx); if (p.type !== 'reviewer') throw new HttpError(404, 'not found'); return p }
+async function paperIn(ctx, p, files) {
+  const msg = await takePaper({ store: storeFor(p.public_id), files, by: ctx.user.name })
+  finish(ctx, p.path, msg || 'The paper is in. Next, list its references.')
+}
+route('POST', `${B}/paper`, ctx => { const p = reviewerOf(ctx); return paperIn(ctx, p, (ctx.files || []).filter(f => f.field === 'files')) }, { signedIn: true, upload: true })
+route('POST', `${B}/paper/done`, async ctx => {
+  const p = reviewerOf(ctx)
+  const ups = String(ctx.form.ids || '').split(',').filter(Boolean).slice(0, 5).map(id => uploadOf({ ...ctx, params: { ...ctx.params, id } }, p))
+  let files
+  try { files = parts.take(p.public_id, ups) }
+  catch (e) { if (e instanceof parts.PartError) return sendJson(ctx, e.status, { error: e.message }); throw e }
+  try { await paperIn(ctx, p, files) }
+  finally { for (const u of ups) parts.remove(p.public_id, u.id) }
+}, { signedIn: true })
+route('POST', `${B}/paper/doi`, ctx => { const p = reviewerOf(ctx); finish(ctx, p.path, setPaperDoi(storeFor(p.public_id), ctx.form.doi, ctx.user.name)) }, { signedIn: true })
 route('POST', `${B}/chat/:cid/upload`, ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
 route('POST', `${B}/library/upload`, ctx => uploadHandler(ctx, false), { signedIn: true, upload: true })
 
