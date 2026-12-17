@@ -13,10 +13,10 @@ for (let i = 0; i < 90; i++) {
 }
 if (build?.attributes.processingState !== 'VALID') { console.error('not processed after 45 minutes; run this again'); process.exit(1) }
 const pub = (await api('GET', `/v1/apps/${app.id}/betaGroups`)).data.find(g => g.attributes.name === 'Public beta')
-// a build reads VALID some minutes before TestFlight knows it: until then this answers 404
+// a build reads VALID up to half an hour before TestFlight knows it: until then this answers 404
 for (let i = 0; ; i++) {
   try { await api('POST', `/v1/betaGroups/${pub.id}/relationships/builds`, { data: [{ type: 'builds', id: build.id }] }); break }
-  catch (e) { if (e.status !== 404 || i >= 30) throw e; await sleep(30000) }
+  catch (e) { if (e.status !== 404 || i >= 120) throw e; await sleep(30000) }
 }
 try {
   await api('POST', '/v1/betaAppReviewSubmissions', { data: { type: 'betaAppReviewSubmissions', relationships: { build: { data: { type: 'builds', id: build.id } } } } })
