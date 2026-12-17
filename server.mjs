@@ -13,6 +13,7 @@ import { migrate, db } from './lib/db.mjs'
 import * as auth from './lib/auth.mjs'
 import * as teams from './lib/teams.mjs'
 import * as views from './lib/views.mjs'
+import { HELP, helpText } from './lib/help.mjs'
 import * as projects from './lib/projects.mjs'
 import * as rv from './lib/views/researcher.mjs'
 import * as ov from './lib/views/owner.mjs'
@@ -381,6 +382,14 @@ function readDocs() {
     .map((d, i) => ({ ...d, i, live: d.date === 'git', date: d.date === 'git' ? lastChange(docFile(d.files[0])) : d.date }))
   return list.sort((a, b) => b.date.localeCompare(a.date) || a.i - b.i)
 }
+// "What is this?": the help for one kind of page; ?from= is the page it was opened from (a path on this site only)
+route('GET', '/help/:key', ctx => {
+  const key = ctx.params.key, text = helpText(key)
+  if (text === null) throw new HttpError(404, 'not found')
+  const from = String(ctx.url.searchParams.get('from') || '')
+  // a browser drops tabs and line breaks from an address and reads \ as /, so "/\t/example.com" would leave the site
+  page(ctx, 200, views.helpPage({ ...view(ctx), key, text, from: /^\/(?![\/\\])[^\s\\]*$/.test(from) ? from : '' }))
+}, { signedIn: true })
 route('GET', '/owners/docs', ctx => { ownerOnly(ctx); page(ctx, 200, ov.docs({ ...view(ctx), docs: readDocs() })) }, { signedIn: true })
 route('GET', '/owners/docs/:doc', ctx => {
   ownerOnly(ctx)
@@ -447,6 +456,10 @@ function openOf(ctx, p, store) {
     const d = store.document(m[1])
     return d ? { kind: 'doc', doc: d, ...pageOf(store, d, m[2]), quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600) } : null
   }
+  if ((m = /^help:([a-z]+)$/.exec(v))) {
+    const text = helpText(m[1])
+    return text === null ? null : { kind: 'help', title: HELP[m[1]], text }
+  }
   if ((m = /^out:(\d+)$/.exec(v))) {
     const o = store.output(m[1])
     return o ? { kind: 'out', o, body: outv.outputPane(o, store, p.path) } : null
@@ -501,7 +514,7 @@ function finish(ctx, url, message) {
 // starts an answer in the background; returns a reason when one is already being written
 function startTurn(p, user, cid, text) {
   const key = `${p.public_id}:${cid}`
-  if (busy.has(key)) return `The assistant is still answering ${busy.get(key)}. Wait for that answer, then send yours.`
+  if (busy.has(key)) return `I am still answering ${busy.get(key)}. Wait for that answer, then send yours.`
   const emit = startAnswer(key, user.name)
   turn({ store: storeFor(p.public_id), project: p, user, cid, text, emit })
     .catch(e => { log('turn failed', p.public_id, cid, e?.stack || e); storeFor(p.public_id).addMessage(cid, { role: 'assistant', kind: 'error', shown: 'Something went wrong while Claude was answering. Try again.', api: 0 }) })
@@ -515,7 +528,7 @@ async function sendHandler(ctx) {
   const cid = ensureConversation(ctx, p)
   const back = `${p.path}/chat/${cid}`
   if (!text) return finish(ctx, back, 'Write a message first.')
-  if (!connected()) return finish(ctx, back, 'The assistant is not connected on this server yet.')
+  if (!connected()) return finish(ctx, back, 'I am not connected on this server yet.')
   const refused = startTurn(p, ctx.user, cid, text)
   finish(ctx, `${back}#end`, refused)
 }
@@ -942,4 +955,4 @@ setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3
 parts.sweep()
 jobs.registerRunner('read', runReading)
 jobs.registerRunner('make', runMaking)
-server.listen(PORT, () => { log(`CASBS Agents on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs() })
+server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs() })

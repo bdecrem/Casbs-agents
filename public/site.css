@@ -819,3 +819,20 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
 
 /* join and message pages: 40 px between the words and the buttons (16 paragraph margin + 24) */
 .form-page > p + .actions, .form-page > p + form > .actions { margin-top: 24px; }
+/* "What is this?" by a page's title, and in the conversation's top bar (lib/help.mjs) */
+.title-side { flex: none; display: inline-flex; align-items: center; gap: 20px; }
+.help-link { font-size: 14px; color: var(--soft); white-space: nowrap; }
+.help-link:hover { color: var(--ink); }
+.convo-tools { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.help-doc p, .help-doc li { max-width: 640px; }
+@media (max-width: 600px) {
+  .title-row { flex-wrap: wrap; row-gap: 8px; }
+}
+/* a phone shows the short form: "Notebook" in the project's row, "?" for "What is this?" */
+.short-form { display: none; }
+@media (max-width: 900px) {
+  .long-form { display: none; }
+  .short-form { display: inline; }
+  /* the "?" is a thumb's target: 44 px each way */
+  .help-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 16px; }
+}

@@ -28,6 +28,10 @@ No secrets, keys, passwords, real people's data or database files in it. Setting
 - Headers on every answer: a CSP with no inline script or style, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'` (`lib/http.mjs`). Do not loosen the CSP; put scripts and styles in files.
 - Affiliation is not checked yet. `admissionFor()` in `lib/auth.mjs` is the one place that will decide a new account's `status`; any status but `active` is already kept out by the server.
 
+## The name and the voice
+
+Luke, Dec 16, 2026: the site is called **The Workshop**, a suite of assistants that do work for you. The name people see is `SITE` in `lib/views.mjs` (also `public/site.webmanifest` and `public/og/og.html`). The repo, the `CASBS_AGENTS_*` settings, cookie names and file names keep CASBS Agents; do not rename them. Inside a chatbot-style tool (the conversation page, its notices, its placeholder, the errors it shows) the assistant speaks for itself in the first person: "I am still answering Olga", "I will propose one once I understand the project", "Write to me". Pages outside the conversation (Outputs, the Lab Notebook, Settings, the help pages) still call it "the assistant". SYSTEM tells the model it is one of the assistants in The Workshop and to speak in the first person.
+
 ## Design rules
 
 Bart's standing instruction, from `../hilma/docs/no-ai-slop-design.md` (read it before changing anything a person looks at, and run its section 4 checklist before showing the result). Every visual choice and every word must help the person understand what this is, where they are, or what to do next.
@@ -70,6 +74,10 @@ file in public/ or a new page name on ola.cx goes into that list in the same com
 `former_names` and redirect, for members only; to anyone else a project they are not in answers the same 404 as one
 that does not exist.
 
+## "What is this?"
+
+Luke, Dec 16, 2026: every page a person works on has a "What is this?" link at the right of its title (`titleRow()` / `helpLink()` in `lib/views.mjs`) to a short Markdown page on how to use it: `docs/help/<key>.md`, listed in `HELP` in `lib/help.mjs`, served at `/help/<key>` (signed in; `?from=` is the way back, a path on this site only). In the conversation it sits in the top bar and opens in the pane (`?open=help:<key>`). A new kind of page gets its own help file and the link in the same commit; a change to what a page does updates its help. The site admin pages have none.
+
 ## Docs
 
 To add a document to `/owners/docs`, put its Markdown file in `docs/plan/` and add one entry (name, title, date, by, files) to `docs/plan/index.json`; the page lists everything newest first.
@@ -96,6 +104,7 @@ To add a document to `/owners/docs`, put its Markdown file in `docs/plan/` and a
 
 ## The decision log
 
+- Luke, Dec 16, 2026: people see it as the **Lab Notebook** (the rail, the page, the agent's words). The table `decisions`, the tool `log_decision` and the address `/decisions` keep their names.
 - Luke, Dec 15, 2026: design decisions "need to be recorded as a way for future researchers to audit the process and schema", and "if a plan is changed, the core plan should not track that history, but the Decision Log should". Table `decisions` in the project file (project migration 5), page `/<person>/<project>/decisions` (`decisions()` in `lib/views/researcher.mjs`), newest first, for anyone who may see the project.
 - The agent's tool `log_decision` (decision, why, and `quote` to find an earlier message) writes an entry when a person decides something about the data, the schema or the method; who decided and when come from the person's message it points to (`#m-<id>` in the conversation), never from the model. Plan changes are logged by the code: `replacePlan()` keeps the plan being replaced, `signPlan()` the plan signed off.
 - Entries are never changed or deleted: there is no route for it, and triggers on the table refuse UPDATE and DELETE. A change of mind is a new entry. Do not give the table foreign keys that cascade into it.
@@ -119,7 +128,7 @@ Bart, Dec 15, 2026, after his first real project: "the split screen layout is ba
 
 Bart, Dec 15, on a rail with small grey headings "Projects" and "You", a project's parts beside another project's name, and the three looks at the bottom: "i hate the eyebrow UI thing, NEVER EVER", "Library Output etc go UNDER the project", "a whole different project is shown as a PEER to Settings", "themes at the bottom are somehow displayed like they are super important". So (`rail()` in `lib/views.mjs`):
 
-- One thing at a time. Inside a project everything on the rail belongs to that project: its name on top opens the list to switch, Conversation, Library, Outputs, Decisions and Settings below. Another project's name never stands in that list. Outside a project: the projects by name, and New project.
+- One thing at a time. Inside a project everything on the rail belongs to that project: its name on top opens the list to switch, Conversation, Library, Outputs, Lab Notebook and Settings below. Another project's name never stands in that list. Outside a project: the projects by name, and New project.
 - Bart, Dec 16: the names are not indented; "Projects should just be small print with a little underline, not treated like a button or part of the hierarchy". So "Projects" is a small underlined link to the page with all of them (`.rail a.all`), never a row with a fill, and the icons, the names and the plus of New project stand in one column under it.
 - What belongs to the person is behind their name at the bottom: Account, Teams, Site admin (the site's owners only), the look, Sign out. Nothing there is in the main list.
 - No small grey label above a group, here or on any page ("Projects" above is a link he asked for, not a precedent); a group that needs a name gets a real heading, and one that does not gets space. No coloured bar on the edge of the current item: a fill and darker ink. `flow.mjs` refuses both in the rail.

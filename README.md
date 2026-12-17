@@ -1,4 +1,6 @@
-# CASBS Agents
+# The Workshop
+
+The site's name is **The Workshop** (Luke, 2026-12-16). The repo, the settings (`CASBS_AGENTS_*`), cookies and file names keep the older name, CASBS Agents.
 
 A web app for fellows of the Center for Advanced Study in the Behavioral Sciences (CASBS) at Stanford: one account, several agent apps inside. The first app will be **Researcher** (a fellow sets up a research assistant over their own sources), the second **Fact Checker**. Neither is open yet. This version is the landing page, accounts, teams and the server they will sit on.
 
