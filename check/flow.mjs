@@ -1081,6 +1081,28 @@ await step('a Reviewer project: its page asks for the paper; its rail has the pa
   for (const u of ['', '/library', '/settings']) { const x = await N.get(rv + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`) }
   expect((await O.get('/help/reviewer')).status === 200, 'no help page')
 })
+await step('review tables: replacing the references clears what was built on them; a sentence on a page is kept once', async () => {
+  const { storeFor, closeStore } = await import('../lib/research/store.mjs')
+  const s = storeFor('reviewtables1')
+  const doc = s.addDocument({ kind: 'pdf', title: 'Ships and wages', filename: 'ships.pdf', pages: 3, status: 'ok' })
+  expect(s.reviewPaper() === null, 'a paper before one was set')
+  s.setReviewPaper(doc, 'Mo Member')
+  expect(s.reviewPaper()?.id === doc, 'the paper is not kept')
+  s.setReviewRefs([{ label: '1', text: 'A. Hope (1901). Ships of the harbour.', title: 'Ships of the harbour', authors: ['A. Hope'], year: '1901' }])
+  expect(s.reviewRefs().length === 1 && s.reviewRefs()[0].n === 1 && JSON.stringify(s.reviewRefs()[0].authors) === '["A. Hope"]', 'refs')
+  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', chunk: 1, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] },
+    { page: 1, sentence: 'Ships sail [1].', chunk: 2, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
+  const cites = s.reviewCites()
+  expect(cites.length === 1 && cites[0].refs.length === 1 && cites[0].refs[0].link === 'ok', `cites: ${JSON.stringify(cites)}`)
+  s.setReviewChecks([{ cite_id: cites[0].id, ref_n: 1, verdict: 'supported', quote: 'Ships left at dawn.', quote_page: 1, quote_status: 'found', note: '', doc_id: doc }])
+  expect(s.reviewChecks().length === 1 && s.reviewTable().length === 1 && s.reviewTable()[0].verdict === 'supported', 'checks or table')
+  s.setReviewCites(s.reviewCites().map(c => ({ ...c })))
+  expect(s.reviewChecks().length === 0, 'new cites kept the old checks')
+  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
+  s.setReviewRefs([{ label: '1', text: 'Again.', title: 'Again' }])
+  expect(s.reviewCites().length === 0 && s.reviewChecks().length === 0 && s.reviewRefs()[0].title === 'Again', 'new refs kept the old cites')
+  closeStore('reviewtables1')
+})
 await step('the look: House by default, kept on the account across browsers, in a cookie when signed out; a source opens beside the conversation', async () => {
   const cv = proj + conv.slice(conv.indexOf('/chat/'))
   const first = await M.get(cv)
