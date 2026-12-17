@@ -27,7 +27,7 @@ import { busy, answers, startAnswer, endAnswer } from './lib/research/busy.mjs'
 import * as parts from './lib/research/parts.mjs'
 import * as jobs from './lib/jobs.mjs'
 import { runCollection } from './lib/research/collect.mjs'
-import { runPapers, papersCsv } from './lib/research/papers.mjs'
+import * as fideaux from './lib/fideaux.mjs'
 import * as keys from './lib/keys.mjs'
 import { runReading } from './lib/research/read.mjs'
 import { runMaking } from './lib/research/make.mjs'
@@ -692,7 +692,7 @@ route('GET', `${B}/jobs/:n/results.csv`, ctx => {
   const j = jobOf(ctx, p)
   if (!['read', 'papers'].includes(j.kind)) throw new HttpError(404, 'not found')
   const store = storeFor(p.public_id)
-  const body = Buffer.from('\ufeff' + (j.kind === 'read' ? rv.readingCsv(store.readings(j.id)) : papersCsv(store.paperFinds(j.id))))
+  const body = Buffer.from('\ufeff' + (j.kind === 'read' ? rv.readingCsv(store.readings(j.id)) : fideaux.papersCsv(store.paperFinds(j.id))))
   ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store',
     'Content-Disposition': `attachment; filename="${p.slug}-${j.kind === 'read' ? 'reading' : 'papers'}-${j.n}.csv"` })
   ctx.res.end(body)
@@ -927,7 +927,7 @@ function timingSafe(a, b) {
 server.headersTimeout = 30e3
 server.requestTimeout = 15 * 60e3     // an upload of many PDFs can take minutes
 jobs.registerRunner('collect', runCollection)
-jobs.registerRunner('papers', runPapers)
+fideaux.register()
 setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3600e3).unref()
 parts.sweep()
 jobs.registerRunner('read', runReading)

@@ -56,6 +56,7 @@ The app sends no email yet. A forgotten password is handled by running `reset-pa
 
 ```
 node check/flow.mjs              # walks the whole app over HTTP on a temporary server; exit 0 only if every step passed
+node --no-warnings check/fideaux.mjs   # a Reporter project gets a paper through lib/fideaux.mjs
 node check/shots.mjs <dir>       # screenshots of every page, signed out and in, at 1440 and 390 wide
 node check/assets.mjs            # remakes public/og.png from public/og/og.html, and favicon.ico
 ```
@@ -71,6 +72,9 @@ lib/db.mjs        the SQLite file and its numbered migrations
 lib/auth.mjs      accounts, passwords (scrypt), sessions, the sign-in lockout, password resets
 lib/teams.mjs     teams, members, invitation links
 lib/projects.mjs  owners, projects and members, model settings, the usage ledger and allowances, approvals
+lib/fideaux.mjs   Fideaux, the paper search: the one door any project type's agent uses (tools, guide, handlers)
+lib/keys.mjs      a project's keys for publishers (Elsevier, Wiley)
+lib/jobs.mjs      jobs that run in the background, one at a time per lane
 lib/research/     Researcher: store.mjs (the per-project SQLite file), agent.mjs (the agent loop and its tools),
                   claude.mjs (the Messages API, streamed), ingest.mjs (PDF, CSV, XLSX), collect.mjs + fetcher.mjs
                   (collecting from the web, politely), papers.mjs (finding the papers for a sheet of studies),
@@ -81,7 +85,7 @@ lib/html.mjs      the html`` template tag that escapes every value
 lib/views.mjs     the suite's pages (landing, sign-in, teams, account) and the shared layout
 lib/views/        researcher.mjs and owner.mjs: the app's pages
 public/           site.css, site.js, fonts, icons, og.png
-check/            flow.mjs, shots.mjs, assets.mjs, fake-claude.mjs
+check/            flow.mjs, fideaux.mjs, shots.mjs, assets.mjs, fake-claude.mjs
 ```
 
 ## Data

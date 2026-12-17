@@ -1,6 +1,6 @@
 # Fideaux: how papers are fetched and stored
 
-*Draft, Dec 15, 2026, written by Toodles from the code on GitHub (`lib/research/papers.mjs`, `fetcher.mjs`, `browser.mjs`, `lib/keys.mjs`, `store.mjs`, `ingest.mjs`, as of commit 7efabf1) and checked against Claudia's answers in Discord the same day. Checked against the code by Claudia on Dec 16, 2026 (commit 4a25bb8); the paper search's own files have not changed since 7efabf1. No paper search has run on the live site yet, and no key has been entered. "Fideaux" is Luke's name for this part of Researcher; the code calls it the "paper search".*
+*Draft, Dec 15, 2026, written by Toodles from the code on GitHub (`lib/research/papers.mjs`, `fetcher.mjs`, `browser.mjs`, `lib/keys.mjs`, `store.mjs`, `ingest.mjs`, as of commit 7efabf1) and checked against Claudia's answers in Discord the same day. Checked against the code by Claudia on Dec 16, 2026 (commit 4a25bb8); the paper search's own files have not changed since 7efabf1. No paper search has run on the live site yet, and no key has been entered. "Fideaux" is Luke's name for the paper search. Since Dec 16 it is a service of the suite, not only of Researcher: `lib/fideaux.mjs` is its one door, which any project type's agent uses. The pages and the agent still say "paper search".*
 
 ## What Fideaux does
 
@@ -55,6 +55,24 @@ A row whose paper is already in the library (the row is already linked, the DOI 
 - There is no OCR. A scanned PDF has no readable text, so the title check fails and Fideaux throws the file away as "wrong file". Only an uploaded scan comes into the library with no readable text.
 - One search takes at most 5,000 rows, files up to 50 MB each, and 5,000 MB in all.
 - In the first real try, on a test copy of the site (19 GAMI articles, no keys), Fideaux got 8: 4 free copies and 4 through Stanford's access. Of the 11 missed: 4 Elsevier papers needing a key, 4 refused by the publisher's site, 2 with no matching DOI, and 1 that Stanford has no access to.
+
+## Using Fideaux from another project type
+
+The engine stays in `lib/research/papers.mjs` (with `fetcher.mjs`, `browser.mjs`, `ingest.mjs`, `store.mjs` and `lib/keys.mjs`); a project type reaches it only through `lib/fideaux.mjs`. Nothing in it depends on the type. Researcher's agent (`lib/research/agent.mjs`) uses the door the same way.
+
+To plug it into a type's agent:
+
+1. Offer the tools: spread `TOOLS` (`propose_finding_papers`, `ask_for_key`, `start_finding_papers`) into the agent's tools. Never copy or reword them.
+2. Put `GUIDE` in the agent's system prompt.
+3. When `has(name)`, send the tool call to `run(name, input, ctx)`, with `ctx = { store, project, user, cid, proposals: [], jobs: [] }`. Show `STEP_NOTE[name](input)` as the step, `ERROR_LINE[name]` when it fails, and record the round's usage under `USAGE_STEP[name]` (`sources`).
+
+Code with no model in the loop calls `proposeSearch({ store, project, cid, input })` and, once a member approved the proposal (`store.decideProposal`), `startSearch({ store, project, user, cid, proposal })`. The tool handlers call the same two functions.
+
+What a project needs: its own store (`storeFor(project.public_id)`) with a sheet of studies in its library, brought in through `ingest()`, and `register()` called once when the server starts (server.mjs does). A conversation is not required: without one the proposal and the job keep no conversation, and the job's report becomes a note for the project. With one, the report reaches it through the type's agent, listed in `AGENTS` in `lib/jobs.mjs`; a type without an agent there gets the note. Today only Researcher's conversation page shows the proposal with its approve button, so a new type shows its proposals on its own page.
+
+The pages import `OUTCOME` and `papersCsv` from the door too.
+
+`node --no-warnings check/fideaux.mjs` makes a Reporter project, puts a made-up sheet in its library, proposes, approves and starts a search through the door, and checks that the paper ends up in that project's own file, linked to its row, with outcome `got`. It also checks that Researcher's agent offers exactly the door's tools.
 
 ## Open question
 
