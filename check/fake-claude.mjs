@@ -116,7 +116,7 @@ export async function startFakeClaude() {
         text = result.is_error ? `I could not start it: ${result.content}` : 'The collection has started. I will tell you when it ends.'
       } else if (/^(make_|revise_)/.test(prev?.name || '')) {
         const r = result.is_error ? null : JSON.parse(result.content)
-        text = result.is_error ? `That did not work: ${result.content}` : r.started ? `Inkling 2 Mini is making it: job ${r.job}.` : `Made it: output ${r.id}.`
+        text = result.is_error ? `That did not work: ${result.content}` : r.started ? `Inkling 2 Mini is making it: job ${r.job}.` : 'That answers your question.'
       } else if (prev?.name === 'set_plan_progress') {
         text = result.is_error ? `I could not mark it: ${result.content}` : 'I marked where we are.'
       } else if (prev?.name === 'log_decision') {
