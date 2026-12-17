@@ -13,6 +13,7 @@ import { migrate, db } from './lib/db.mjs'
 import * as auth from './lib/auth.mjs'
 import * as teams from './lib/teams.mjs'
 import * as views from './lib/views.mjs'
+import { HELP, helpText } from './lib/help.mjs'
 import * as projects from './lib/projects.mjs'
 import * as rv from './lib/views/researcher.mjs'
 import * as ov from './lib/views/owner.mjs'
@@ -381,6 +382,13 @@ function readDocs() {
     .map((d, i) => ({ ...d, i, live: d.date === 'git', date: d.date === 'git' ? lastChange(docFile(d.files[0])) : d.date }))
   return list.sort((a, b) => b.date.localeCompare(a.date) || a.i - b.i)
 }
+// "What is this?": the help for one kind of page; ?from= is the page it was opened from (a path on this site only)
+route('GET', '/help/:key', ctx => {
+  const key = ctx.params.key, text = helpText(key)
+  if (text === null) throw new HttpError(404, 'not found')
+  const from = String(ctx.url.searchParams.get('from') || '')
+  page(ctx, 200, views.helpPage({ ...view(ctx), key, text, from: /^\/(?![\/\\])/.test(from) ? from : '' }))
+}, { signedIn: true })
 route('GET', '/owners/docs', ctx => { ownerOnly(ctx); page(ctx, 200, ov.docs({ ...view(ctx), docs: readDocs() })) }, { signedIn: true })
 route('GET', '/owners/docs/:doc', ctx => {
   ownerOnly(ctx)
@@ -446,6 +454,10 @@ function openOf(ctx, p, store) {
   if ((m = /^doc:(\d+):(\d+)$/.exec(v))) {
     const d = store.document(m[1])
     return d ? { kind: 'doc', doc: d, ...pageOf(store, d, m[2]), quote: String(ctx.url.searchParams.get('q') || '').slice(0, 600) } : null
+  }
+  if ((m = /^help:([a-z]+)$/.exec(v))) {
+    const text = helpText(m[1])
+    return text === null ? null : { kind: 'help', title: HELP[m[1]], text }
   }
   if ((m = /^out:(\d+)$/.exec(v))) {
     const o = store.output(m[1])

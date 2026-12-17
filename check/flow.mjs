@@ -821,7 +821,7 @@ await step('the decision log: the agent logs what a person decided, plan changes
   await M.submit(`${conv}/send`, { text: 'Write a new plan.' })
   await M.submit(`${proj}/plan/sign`, { back: conv })
   const page = await M.get(`${proj}/decisions`)
-  expect(page.status === 200 && has(page, `href="${proj}/decisions" aria-current="page">Decisions`), `decisions page ${page.status}, or not in the navigation`)
+  expect(page.status === 200 && has(page, `href="${proj}/decisions" aria-current="page">Lab Notebook`), `decisions page ${page.status}, or not in the navigation`)
   const order = ['Approved the plan.', 'Replaced the plan.', 'Fields a record does not give', 'A file that comes in twice', 'Approved the plan.']
   let at = 0
   for (const t of order) { const i = page.html.indexOf(t, at); expect(i >= 0, `not newest first: "${t}" missing after ${at}`); at = i + 1 }
@@ -1313,6 +1313,33 @@ await step('a Wiley key: asked for with the steps Wiley states; used for Wiley r
   await M.get(`${proj}/settings`)
   expect(has(await M.submit(`${proj}/keys/remove`, { service: 'wiley' }), 'The Wiley key is removed.'), 'not removed')
 })
+await step('"What is this?": every page a person works on links its help, which opens as a page or beside the conversation', async () => {
+  const { HELP } = await import('../lib/help.mjs')
+  const here = (await O.follow({ location: conv })).at || conv, now = here.replace(/\/chat\/\d+$/, '')     // the project was renamed earlier
+  for (const key of Object.keys(HELP)) {
+    const r = await O.get(`/help/${key}`)
+    expect(r.status === 200 && has(r, `<h1 class="page-title">${HELP[key]}</h1>`) && has(r, 'class="doc help-doc"'), `help ${key}: ${r.status}`)
+  }
+  expect((await O.get('/help/nothing')).status === 404, 'an unknown help page did not answer 404')
+  const out = await browser('help-anon').get('/help/library')
+  expect(out.status === 303 && out.location.startsWith('/signin'), 'help is open to someone signed out')
+  const back = await O.get(`/help/library?from=${encodeURIComponent(now + '/library')}`)
+  expect(has(back, `<a href="${now}/library">Back</a>`), 'help has no way back to the page it came from')
+  for (const bad of ['//example.com/x', 'https://example.com/', '/\\example.com']) {
+    const r = await O.get(`/help/library?from=${encodeURIComponent(bad)}`)
+    expect(!has(r, '>Back</a>'), `help links back to another site: ${bad}`)
+  }
+  for (const [url, key] of [['/teams', 'teams'], ['/account', 'account'], ['/new', 'new'], [`${now}/library`, 'library'], [`${now}/outputs`, 'outputs'], [`${now}/decisions`, 'notebook'], [`${now}/settings`, 'settings']]) {
+    const r = await O.get(url)
+    expect(r.status === 200 && has(r, `class="help-link" href="/help/${key}?from=`), `${url} has no "What is this?" link to ${key}`)
+  }
+  const c = await O.get(here)
+  expect(has(c, `data-pane="${here}?open=help:conversation">What is this?</a>`), 'the conversation has no "What is this?" link for the pane')
+  const pane = await O.get(`${here}?open=help:conversation`)
+  expect(has(pane, 'aria-label="What is this?"') && has(pane, `<h2>${HELP.conversation}</h2>`), 'the help does not open beside the conversation')
+  expect(!has(await O.get(`${here}?open=help:nothing`), 'aria-label="What is this?"'), 'an unknown help key opened a pane')
+})
+
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })
