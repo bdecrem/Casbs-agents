@@ -1325,7 +1325,7 @@ await step('"What is this?": every page a person works on links its help, which 
   expect(out.status === 303 && out.location.startsWith('/signin'), 'help is open to someone signed out')
   const back = await O.get(`/help/library?from=${encodeURIComponent(now + '/library')}`)
   expect(has(back, `<a href="${now}/library">Back</a>`), 'help has no way back to the page it came from')
-  for (const bad of ['//example.com/x', 'https://example.com/', '/\\example.com']) {
+  for (const bad of ['//example.com/x', 'https://example.com/', '/\\example.com', '/\t/example.com', '/\n/example.com', '/ /example.com', '/x\\/example.com']) {
     const r = await O.get(`/help/library?from=${encodeURIComponent(bad)}`)
     expect(!has(r, '>Back</a>'), `help links back to another site: ${bad}`)
   }

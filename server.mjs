@@ -387,7 +387,8 @@ route('GET', '/help/:key', ctx => {
   const key = ctx.params.key, text = helpText(key)
   if (text === null) throw new HttpError(404, 'not found')
   const from = String(ctx.url.searchParams.get('from') || '')
-  page(ctx, 200, views.helpPage({ ...view(ctx), key, text, from: /^\/(?![\/\\])/.test(from) ? from : '' }))
+  // a browser drops tabs and line breaks from an address and reads \ as /, so "/\t/example.com" would leave the site
+  page(ctx, 200, views.helpPage({ ...view(ctx), key, text, from: /^\/(?![\/\\])[^\s\\]*$/.test(from) ? from : '' }))
 }, { signedIn: true })
 route('GET', '/owners/docs', ctx => { ownerOnly(ctx); page(ctx, 200, ov.docs({ ...view(ctx), docs: readDocs() })) }, { signedIn: true })
 route('GET', '/owners/docs/:doc', ctx => {
