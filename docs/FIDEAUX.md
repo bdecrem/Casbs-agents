@@ -69,7 +69,7 @@ To plug it into a type's agent:
 
 Code with no model in the loop calls `proposeSearch({ store, project, cid, input })` and, once a member approved the proposal (`store.decideProposal`), `startSearch({ store, project, user, cid, proposal })`. The tool handlers call the same two functions.
 
-What a project needs: its own store (`storeFor(project.public_id)`) with a sheet of studies in its library, brought in through `ingest()`, and `register()` called once when the server starts (server.mjs does). A conversation is not required: without one the proposal and the job keep no conversation, and the job's report becomes a note for the project. With one, the report reaches it through the type's agent, listed in `AGENTS` in `lib/jobs.mjs`; a type without an agent there gets the note. Today only Researcher's conversation page shows the proposal with its approve button, so a new type shows its proposals on its own page.
+What a project needs: its own store (`storeFor(project.public_id)`) with a sheet of studies in its library, brought in through `ingest()`, and `register()` called once when the server starts (server.mjs does). A conversation is not required: without one the proposal and the job keep no conversation, and the job's report becomes a note for the project. With one, the report reaches it through the type's agent, listed in `lib/agents.mjs`; a type without an agent there gets the note. Today only Researcher's conversation page shows the proposal with its approve button, so a new type shows its proposals on its own page.
 
 The pages import `OUTCOME` and `papersCsv` from the door too.
 
