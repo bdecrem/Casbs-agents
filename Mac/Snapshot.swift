@@ -52,6 +52,7 @@ enum Snapshot {
       app.look = .light
       shot(ConversationView(model: conv, project: project, open: { _ in }).background(Look.light.background), app, "conversation-light", dir, size: CGSize(width: 900, height: 1100))
       app.look = .house
+      shot(MacRoot(start: .project(p.path, "/library")), app, "project-rail", dir)
       shot(OverviewSheet(model: project, open: { _ in }), app, "overview", dir, size: CGSize(width: 520, height: 800))
       print("done: \(dir.path)")
       exit(0)

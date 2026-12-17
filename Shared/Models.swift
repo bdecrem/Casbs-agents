@@ -95,6 +95,7 @@ enum Item: Decodable, Hashable {
   case event(String)
   case error(String)
   case proposals([Proposal])
+  case made(Made)
 
   private enum K: String, CodingKey { case t, id, who, text, steps, list }
   init(from d: Decoder) throws {
@@ -106,9 +107,26 @@ enum Item: Decodable, Hashable {
     case "event": self = .event(try c.decode(String.self, forKey: .text))
     case "error": self = .error(try c.decode(String.self, forKey: .text))
     case "proposals": self = .proposals(try c.decode([Proposal].self, forKey: .list))
+    case "made": self = .made(try Made(from: d))
     default: self = .event("")
     }
   }
+}
+
+/// an output the assistant made, shown where it was made, as on the site: a chart (the server's own SVG), the first
+/// rows of a table, or the start of a document or page
+struct Made: Decodable, Hashable {
+  var id: Int
+  var kind: String
+  var title: String
+  var path: String
+  var svg: String?
+  var svgNarrow: String?
+  var note: String?
+  var columns: [String]?
+  var rows: [[String]]?
+  var more: Int?
+  var text: String?
 }
 
 /// a page of the site, opened in the app's web view

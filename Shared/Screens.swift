@@ -299,6 +299,8 @@ struct ProjectScreen: View {
         }
       } label: { Label("Conversations", systemImage: "bubble.left.and.bubble.right") }
       Button { overview = true } label: { Label("Overview", systemImage: "sidebar.right") }
+      #if os(iOS)
+      // on the Mac these pages are in the sidebar, as on the site
       Menu {
         ForEach(info?.pages ?? [], id: \.path) { p in Button(p.label) { open(WebRef(path: p.path, title: p.label)) } }
         if let t = conv?.thread {
@@ -306,6 +308,7 @@ struct ProjectScreen: View {
           Button("This conversation on the site") { open(WebRef(path: t.path, title: t.title)) }
         }
       } label: { Label("Pages", systemImage: "ellipsis.circle") }
+      #endif
     }
   }
 

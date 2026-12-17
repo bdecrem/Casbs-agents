@@ -82,6 +82,8 @@ struct ConversationView: View {
       Text(text).font(WFont.sans(Size.small)).foregroundStyle(look.error).fixedSize(horizontal: false, vertical: true)
     case .proposals(let list):
       ProposalsView(list: list, model: model, openOnSite: { id in open(WebRef(path: "\(model.thread?.path ?? project.path)#source-\(id)", title: "Conversation")) })
+    case .made(let made):
+      MadeView(made: made, open: open)
     }
   }
 
