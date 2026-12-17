@@ -18,6 +18,8 @@ import * as projects from './lib/projects.mjs'
 import * as rv from './lib/views/researcher.mjs'
 import * as ov from './lib/views/owner.mjs'
 import * as outv from './lib/views/outputs.mjs'
+import * as reviewerv from './lib/views/reviewer.mjs'
+import { reviewState as reviewStateOf } from './lib/reviewer/citations.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
@@ -421,6 +423,8 @@ route('GET', '/static/(?<file>.+)', ctx => sendStatic(ctx.req, ctx.res, decodeUR
 // Anything about a project someone is not in answers 404, the same as a project that does not exist.
 
 const WITHOUT_AGENT = new Set(['', 'settings', 'members', 'members/remove', 'leave', 'rename', 'delete'])
+// a Reviewer project has no agent: its page of steps, the library, jobs, settings, and its own steps' addresses
+const REVIEWER_PATHS = /^(|settings(\/[\w-]+)?|members|members\/remove|leave|rename|delete|keys\/[\w-]+|keys\/remove|library(\/[\w./-]*)?|uploads(\/[\w-]+(\/part)?)?|uploads\/done|jobs\/\d+(\/[\w.-]+)?|paper(\/[\w-]+)?|refs|refs\.bib|fetch|cites|checks|result\.csv)$/
 // the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
 const projectOf = ctx => {
   const r = projects.resolveProject(ctx.user.id, ctx.params.person, ctx.params.project)
@@ -431,7 +435,9 @@ const projectOf = ctx => {
   }
   const p = r.project
   // a type whose agent is not built yet has its page and its settings, and nothing else
-  if (!projects.TYPES[p.type].ready && !WITHOUT_AGENT.has(ctx.url.pathname.split('/').slice(3).join('/'))) throw new HttpError(404, 'not found')
+  const rest = ctx.url.pathname.split('/').slice(3).join('/')
+  if (!projects.TYPES[p.type].ready && !WITHOUT_AGENT.has(rest)) throw new HttpError(404, 'not found')
+  if (p.type === 'reviewer' && !REVIEWER_PATHS.test(rest)) throw new HttpError(404, 'not found')
   p.is_owner_of_project = p.owner_id === ctx.user.id
   return p
 }
@@ -476,10 +482,12 @@ function projectPage(ctx, p, conv, status = 200, extra = {}) {
     live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, jobs: jobsView(p), say: String(ctx.url.searchParams.get('say') || ''), panel, ...extra }))
 }
 const PANEL_COOKIE = 'casbs_agents_overview'
+const reviewState = p => reviewStateOf(storeFor(p.public_id), p)
 const B = '/:person/:project'
 route('GET', B, ctx => {
   const p = projectOf(ctx)
   if (!projects.TYPES[p.type].ready) return page(ctx, 200, rv.notReady({ ...view(ctx), project: p }))
+  if (p.type === 'reviewer') return page(ctx, 200, reviewerv.reviewerPage({ ...view(ctx), project: p, state: reviewState(p) }))
   const last = storeFor(p.public_id).conversations()[0]
   if (last) return redirect(ctx.res, `${p.path}/chat/${last.id}`)
   projectPage(ctx, p, null)

@@ -1052,7 +1052,7 @@ await step('the sidebar: in a project only that project and its parts, other pro
 })
 await step('three types of project: the one picked is kept and has its icon; a type whose agent is not built has only its page and settings; another word is refused', async () => {
   const f = await M.get('/new')
-  expect((f.html.match(/type="radio" name="type"/g) || []).length === 3 && ['Researcher', 'Fact Checker', 'Reporter'].every(x => has(f, x)), 'not the three types')
+  expect((f.html.match(/type="radio" name="type"/g) || []).length === 4 && ['Researcher', 'Reviewer', 'Fact Checker', 'Reporter'].every(x => has(f, x)), 'not the four types')
   const nameless = await M.post('/new', { type: 'reporter', name: ' ' })
   expect(nameless.status === 422 && /value="reporter" checked/.test(nameless.html), 'the picked type is lost when the name is missing')
   expect((await M.post('/new', { type: 'spy', name: 'No such type' })).status === 422, 'an unknown type was taken')
@@ -1066,6 +1066,20 @@ await step('three types of project: the one picked is kept and has its icon; a t
   const sheet = fs.readFileSync(new URL('../public/site.css', import.meta.url), 'utf8')
   expect(/<a class="all" href="[^"]+"[^>]*>Projects<\/a>/.test(side) && !side.includes('class="under"') && !/\.rail \.(?:under|projects)[^{]*\{[^}]*padding-left/.test(sheet), 'the projects in the sidebar are indented, or Projects is a row again')
   await M.get(`${r.at}/settings`); await M.submit(`${r.at}/delete`, { confirm: 'Quay chapter' })
+})
+let rv = null     // the Reviewer project the next steps work in
+await step('a Reviewer project: its page asks for the paper; its rail has the paper, the library and the settings; no conversation; an outsider gets 404', async () => {
+  await M.get('/new')
+  const r = await M.submit('/new', { type: 'reviewer', name: 'Quay review' })
+  rv = r.at
+  expect(r.at === '/mo-member/quay-review' && has(r, '<h1 class="page-title">The paper</h1>') && has(r, `action="${rv}/paper"`) && has(r, 'name="files" type="file"') && has(r, 'name="csrf"'), `reviewer page: ${r.at}`)
+  expect(has(r, 'class="help-link" href="/help/reviewer?from='), 'no "What is this?" link')
+  const side = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
+  expect(side.includes('>The paper<') && side.includes('>Library<') && side.includes('>Settings<') && !side.includes('>Conversation<'), 'the rail of a Reviewer project')
+  expect((await M.post(`${rv}/send`, { text: 'hello' })).status === 404 && (await M.get(`${rv}/outputs`)).status === 404, 'a Reviewer project has a conversation or outputs')
+  expect((await M.get(`${rv}/library`)).status === 200 && (await M.get(`${rv}/settings`)).status === 200, 'no library or settings')
+  for (const u of ['', '/library', '/settings']) { const x = await N.get(rv + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`) }
+  expect((await O.get('/help/reviewer')).status === 200, 'no help page')
 })
 await step('the look: House by default, kept on the account across browsers, in a cookie when signed out; a source opens beside the conversation', async () => {
   const cv = proj + conv.slice(conv.indexOf('/chat/'))
