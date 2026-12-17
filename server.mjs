@@ -23,6 +23,7 @@ import { BIB_TYPE, bibFilename } from './lib/bib.mjs'
 import { reviewState as reviewStateOf, takePaper, setPaperDoi, startRefs, startFetch, startCites, startChecks, refsBib, reviewResult, reviewCsv, register as registerReviewer } from './lib/reviewer/citations.mjs'
 import * as repv from './lib/views/reporter.mjs'
 import * as reporterRoutes from './lib/reporter/routes.mjs'
+import * as schedule from './lib/reporter/schedule.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
@@ -437,7 +438,7 @@ const REVIEWER_PATHS = /^(|settings(\/[\w-]+)?|members|members\/remove|leave|ren
 // the parts of a project only some types have (a type, or a list of them) (the first word after the project's address); another type's project answers
 // 404 there, as for a project that does not exist
 const ONLY = { library: ['researcher', 'reviewer'], decisions: 'researcher', outputs: 'researcher', uploads: ['researcher', 'reviewer'], upload: 'researcher', keys: ['researcher', 'reviewer'],
-  plan: 'researcher', sources: 'researcher', editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: 'reporter',
+  plan: 'researcher', sources: 'researcher', editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: 'reporter', schedule: 'reporter', schedules: 'reporter', formats: 'reporter',
   paper: 'reviewer', refs: 'reviewer', 'refs.bib': 'reviewer', fetch: 'reviewer', cites: 'reviewer', checks: 'reviewer', 'result.csv': 'reviewer' }
 const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && ['sources', 'upload', 'uploads'].includes(rest[2]) ? 'researcher' : rest.join('/') === 'settings/steps' ? 'researcher' : null)
 // the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
@@ -1066,4 +1067,5 @@ setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3
 parts.sweep()
 jobs.registerRunner('read', runReading)
 jobs.registerRunner('make', runMaking)
-server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs() })
+schedule.register()
+server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs(); schedule.start() })

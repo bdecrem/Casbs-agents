@@ -27,6 +27,7 @@ const site = http.createServer((req, res) => {
     <ul><li><a href="/files/wages-1901.pdf">Wages 1901</a></li><li><a href="files/ships.csv">Ships</a></li><li><a href="/private/secret.pdf">Kept</a></li></ul></body></html>`)
   if (req.url === '/files/wages-1901.pdf') return send(200, 'application/pdf', tinyPdf(['Quay wages for 1901', 'A docker earned twenty shillings a week in summer.']))
   if (req.url === '/files/ships.csv') return send(200, 'text/csv', 'ship,year,tons\nAurora,1901,300\nHope,1902,450\n')
+  if (site.holdFeed && req.url === '/reporter/feed.xml') { site.held.push(res); return }      // the schedule's restart in the middle
   if (req.url.startsWith('/lookup/pubmed/') || req.url.startsWith('/reporter/')) return reporterSite(req, res, send)
   if (req.url.startsWith('/lookup/') || req.url.startsWith('/oa/')) return paperSite(req, res, send)
   // for fetching from a list: a file too big for the check's limit of 1 MB, a picture, an address that is not there
@@ -153,6 +154,12 @@ fs.writeFileSync(path.join(DATA, 'sendgrid-key'), 'made-up-sendgrid-key\n', { mo
 env.CASBS_AGENTS_MAIL_URL = `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`
 env.CASBS_AGENTS_SENDGRID_KEY_FILE = path.join(DATA, 'sendgrid-key')
 delete env.CASBS_AGENTS_MAIL_FROM
+// the schedule's clock (lib/clock.mjs): the check moves it by writing this file; the timer looks every 300 ms
+const CLOCK = path.join(DATA, 'clock')
+const setClock = iso => fs.writeFileSync(CLOCK, iso)
+setClock(new Date().toISOString())
+env.CASBS_AGENTS_CLOCK_FILE = CLOCK
+env.CASBS_AGENTS_SCHEDULE_TICK_MS = '300'
 let server, serverLog = ''
 async function startServer() {
   server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -1763,11 +1770,21 @@ await step('Reporter: a page from the open web is kept through the polite fetche
   expect(s && s.title === 'Dock workers on nights lose an hour of sleep' && s.source === 'The Example Daily' && s.date === '2026-12-03', `the page story: ${JSON.stringify(s)}`)
   rpage = s.id
 })
-await step('Reporter: four designs are refused before there is an edition, with no call to the designer', async () => {
+await step('Reporter: four designs and an edition are refused before their steps are settled, naming the step, with no call to the designer', async () => {
   const before = fake.calls.length
   const r = await rdo('propose_designs', { about: 'A weekly letter for the harbour board.', tone: 'Plain.', look: '' })
-  expect(has(r, 'The designs were not made.') && has(r, 'there is no edition yet'), 'four designs were not refused before an edition')
-  expect(!fake.calls.slice(before).some(c => /art director|one complete look/.test(c.body.system?.[1]?.text || '')), 'the designer was called before an edition')
+  expect(has(r, 'The designs were not made.') && has(r, 'not yet: the four designs come only after the steps are settled'), 'four designs were not refused before their steps')
+  expect(!fake.calls.slice(before).some(c => /art director|one complete look/.test(c.body.system?.[1]?.text || '')), 'the designer was called before the steps')
+  const e = await rdo('write_edition', { date: '2026-12-07', subject: 'Too early', account: 'none', sections: [{ title: 'A', items: [{ story: rpaper, headline: 'h', summary: 's' }] }] })
+  expect(has(e, 'Could not write the edition.') && /What it is and who reads it\\?(&quot;|&#34;|")? is not settled/.test(e.html), 'an edition was not refused before the steps, with the step named')
+})
+await step('Reporter: a person\'s own words pass over the steps and are kept with their name; words they did not write pass nothing', async () => {
+  const bad = await rsay('do skip_step {"steps":["when"],"words":"just\\u0020make one"}')
+  expect(has(bad, 'The steps were not passed over.') && has(bad, 'not in the last message a person wrote'), 'words the person did not write passed a step')
+  const ok = await rdo('skip_step', { steps: ['about', 'when', 'format', 'name', 'design'], words: 'just make one' })
+  expect(has(ok, 'Noted the steps you asked to pass over.'), 'the steps were not passed over')
+  const brief = await O.get(`${rproj}/brief`)
+  expect(has(brief, 'Before the first edition') && has(brief, 'Passed over, as Olga Owner: “just make one”'), 'the brief does not show the step passed over in the person\'s words')
 })
 let rlink = ''
 await step('Reporter: an edition from a paper and its popular coverage, with the server\'s own link and source', async () => {
@@ -1973,6 +1990,159 @@ await step('Reporter: an outsider gets 404 everywhere; each type\'s own parts an
   expect(has(s, 'Claude for this project') && !has(s, 'Which model does each step') && has(s, 'the brief, the searches'), 'the Reporter settings page is wrong')
 })
 
+// ---- Reporter: the steps before the first edition, and the schedule (lib/reporter/steps.mjs, schedule.mjs). The
+// clock is the file CLOCK; the timer looks every 300 ms. Bart's own first message, word for word.
+const BART_FIRST = "a daily newsletter with 3-5 stories on the loose theme of AI and human flourishing. SOME news stories, but MOSTLY how ai is impacting our cognition, efforts to have humans stay in control of ai, various ways to think of constitutional AI etc. so a humanistic lens on what's happening in AI that day."
+let fproj = '', fconv = '', fpid = ''
+const pause = ms => new Promise(r => setTimeout(r, ms))
+const fsay = async text => { await O.get(fconv); return O.submit(`${fconv}/send`, { text }) }
+const fdo = (tool, input) => fsay(`do ${tool} ${JSON.stringify(input)}`)
+const mainDb = () => new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+const sruns = () => { const d = mainDb(); const r = d.prepare('SELECT r.* FROM schedule_runs r JOIN projects p ON p.id = r.project_id WHERE p.public_id = ? ORDER BY r.date').all(fpid); d.close(); return r }
+const sched = () => { const d = mainDb(); const r = d.prepare('SELECT s.* FROM schedules s JOIN projects p ON p.id = s.project_id WHERE p.public_id = ?').get(fpid); d.close(); return r }
+const runOn = date => sruns().find(r => r.date === date)
+const until = async (cond, tries = 300) => { for (let i = 0; i < tries; i++) { const v = await cond(); if (v) return v; await pause(100) } return null }
+const finished = date => until(() => { const r = runOn(date); return r && r.status !== 'running' ? r : null })
+const toMe = () => mailbox.got.filter(g => g.body.personalizations[0].to[0].email === 'owner@example.org')
+await step('Reporter steps: Bart\'s first message leads to the brief, a proposed schedule and a proposed list of sources, and no edition', async () => {
+  setClock('2026-12-01T20:00:00.000Z')            // noon on 1 December in California
+  await O.get('/new')
+  const r = await O.submit('/new', { type: 'reporter', name: 'AI and Flourishing' })
+  fproj = r.at
+  { const d = mainDb(); fpid = d.prepare("SELECT public_id FROM projects WHERE slug = 'ai-and-flourishing'").get().public_id; d.close() }
+  const first = await O.submit(`${fproj}/send`, { text: BART_FIRST })
+  fconv = first.at.replace('#end', '')
+  expect(has(first, 'Every day at 7:00 AM, in your time zone') && has(first, 'data-tz') && has(first, 'PubMed: AI and cognition') && has(first, 'OpenAlex: human control of AI'), 'no proposed schedule or sources after the first message')
+  expect(!has(first, 'Wrote edition') && !has(first, 'designs to choose from'), 'it went ahead to an edition or designs')
+  const e = await O.get(`${fproj}/editions`)
+  expect(has(e, 'No editions yet') && has(e, 'Editions come only when you ask for one'), 'the editions page is wrong')
+  const b = await O.get(`${fproj}/brief`)
+  expect(has(b, 'Before the first edition') && has(b, 'A daily newsletter of 3 to 5 stories') && has(b, 'Next, in the'), 'the brief page does not show where it stands')
+})
+await step('Reporter steps: an edition asked for early is refused with the step that is missing', async () => {
+  const r = await fdo('write_edition', { date: '2026-12-01', subject: 'Too early', account: 'none', sections: [{ title: 'A', items: [{ story: 1, headline: 'h', summary: 's' }] }] })
+  expect(has(r, 'Could not write the edition.') && /When it comes out\\?(&quot;|&#34;|")? is not settled/.test(r.html) && has(r, 'propose the schedule'), 'not refused with the step named')
+})
+await step('Reporter steps: the schedule is approved in the browser\'s time zone, then the sources; the line says when and to whom', async () => {
+  let page = await O.open(fconv)
+  const sid = page.html.match(new RegExp(`action="${fproj}/schedules/(\\d+)/approve"`))?.[1]
+  expect(sid, 'no Approve on the schedule')
+  const noZone = await O.submit(`${fproj}/schedules/${sid}/approve`, {})
+  expect(has(noZone, 'could not tell your time zone'), 'approved without a time zone')
+  await O.get(fconv)
+  const ok = await O.submit(`${fproj}/schedules/${sid}/approve`, { tz: 'America/Los_Angeles' })
+  expect(has(ok, 'Every day at 7:00 AM Pacific Time, by email to owner@example.org, once the newsletter is settled'), `the line after approving: ${(ok.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
+  expect(sched()?.tz === 'America/Los_Angeles' && sched().status === 'active', 'the schedule is not kept')
+  page = await O.open(fconv)
+  for (const id of [...page.html.matchAll(new RegExp(`action="${fproj}/searches/(\\d+)/approve"`, 'g'))].map(m => m[1])) { await O.get(fconv); await O.submit(`${fproj}/searches/${id}/approve`, {}) }
+  await fdo('propose_search', { label: 'The Gazette', service: 'feed', url: `${SITE}/reporter/feed.xml`, why: 'News.' })
+  page = await O.open(fconv)
+  const g = page.html.match(new RegExp(`action="${fproj}/searches/(\\d+)/approve"`))?.[1]
+  await O.submit(`${fproj}/searches/${g}/approve`, {})
+  const callsBefore = fake.calls.length
+  await fsay('Thanks.')
+  expect(fake.calls.some(c => c.body.messages?.at(-1)?.content?.some?.(b => b.type === 'text' && /approved the schedule: every day at 7:00 AM Pacific Time/.test(b.text))), 'the agent did not hear the schedule was set')
+  expect(callsBefore < fake.calls.length, 'no answer')
+  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /Next: run the approved searches once as a test/.test(c.text)), 'the agent was not told the next step is the test')
+})
+await step('Reporter steps: the test runs, its count reaches the person and shows on the Brief page', async () => {
+  await fdo('find_stories', { since: '2026-12-01', until: '2026-12-07', trial: true })
+  let page
+  for (let i = 0; i < 100; i++) { page = await O.open(fconv); if (has(page, 'The search ended.')) break; await pause(100) }
+  expect(has(page, 'The search ended.') && /\d+ stories/.test(page.html.slice(page.html.lastIndexOf('The search ended.'))), 'the test\'s count did not reach the person')
+  const b = await O.get(`${fproj}/brief`)
+  expect(has(b, '4 stories from 1 to 7 December'), `the brief page: ${(b.html.match(/A test of how many[\s\S]{0,200}/) || [''])[0]}`)
+})
+await step('Reporter steps: the format is proposed and approved into the brief; the name; the design passed over in the person\'s words; then the line says when the first comes', async () => {
+  await fdo('propose_format', { mix: 'Three to five stories: one featured with a long summary, the rest as short links.', writing: 'Each summary four sentences at most, warm and plain.' })
+  const page = await O.open(fconv)
+  const f = page.html.match(new RegExp(`action="${fproj}/formats/(\\d+)/approve"`))?.[1]
+  expect(f && has(page, 'one featured with a long summary'), 'the format is not shown with its button')
+  await O.submit(`${fproj}/formats/${f}/approve`, {})
+  await fdo('save_brief', { part: 'name', text: 'The Flourishing Letter' })
+  await fdo('skip_step', { steps: ['design'], words: 'skip the design' })
+  const b = await O.get(`${fproj}/brief`)
+  expect(has(b, 'one featured with a long summary') && has(b, 'The Flourishing Letter') && has(b, 'Passed over, as Olga Owner: “skip the design”') && !has(b, 'Next, in the'), 'the brief page does not show the steps settled')
+  const e = await O.get(`${fproj}/editions`)
+  expect(has(e, 'The next edition comes Wednesday 2 December at 7:00 AM Pacific Time, by email to owner@example.org.') && has(e, '>Pause<') && has(e, '>Stop<'), 'the editions page has no schedule line or controls')
+})
+await step('Reporter schedule: at its time exactly one edition is made from the period\'s stories and one email sent; a later look sends nothing', async () => {
+  const before = toMe().length
+  setClock('2026-12-02T15:01:00.000Z')
+  const r = await finished('2026-12-02')
+  expect(r?.status === 'sent' && r.since === '2026-12-01' && r.until === '2026-12-02' && r.edition_n === 1, `the run: ${JSON.stringify(r)}`)
+  expect(toMe().length === before + 1 && toMe().at(-1).body.subject === 'What came in, 2026-12-02' && toMe().at(-1).body.from.name === 'The Flourishing Letter', `${toMe().length - before} emails`)
+  const call = fake.calls.map(c => c.body).reverse().find(b => b.messages.at(-1)?.content?.some?.(c => /It is time for the edition of/.test(c.text || '')))
+  expect(call && call.messages.at(-1).content.some(c => /between 2026-12-01 and 2026-12-02/.test(c.text || '')), 'the period did not reach the agent')
+  const ed = await O.get(`${fproj}/editions/1`)
+  expect(has(ed, 'Final, marked by the schedule'), 'the sent edition is not final')
+  const conv = await O.open(fconv)
+  expect(has(conv, 'Edition 1 went out by email to owner@example.org.'), 'the conversation does not say it went out')
+  await pause(1500)
+  expect(toMe().length === before + 1 && sruns().length === 1, 'a second look made or sent another')
+})
+await step('Reporter schedule: the server restarts in the middle of an edition; it carries on, one edition, one email', async () => {
+  const before = toMe().length
+  site.holdFeed = true
+  setClock('2026-12-03T15:01:00.000Z')
+  expect(await until(() => site.held.length > 0), 'the run did not start')
+  server.kill('SIGKILL')
+  await new Promise(r => server.exitCode !== null || server.signalCode ? r() : server.once('exit', r))
+  site.holdFeed = false
+  for (const res of site.held.splice(0)) res.destroy()
+  await startServer()
+  const r = await finished('2026-12-03')
+  expect(r?.status === 'sent' && r.edition_n === 2, `the run: ${JSON.stringify(r)}`)
+  expect(toMe().length === before + 1 && sruns().filter(x => x.date === '2026-12-03').length === 1, `${toMe().length - before} emails after the restart`)
+})
+await step('Reporter schedule: paused, nothing comes; resumed, the line says the next', async () => {
+  await O.get(`${fproj}/editions`)
+  const p = await O.submit(`${fproj}/schedule/pause`, {})
+  expect(has(p, 'The newsletter is paused. No edition comes until you resume it.') && has(p, '>Resume<'), 'not paused')
+  setClock('2026-12-04T15:01:00.000Z')
+  await pause(1500)
+  expect(!runOn('2026-12-04'), 'an edition came while paused')
+  await O.get(`${fproj}/editions`)
+  const r = await O.submit(`${fproj}/schedule/resume`, {})
+  expect(has(r, 'The next edition comes Saturday 5 December at 7:00 AM Pacific Time'), `after resuming: ${(r.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
+})
+await step('Reporter schedule: started more than three hours late, the day is skipped and shown; a day with nothing new sends nothing and says why', async () => {
+  const before = toMe().length
+  server.kill()
+  await new Promise(r => server.exitCode !== null || server.signalCode ? r() : server.once('exit', r))
+  setClock('2026-12-05T18:30:00.000Z')
+  await startServer()
+  const late = await finished('2026-12-05')
+  expect(late?.status === 'missed' && toMe().length === before, `late: ${JSON.stringify(late)}`)
+  const e = await O.get(`${fproj}/editions`)
+  expect(has(e, 'No edition came on Saturday 5 December: it was more than three hours past its time'), 'the skipped day is not shown')
+  setClock('2026-12-07T15:01:00.000Z')
+  const empty = await finished('2026-12-07')
+  expect(empty?.status === 'empty' && toMe().length === before && /nothing new came in from 6 to 7 December/.test(empty.reason), `empty: ${JSON.stringify(empty)}`)
+  const e2 = await O.get(`${fproj}/editions`)
+  expect(has(e2, 'No edition came on Monday 7 December: nothing new came in from 6 to 7 December.'), 'the empty day is not shown')
+})
+await step('Reporter schedule: three failures in a row pause it, and the page says so; stop takes it away', async () => {
+  const d = new DatabaseSync(path.join(DATA, 'projects', fpid, 'project.db'), { readOnly: true })
+  const ids = d.prepare("SELECT id FROM proposals WHERE kind = 'search' AND status = 'approved' AND retired_at IS NULL").all().map(x => x.id)
+  d.close()
+  for (const id of ids) await fdo('retire_search', { id, why: 'asked' })
+  for (const day of ['08', '09', '10']) { setClock(`2026-12-${day}T15:01:00.000Z`); const r = await finished(`2026-12-${day}`); expect(r?.status === 'failed', `${day}: ${JSON.stringify(r)}`) }
+  expect(sched().status === 'paused' && sched().paused_why === 'failures', `the schedule: ${JSON.stringify(sched())}`)
+  const e = await O.get(`${fproj}/editions`)
+  expect(has(e, 'The newsletter is paused: the last 3 editions could not be made (no search is approved') && has(e, '>Resume<'), 'the page does not say it paused itself')
+  setClock('2026-12-11T15:01:00.000Z')
+  await pause(1500)
+  expect(!runOn('2026-12-11'), 'it ran while paused')
+  await O.get(`${fproj}/editions`)
+  const s = await O.submit(`${fproj}/schedule/stop`, {})
+  expect(has(s, 'The schedule is stopped.') && has(s, 'Editions come only when you ask for one'), 'not stopped')
+  expect((await N.post(`${fproj}/schedule/resume`, {})).status === 404, 'an outsider reached the schedule')
+})
+await step('Reporter steps: a project that already had an edition is untouched: no steps shown, editions still written', async () => {
+  const b = await O.get(`${rproj}/brief`)
+  expect(!has(b, 'Before the first edition') && has(b, 'There is no schedule yet'), 'the older project shows the steps')
+})
 await step('the apps\' data (lib/api.mjs): members read it, an outsider gets 404, the site\'s pages leave the rail out for the app', async () => {
   const me = JSON.parse((await O.get('/api/me')).html)
   expect(me.signedIn && me.csrf && me.projects.some(p => p.path === proj), 'the owner\'s /api/me lacks the project')

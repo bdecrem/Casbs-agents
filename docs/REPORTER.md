@@ -34,9 +34,28 @@ His rules for any newsletter:
 - Let an edition run short before lowering the bar.
 - Before go-live, load whatever the customer has already sent into the log.
 
+## The steps before the first edition: the product's rule
+
+Dec 17, after the Reporter answered his first message ("a daily newsletter with 3-5 stories on the loose theme of AI and human flourishing ...") by first saying it could not run on a schedule and then going straight to a draft:
+
+> that's complete nonsense! A SCHEDULE is a critical part of the process: users needs to say what it wants it to be, and then content analysis needs to consider that, and then a crontab or similar scheduler needs to be set up.
+
+> I was never shown a proposed list of sources. (2) i was never shown "yes i can do this, there's enough new stories based on a prelimiary test" or whatever (3) we never discussed format (how long should the summaires be? featured stories and a few short links? etc etc (4) i was never asked to discuss design (and name) - instead if just created a first draft of the newsletter. that's all wrong. FIX.
+
+So a newsletter is made in these steps, in this order, each shown to the people and settled with them before the next:
+
+1. **What it is, and when**: the subject and angle (the brief's about part), and the schedule (proposed by the agent, approved by a member).
+2. **Where the stories come from**: a proposed list of searches by name (feeds of journals and outlets, PubMed and OpenAlex with their queries), each approved or declined by a member.
+3. **A test**: the approved searches run once over a recent window, and the agent says plainly how many stories fit, a few by title and source, and whether that is enough for the schedule.
+4. **The format**: how many stories, how long each summary, featured stories and short links, sections, tone; proposed by the agent (`propose_format`), approved by a member, then it is the brief's mix and writing rules.
+5. **The name, then the design**: the brief's name, then the four designs (drawn on a preview of real stories the test found, before there is an edition), and a member picks one.
+6. **Only then the first edition**, and the schedule starts.
+
+This is held in code, not only in the prompt (a prompt line failed): `lib/reporter/steps.mjs` reads the steps from what the project already holds (the brief, approved searches, the supply test's job, the approved format, the name, the design in force, the schedule) and `write_edition` and `propose_designs` refuse with the missing step named (an edition needs all seven; the designs need about, sources, test and format). A person passes over steps only in their own words (`skip_step`: the words must be in their last message; kept in the project file's `meta` under `reporter_skips` with who and when). The test's jobs are `reporter_test_jobs`, the approved format `reporter_format`, both in `meta` (no migration). The Brief page shows the steps until the first edition. A project that already has an edition counts every step as settled. The timer makes no scheduled edition until every step is settled.
+
 ## How it goes
 
-No wizard and no fixed steps: the person can come back to the topic, the sources, the mix, the calendar, the tone or the design at any point, and the agent changes what is kept.
+After the first edition the person can come back to the topic, the sources, the mix, the schedule, the tone or the design at any point, and the agent changes what is kept.
 
 1. The agent's first words ask what the newsletter is about and who reads it.
 2. It asks a few questions at a time and saves what is agreed in the **brief**.
@@ -47,7 +66,17 @@ No wizard and no fixed steps: the person can come back to the topic, the sources
 7. **Design**, first round: once there is an edition, the agent makes **four designs to choose from** (`propose_designs`). An art director call sets four directions that differ in their idea, how a story is set, type, palette and mark, held to his standard of taste (craft and restraint with play; body text dark on a light ground; a logo like an app icon); four designer calls, side by side, build one each: a name (the brief's, when it has one), a logo, an email template, and one plain line for the people choosing. Each is drawn on the newest edition with its real stories and shown in the conversation where it was made, side by side; any one opens at full size. **Start from this one** (any member) makes it the design, gives the brief its name when there was none, redraws the draft, and tells the agent who chose which. The designs stay in the conversation with the chosen one marked, so a person can take another.
 8. **Design**, after that: the agent writes a design brief in words from their notes; a designer call changes the design in force (it keeps the logo unless someone asks for a new one); the server tries it on the newest edition and redraws the draft.
 9. **Mark as final** (no undo) makes the edition's stories used. **Email it to me** sends the edition to the signed-in person's own address, at most 20 an hour.
-10. The **calendar** is kept in the brief; the agent says plainly that Reporter does not send on its own yet.
+10. The **schedule** (see below) makes each edition at its time and emails it.
+
+## The schedule
+
+Built Dec 17 (`lib/reporter/schedule.mjs`, accounts migration 15: `schedules`, `schedule_runs`, job kind `edition`).
+
+- **Set**: the agent proposes days and an hour (`propose_schedule`; a proposal of kind `schedule` with Approve and Decline, like a search). A member's Approve sets it; the zone is the one the agent named, else the approver's browser's (`input[data-tz]`, filled by site.js; without it the page asks them to say where they are). The member who approves gets each edition at their account's address, as "Email it to me" works; there is no list of readers.
+- **Seen and changed**: the Editions page has one line (when the next edition comes, and to whom), the last day no edition came and why, and Pause or Resume, Stop, and other days or another hour. The Brief page has the line too. The agent can pause, resume or stop it when a member asks (`change_schedule`); new days or hour go through a new proposal.
+- **The period**: an edition covers the day of the edition before it (by the schedule) through its own day: a daily one yesterday and today, a weekday one on Monday Friday to Monday, a weekly one the week. The approved searches run over the period; the agent is handed the stories they found that were never used and have kept text, and `write_edition` refuses any other story while that edition is being written (pages it keeps on the way are allowed). Nothing new: no model call, no email, and the Editions page says so. Too few that fit: a shorter edition. A sent edition is marked final, so its stories are never used again.
+- **The timer**: `start()` from server.mjs, every `SCHEDULE_TICK_MS` (60 s). A due run is claimed in `schedule_runs` (unique per project and date) before anything starts, then a job `edition` on the claude lane: search, the agent's turn in the conversation the schedule was set in (metered to the person who set it), email, final. A restart requeues the job, which carries on from its step (`step`: search, writing, sending); interrupted twice while writing, or while sending, it is failed and shown and never sent again. A job that ended without finishing its run fails it. More than three hours late: recorded as missed, the next one counts. Three failures in a row pause it, and the page says so. At most one per project per day, and `SCHEDULED_EDITIONS_PER_DAY` (20, `lib/config.mjs`) for the server; past it the day is held back and shown.
+- **Checks**: `lib/clock.mjs` is the one "now"; `check/flow.mjs` sets `CASBS_AGENTS_CLOCK_FILE` to a file it writes and `CASBS_AGENTS_SCHEDULE_TICK_MS=300`, then moves the clock through: Bart's first message, the steps, the first edition (one email; a second look sends nothing), a restart in the middle, pause, a start more than three hours late, a day with nothing, three failures.
 
 ## What Fideaux is fed and what it hands back
 
@@ -89,18 +118,16 @@ Built (Dec 16, 2026): the agent and its tools, the brief, searches with approval
 
 To run the four designs once from a script (the real designer, on the server): `proposeDesigns({ store: storeFor(pid), project: projectByPid(pid), user, cid, input: { about, tone, look } })` from `lib/reporter/concepts.mjs`, with `user` a row of `users` (`id`, `claude_limit`) and `cid` a conversation of the project (or null: then the designs are kept but shown in no conversation). It returns the round's id and what was made or not, and why; the designs are in `concepts` (their email in `html`, open at `/<person>/<project>/designs/<id>`), the logos in `logos` and at `/logo/<project id>.<token>.png`.
 
-Not built: the list of readers, sending to a list, the schedule.
+Not built: the list of readers, sending to a list.
 
 ## Next
 
 - **Readers**: a table per project (address, status, a token each), managed by members on a page and never through the model; an unsubscribe link in every email and the `List-Unsubscribe` headers; a postal address in the footer.
 - **Sending to a list**: only a final edition, after a member presses Send; each send logged per reader.
-- **The schedule**: the calendar as days, an hour, a time zone and the window an edition covers; a timer in the server; when an edition is due, a turn starts in the project's conversation the way a job's report does, and the agent finds stories, writes the edition and tells the people.
 
 ## Open questions
 
-- Does a scheduled edition go out without someone looking at it first, or wait for Send, and until when?
-- Whose allowance pays for a scheduled run?
+- A scheduled edition goes out without anyone looking at it first (Bart: the newsletter "really arrives each day"). Should there be a way to have it wait for a look?
 - One conversation per project, or several?
 - Feeds list only their latest items, and OpenAlex's allowance without a key is about a hundred searches a day for the whole site: a daily newsletter may come up short on some days.
 - Should Reporter try for a paper's open full text before writing about a study it knows only by its abstract?

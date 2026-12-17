@@ -8,6 +8,10 @@
 //     "keep <url>"                    -> keep_page
 //     "write the edition"             -> list_stories, then write_edition from the paper, its coverage and a news item
 //     "four designs"                  -> propose_designs
+//     "every weekday at 7"            -> propose_schedule, weekdays at 07:00, in the approver's zone
+//     "skip the format and the design" -> skip_step for those two, with those words
+//   Bart's first message ("a daily newsletter with 3-5 stories ...") -> the about part, a daily schedule and two searches
+//   the app's "It is time for the edition of <day>" -> write_edition from the first three stories it names
 //     "design"                        -> change_design
 //   a job report from the app ("Reporter (the app ...") -> a short answer
 //   otherwise           -> a question back
@@ -30,12 +34,33 @@ const PLAIN = {
   keep_page: 'I kept the Example Daily\'s article on the night-shift study, so it can go with the paper as its coverage.',
   write_edition: 'Edition 1 is on the Editions page: the night-shift study with its coverage, and the night hall at the fish market. I left out the noise study, which found no effect, because the brief asks for one study a week.',
   change_design: 'I changed the design: Georgia throughout and the section titles in deep green. The draft is drawn again in it.',
+  propose_schedule: 'I proposed it: every weekday at 7:00 in the morning, in your time zone. Approve it, and each edition then comes to you by email.',
+  skip_step: 'Noted: we pass over the format and the design for now. Now the edition.',
   propose_designs: 'Four designs are above, each drawn on this week\'s edition. Which one do you want to start from?',
 }
 
+// the opening text of the turn now under way (the person's or the app's message, not a tool result)
+const turnOpening = msgs => {
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const c = msgs[i].role === 'user' && Array.isArray(msgs[i].content) ? msgs[i].content : null
+    if (c && c.some(b => b.type === 'text')) return c.filter(b => b.type === 'text').map(b => b.text).join('\n')
+  }
+  return ''
+}
+const BART = /a daily newsletter with 3-5 stories/i
 export function fakeReporter(msgs, result) {
   const last = msgs[msgs.length - 1]
+  // a scheduled edition: the app names the date and the stories that came in; write it from the first three
+  const opening = turnOpening(msgs)
+  const due = /It is time for the edition of[\s\S]*?write_edition for the date (\d{4}-\d{2}-\d{2})/.exec(opening)
+  if (due) {
+    if (result) return text(result.is_error ? `That did not work: ${result.content}` : 'The edition is written from what came in since the last one, and it goes out now.')
+    const ids = [...opening.matchAll(/^(\d+): /gm)].map(m => Number(m[1])).slice(0, 3)
+    return [call('write_edition', { date: due[1], subject: `What came in, ${due[1]}`, account: `${ids.length} new stories came in; all of them are here.`,
+      sections: [{ title: 'Today', items: ids.map(id => ({ story: id, headline: `Story ${id}`, summary: 'Written from its kept text.' })) }] })]
+  }
   const said = msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).reverse().find(b => b.type === 'text' && /^[^:\n]{1,100}: /.test(b.text) && !/^(Newsletter project: |The counts of this search|Reporter \(the app)/.test(b.text))?.text || ''
+  if (result && BART.test(said) && !/^[^:]+: do \w+ /.test(said)) return text('I saved what it is about, and proposed a daily schedule and where I would look for stories: PubMed for studies on AI and thinking, and OpenAlex for wider research on human control of AI. Approve the ones you want; then I will test how many stories they bring in a day before we talk about the format.')
   if (result) {
     const prev = msgs[msgs.length - 2].content.find(b => b.type === 'tool_use')
     if (/^[^:]+: do \w+ /.test(said)) return text(result.is_error ? `That did not work: ${result.content}` : `Done (${prev?.name}): ${String(result.content).slice(0, 300)}`)
@@ -54,9 +79,15 @@ export function fakeReporter(msgs, result) {
   const report = (Array.isArray(last.content) ? last.content : []).find(b => b.type === 'text' && /^Reporter \(the app/.test(b.text))
   if (report) return /^[^:]+: do \w+ /.test(said) ? text(`The search ended. ${report.text.slice(report.text.indexOf(':') + 2, report.text.indexOf(':') + 160)}`)
     : text('The test is in: in the first week of December PubMed found two studies on quay work and the Gazette two news items, all four new. That is enough for one study and one news item a week, not for a daily letter.')
+  if (BART.test(said)) return [call('save_brief', { part: 'about', text: 'A daily newsletter of 3 to 5 stories on AI and human flourishing: some news, mostly how AI changes how we think, efforts to keep people in control of AI, and ways to think about constitutional AI.' }),
+    call('propose_schedule', { days: ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'], time: '07:00', why: 'Daily, in the morning.' }),
+    call('propose_search', { label: 'PubMed: AI and cognition', service: 'pubmed', query: '"artificial intelligence"[tiab] AND (cognition OR thinking)', why: 'Studies on how AI changes the way people think.' }),
+    call('propose_search', { label: 'OpenAlex: human control of AI', service: 'openalex', query: 'human oversight artificial intelligence', why: 'Research on keeping people in control of AI.' })]
   const m = /\bdo (\w+) (\{[\s\S]*\})\s*$/.exec(said)
   if (m) return [call(m[1], JSON.parse(m[2]))]
   let x
+  if (/every weekday at 7/i.test(said)) return [call('propose_schedule', { days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'], time: '07:00', why: 'Weekday mornings, before the board meets.' })]
+  if (/skip the format and the design/i.test(said)) return [call('skip_step', { steps: ['format', 'design'], words: 'skip the format and the design' })]
   if ((x = /call it ([^.]+)/i.exec(said))) return [call('save_brief', { part: 'name', text: x[1].trim() }), call('save_brief', { part: 'about', text: 'A weekly letter for the harbour board on work and health at the quays: one study and one piece of local news, in plain words.' })]
   if ((x = /propose searches[\s\S]*?(https?:\/\/\S+?)\.?$/i.exec(said))) return [call('propose_search', { label: 'PubMed: quay work and health', service: 'pubmed', query: 'dock workers[tiab] AND (sleep OR health)', why: 'Studies on the health of people who work at the quays.' }),
     call('propose_search', { label: 'Quay Gazette', service: 'feed', url: x[1], why: 'Local news from the harbour.' })]

@@ -4,8 +4,11 @@
 document.addEventListener('submit', e => {
   const msg = e.target.getAttribute && e.target.getAttribute('data-confirm')
   if (msg && !window.confirm(msg)) e.preventDefault()
+  for (const i of e.target.querySelectorAll ? e.target.querySelectorAll('input[data-tz]') : []) { try { i.value = i.value || Intl.DateTimeFormat().resolvedOptions().timeZone || '' } catch {} }
 })
 document.addEventListener('DOMContentLoaded', () => {
+  // a proposed schedule without a time zone of its own takes this browser's
+  for (const i of document.querySelectorAll('input[data-tz]')) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || '' } catch {} }
   for (const b of document.querySelectorAll('[data-copy]')) {
     const input = document.getElementById(b.getAttribute('data-copy'))
     if (!input || !navigator.clipboard) continue

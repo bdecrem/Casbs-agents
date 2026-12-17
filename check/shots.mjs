@@ -277,12 +277,19 @@ for (const width of [1440, 390]) {
   await say('A weekly letter for the harbour board about work and health at the quays.')
   const rchat = new URL(a.url()).pathname
   await say('Call it The Harbour Letter.')
+  await shot(a, `75a-reporter-steps${w}`, `${rbase}/brief`)
+  await a.goto(ORIGIN + rchat)
   await say(`Please propose searches. The Gazette's feed is at ${SITE}/reporter/feed.xml`)
   for (let i = 0; i < 2; i++) { await Promise.all([a.waitForEvent('load'), a.locator('button:has-text("Approve")').first().click()]) }
   await say('Good. Now test the supply for the first week of December.')
   for (let i = 0; i < 60 && !(await a.content()).includes('The test is in'); i++) { await new Promise(r => setTimeout(r, 500)); await a.goto(ORIGIN + rchat) }
   await settled()
   await say(`Please keep ${SITE}/reporter/coverage.`)
+  // the schedule: proposed in the conversation, approved in this browser's time zone; then the person passes over two steps
+  await say('It should come out every weekday at 7 in the morning.')
+  await shot(a, `71a-reporter-schedule${w}`)
+  await Promise.all([a.waitForEvent('load'), a.locator('[id^="schedule-"] button:has-text("Approve")').click()])
+  await say('Just make one now, skip the format and the design.')
   await say('Write the edition for 7 December.')
   await shot(a, `71-reporter-chat${w}`)
   // the four designs to choose from, side by side in the conversation; one at full size; then one chosen
@@ -303,6 +310,8 @@ for (const width of [1440, 390]) {
   await a.waitForTimeout(1500)
   await shot(a, `79a-reporter-designs-chosen${w}`)
   await shot(a, `72-reporter-editions${w}`, `${rbase}/editions`)
+  await a.locator('.schedule-change summary').click()
+  await shot(a, `72a-reporter-schedule-change${w}`)
   await shot(a, `73-reporter-edition${w}`, `${rbase}/editions/1`)
   await shot(a, `74-reporter-stories${w}`, `${rbase}/stories`)
   await shot(a, `75-reporter-brief${w}`, `${rbase}/brief`)
