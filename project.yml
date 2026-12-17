@@ -1,0 +1,90 @@
+# The Workshop's own apps (casbs.ola.cx), for the iPhone and the Mac. Forked from Ola's apps
+# (apps/activist-ai/apple) on 2026-12-17: the same build and signing path, the Markdown view, the
+# SwiftUI layout; the data and the work are the Workshop's (its server, bdecrem/Casbs-agents, lib/api.mjs).
+# `xcodegen generate` makes Workshop.xcodeproj (not committed); this file is the truth.
+name: Workshop
+options:
+  bundleIdPrefix: cx.ola
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: 274T5WCVD2
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+targets:
+  WorkshopMac:
+    type: application
+    platform: macOS
+    sources:
+      - Mac
+      - Shared
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Workshop
+        CFBundleName: Workshop
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: The Workshop, for CASBS fellows, 2026.
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Plain HTTP only to this Mac (a local Workshop for checks: -WorkshopBase http://localhost:4811).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    entitlements:
+      path: Mac/Workshop.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.files.downloads.read-write: true
+    settings:
+      base:
+        PRODUCT_NAME: Workshop
+        PRODUCT_BUNDLE_IDENTIFIER: cx.ola.workshop.mac
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        COMBINE_HIDPI_IMAGES: YES
+  WorkshopPhone:
+    type: application
+    platform: iOS
+    sources:
+      - iOS
+      - Shared
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Workshop
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: LaunchColor
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_NAME: Workshop
+        PRODUCT_BUNDLE_IDENTIFIER: cx.ola.workshop
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  WorkshopMac:
+    build:
+      targets:
+        WorkshopMac: all
+  WorkshopPhone:
+    build:
+      targets:
+        WorkshopPhone: all

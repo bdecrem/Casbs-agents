@@ -1,0 +1,180 @@
+import SwiftUI
+import WebKit
+
+/// The site's own pages inside the app (the library, outputs, the Lab Notebook, settings, a Reporter edition, the
+/// Reviewer's paper, the account): signed in with the app's session, and drawn without the site's sidebar, since the
+/// app has its own (the server leaves it out for the word TheWorkshopApp in the user agent, lib/look.mjs isApp).
+enum WebStore {
+  @MainActor static var store: WKWebsiteDataStore { .default() }
+
+  /// the app's session cookies, copied into the web views' cookie store before a page opens
+  @MainActor static func sync() async {
+    let jar = store.httpCookieStore
+    for c in WorkshopAPI.shared.cookies() { await jar.setCookie(c) }
+  }
+  /// the web views' cookies, copied back (a sign-up or sign-in done on a page)
+  @MainActor static func pull() async {
+    let all = await store.httpCookieStore.allCookies()
+    let host = WorkshopAPI.shared.base.host ?? ""
+    for c in all where c.domain.hasSuffix(host) || host.hasSuffix(c.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))) {
+      HTTPCookieStorage.shared.setCookie(c)
+    }
+  }
+  @MainActor static func forget() async {
+    let all = await store.httpCookieStore.allCookies()
+    for c in all { await store.httpCookieStore.deleteCookie(c) }
+  }
+}
+
+@MainActor
+final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+  var onPath: ((String) -> Void)?
+  var onTitle: ((String) -> Void)?
+  var downloads: [WKDownload: URL] = [:]
+  var loaded: URL?
+
+  func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+    guard let url = action.request.url else { return .cancel }
+    // another site opens in the browser; the Workshop's own pages stay here
+    if let host = url.host, host != WorkshopAPI.shared.base.host, ["http", "https"].contains(url.scheme ?? "") {
+      if action.navigationType == .linkActivated || action.targetFrame == nil { openOutside(url); return .cancel }
+    }
+    if action.shouldPerformDownload { return .download }
+    return .allow
+  }
+
+  func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+    // a CSV, a .bib, a document's file: kept as a file, not shown as a page
+    if let h = response.response as? HTTPURLResponse, let d = h.value(forHTTPHeaderField: "Content-Disposition"), d.contains("attachment") { return .download }
+    return response.canShowMIMEType ? .allow : .download
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    if let p = webView.url?.path { onPath?(p) }
+    if let t = webView.title, !t.isEmpty { onTitle?(t.components(separatedBy: " · ").first ?? t) }
+  }
+
+  // a link that asks for a new window (target=_blank) on this site: open it here
+  func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    if let url = action.request.url {
+      if url.host == WorkshopAPI.shared.base.host { webView.load(action.request) } else { openOutside(url) }
+    }
+    return nil
+  }
+
+  func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+  func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+
+  func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
+    #if os(macOS)
+    let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+    #else
+    let dir = FileManager.default.temporaryDirectory
+    #endif
+    var url = dir.appendingPathComponent(suggestedFilename)
+    var n = 2
+    while FileManager.default.fileExists(atPath: url.path) {
+      let ext = (suggestedFilename as NSString).pathExtension, stem = (suggestedFilename as NSString).deletingPathExtension
+      url = dir.appendingPathComponent(ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"); n += 1
+    }
+    downloads[download] = url
+    return url
+  }
+
+  func downloadDidFinish(_ download: WKDownload) {
+    guard let url = downloads.removeValue(forKey: download) else { return }
+    #if os(macOS)
+    NSWorkspace.shared.activateFileViewerSelecting([url])
+    #else
+    share(url)
+    #endif
+  }
+
+  func openOutside(_ url: URL) {
+    #if os(macOS)
+    NSWorkspace.shared.open(url)
+    #else
+    UIApplication.shared.open(url)
+    #endif
+  }
+
+  #if os(iOS)
+  func share(_ url: URL) {
+    let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
+    while let p = top?.presentedViewController { top = p }
+    vc.popoverPresentationController?.sourceView = top?.view
+    top?.present(vc, animated: true)
+  }
+  #endif
+}
+
+/// one of the site's pages; `reloadKey` changes to load it again
+struct WebPage: View {
+  var path: String
+  var onPath: ((String) -> Void)? = nil
+  var onTitle: ((String) -> Void)? = nil
+  @Environment(\.look) var look
+  @State private var ready = false
+
+  var body: some View {
+    ZStack {
+      look.background
+      if ready { WebViewRep(url: WorkshopAPI.shared.url(path), look: look, onPath: onPath, onTitle: onTitle) }
+    }
+    .task(id: path) { await WebStore.sync(); ready = true }
+  }
+}
+
+#if os(macOS)
+struct WebViewRep: NSViewRepresentable {
+  var url: URL
+  var look: Look
+  var onPath: ((String) -> Void)?
+  var onTitle: ((String) -> Void)?
+  func makeCoordinator() -> WebCoordinator { WebCoordinator() }
+  func makeNSView(context: Context) -> WKWebView {
+    let v = WKWebView(frame: .zero, configuration: config())
+    v.navigationDelegate = context.coordinator
+    v.uiDelegate = context.coordinator
+    v.setValue(false, forKey: "drawsBackground")
+    v.load(URLRequest(url: url))
+    return v
+  }
+  func updateNSView(_ v: WKWebView, context: Context) {
+    context.coordinator.onPath = onPath; context.coordinator.onTitle = onTitle
+    if v.url?.path != url.path, context.coordinator.loaded != url { context.coordinator.loaded = url; v.load(URLRequest(url: url)) }
+  }
+}
+#else
+struct WebViewRep: UIViewRepresentable {
+  var url: URL
+  var look: Look
+  var onPath: ((String) -> Void)?
+  var onTitle: ((String) -> Void)?
+  func makeCoordinator() -> WebCoordinator { WebCoordinator() }
+  func makeUIView(context: Context) -> WKWebView {
+    let v = WKWebView(frame: .zero, configuration: config())
+    v.navigationDelegate = context.coordinator
+    v.uiDelegate = context.coordinator
+    v.isOpaque = false
+    v.backgroundColor = .clear
+    v.scrollView.backgroundColor = .clear
+    v.allowsBackForwardNavigationGestures = true
+    v.load(URLRequest(url: url))
+    return v
+  }
+  func updateUIView(_ v: WKWebView, context: Context) {
+    context.coordinator.onPath = onPath; context.coordinator.onTitle = onTitle
+    if v.url?.path != url.path, context.coordinator.loaded != url { context.coordinator.loaded = url; v.load(URLRequest(url: url)) }
+  }
+}
+#endif
+
+@MainActor private func config() -> WKWebViewConfiguration {
+  let c = WKWebViewConfiguration()
+  c.websiteDataStore = WebStore.store
+  c.applicationNameForUserAgent = WorkshopAPI.appWord
+  return c
+}

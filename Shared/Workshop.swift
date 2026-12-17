@@ -1,0 +1,248 @@
+import SwiftUI
+import Observation
+
+/// Who is signed in, their projects and their look: the app's one source of truth, filled from /api/me.
+@MainActor @Observable
+final class Workshop {
+  enum Phase: Equatable { case loading, signedOut, signedIn, unreachable(String) }
+  var phase: Phase = .loading
+  var me: Me?
+  var look: Look = .named(UserDefaults.standard.string(forKey: "look") ?? "house")
+  var problem: String?
+
+  let api = WorkshopAPI.shared
+
+  var projects: [ProjectRow] { me?.projects ?? [] }
+  var types: [ProjectType] { me?.types ?? [] }
+  var user: Me.User? { me?.user }
+
+  func load() async {
+    do {
+      let m = try await api.get("/api/me", as: Me.self)
+      apply(m)
+    } catch {
+      if case WorkshopAPI.Failure.signedOut = error { phase = .signedOut; return }
+      phase = me == nil ? .unreachable(error.localizedDescription) : phase
+      problem = error.localizedDescription
+    }
+  }
+
+  private func apply(_ m: Me) {
+    me = m
+    api.csrf = m.csrf
+    if let u = m.user { setLookLocally(u.look) }
+    phase = m.signedIn ? .signedIn : .signedOut
+  }
+
+  /// the site's own sign-in form; the session cookie it sets is the app's session from then on
+  func signIn(email: String, password: String) async -> String? {
+    do {
+      if me == nil || api.csrf.isEmpty { apply(try await api.get("/api/me", as: Me.self)) }
+      let (data, resp) = try await api.post("/signin", [("email", email), ("password", password), ("next", "")], json: false)
+      if resp.url?.path == "/signin" || resp.statusCode >= 400 {
+        let said = WorkshopAPI.firstErrorOnForm(String(data: data, encoding: .utf8) ?? "")
+        return said.isEmpty ? "That email and password do not match an account. Check both and try again." : said
+      }
+      await load()
+      return phase == .signedIn ? nil : "Signing in did not work. Try again."
+    } catch {
+      if case WorkshopAPI.Failure.server(let code, _) = error, code == 401 || code == 429 {
+        return code == 429 ? "Too many wrong tries. Wait ten minutes, then try again." : "That email and password do not match an account. Check both and try again."
+      }
+      return error.localizedDescription
+    }
+  }
+
+  func signOut() async {
+    _ = try? await api.post("/signout", [], json: false)
+    api.forgetCookies()
+    await WebStore.forget()
+    me = nil
+    phase = .loading
+    await load()
+  }
+
+  /// a new project of a type; answers its address
+  func newProject(type: String, name: String) async -> Result<String, Error> {
+    do {
+      let (_, resp) = try await api.post("/new", [("type", type), ("name", name)], json: false)
+      await load()
+      guard let path = resp.url?.path, path != "/new" else { return .failure(WorkshopAPI.Failure.server(422, "Give the project a name.")) }
+      return .success(path)
+    } catch { return .failure(error) }
+  }
+
+  func setLook(_ key: String) async {
+    setLookLocally(key)
+    _ = try? await api.post("/look", [("look", key)])
+  }
+  private func setLookLocally(_ key: String) {
+    let l = Look.named(key)
+    if l != look { look = l }
+    UserDefaults.standard.set(key, forKey: "look")
+  }
+}
+
+extension WorkshopAPI {
+  /// the error the site's sign-in form shows
+  static func firstErrorOnForm(_ html: String) -> String {
+    for marker in ["class=\"form-error\"", "class=\"field-error\"", "role=\"alert\""] {
+      guard let m = html.range(of: marker), let gt = html.range(of: ">", range: m.upperBound..<html.endIndex),
+            let end = html.range(of: "</", range: gt.upperBound..<html.endIndex) else { continue }
+      let s = String(html[gt.upperBound..<end.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines).unescapedHTML
+      if !s.isEmpty { return s }
+    }
+    return ""
+  }
+}
+
+/// One project as the app shows it: its conversations, question and plan, jobs and pages.
+@MainActor @Observable
+final class ProjectModel {
+  let path: String
+  var info: ProjectInfo?
+  var problem: String?
+  init(path: String) { self.path = path }
+
+  func load() async {
+    do { info = try await WorkshopAPI.shared.get("/api/p\(path)", as: ProjectInfo.self); problem = nil }
+    catch { problem = error.localizedDescription }
+  }
+
+  /// a new conversation; answers its number
+  func newConversation() async -> Int? {
+    guard let (_, resp) = try? await WorkshopAPI.shared.post("\(path)/chat", [], json: false),
+          let last = resp.url?.pathComponents.last, let n = Int(last) else { return nil }
+    await load()
+    return n
+  }
+}
+
+/// One conversation: what was said, the answer being written, and sending.
+@MainActor @Observable
+final class ConversationModel {
+  let project: String
+  var cid: Int?
+  var thread: ChatThread?
+  var live: Live?
+  var sending = false
+  var problem: String?
+  var notice: String?
+  private var polling = false
+
+  init(project: String, cid: Int?) { self.project = project; self.cid = cid }
+
+  var answering: Bool { live != nil }
+
+  func load() async {
+    guard let cid else { thread = nil; live = nil; return }
+    do {
+      let t = try await WorkshopAPI.shared.get("/api/p\(project)/chat/\(cid)", as: ChatThread.self)
+      thread = t
+      live = t.live
+      problem = nil
+      if live != nil { poll() }
+    } catch { problem = error.localizedDescription }
+  }
+
+  /// the person's message: the site starts the answer and answers at once; the answer is then read as it grows
+  func send(_ text: String) async -> Bool {
+    let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !words.isEmpty, !sending else { return false }
+    sending = true
+    defer { sending = false }
+    do {
+      let path = cid.map { "\(project)/chat/\($0)/send" } ?? "\(project)/send"
+      let (data, _) = try await WorkshopAPI.shared.post(path, [("text", words)])
+      if let next = WorkshopAPI.nextURL(data), let n = Self.conversationNumber(next) { cid = n }
+      live = Live(by: "you", parts: [])
+      await load()
+      await refreshNotice()
+      poll()
+      return true
+    } catch { problem = error.localizedDescription; return false }
+  }
+
+  /// what the site would say after the send ("I am still answering ...") comes as the next page's flash; the
+  /// conversation's own state shows it here, so the app reads the thread instead
+  private func refreshNotice() async { notice = nil }
+
+  func poll() {
+    guard !polling else { return }
+    polling = true
+    Task {
+      defer { polling = false }
+      while let cid {
+        try? await Task.sleep(for: .milliseconds(900))
+        guard let t = try? await WorkshopAPI.shared.get("/api/p\(project)/chat/\(cid)", as: ChatThread.self) else { continue }
+        if t.live == nil {
+          thread = t; live = nil
+          return
+        }
+        live = t.live
+        if t.items.count != thread?.items.count { thread = t }
+      }
+    }
+  }
+
+  /// files added from the conversation: sent in parts of 800 KB, then taken in; the assistant then reports on them
+  func upload(_ files: [URL]) async {
+    guard !files.isEmpty else { return }
+    sending = true
+    defer { sending = false }
+    let api = WorkshopAPI.shared
+    do {
+      var ids: [String] = []
+      for f in files {
+        let open = f.startAccessingSecurityScopedResource()
+        defer { if open { f.stopAccessingSecurityScopedResource() } }
+        let bytes = try Data(contentsOf: f)
+        let (begun, _) = try await api.post("\(project)/uploads", [("name", f.lastPathComponent), ("size", String(bytes.count))])
+        guard let id = (try? JSONSerialization.jsonObject(with: begun) as? [String: Any])?["id"] as? String else { throw WorkshopAPI.Failure.server(500, "The upload could not start.") }
+        var at = 0
+        while at < bytes.count {
+          let end = min(at + 800 * 1024, bytes.count)
+          _ = try await api.postPart("\(project)/uploads/\(id)/part?offset=\(at)", bytes.subdata(in: at..<end))
+          at = end
+        }
+        ids.append(id)
+      }
+      let done = cid.map { "\(project)/chat/\($0)/uploads/done" } ?? "\(project)/uploads/done-chat"
+      let (data, _) = try await api.post(done, [("ids", ids.joined(separator: ","))])
+      if let next = WorkshopAPI.nextURL(data), let n = Self.conversationNumber(next) { cid = n }
+      await load()
+      poll()
+    } catch { problem = error.localizedDescription }
+  }
+
+  /// approve the sources ticked in a table, together (the site's table form)
+  func approve(_ ids: [Int]) async {
+    guard let cid, !ids.isEmpty else { return }
+    do {
+      try await WorkshopAPI.shared.post("\(project)/chat/\(cid)/sources", ids.map { ("s\($0)", "1") }, json: false)
+      await load()
+    } catch { problem = error.localizedDescription }
+  }
+
+  func decide(_ id: Int, approve: Bool) async {
+    do {
+      try await WorkshopAPI.shared.post("\(project)/sources/\(id)/\(approve ? "approve" : "decline")", [], json: false)
+      await load()
+    } catch { problem = error.localizedDescription }
+  }
+
+  /// approve the plan; the work goes on by itself from here, so the answer starts
+  func signPlan() async {
+    guard let cid else { return }
+    do {
+      try await WorkshopAPI.shared.post("\(project)/plan/sign", [("back", "\(project)/chat/\(cid)")])
+      await load()
+      poll()
+    } catch { problem = error.localizedDescription }
+  }
+
+  static func conversationNumber(_ url: String) -> Int? {
+    guard let r = url.range(of: "/chat/") else { return nil }
+    return Int(url[r.upperBound...].prefix(while: \.isNumber))
+  }
+}
