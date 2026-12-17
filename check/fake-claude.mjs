@@ -209,6 +209,8 @@ export function fakeReview(system, text, retry) {
       { page: 1, sentence: 'Wages rose (Hope, 1901).', refs: [{ label: '1', marker: retry ? '(Hope, 1901)' : '(Smith, 2001)' }] })
     // a sentence the paper does not have, with a marker that is not its reference's: still sent after the retry
     if (/\[page 1\]/.test(text)) cites.push({ page: 1, sentence: 'A sentence that is in no paper (Smith, 2001).', refs: [{ label: '1', marker: '(Smith, 2001)' }] })
+    // and one the paper does not have, with a marker that does point to its reference
+    if (/\[page 1\]/.test(text)) cites.push({ page: 1, sentence: 'Hope showed that wages doubled [1].', refs: [{ label: '1', marker: '[1]' }] })
     return { name: 'submit', input: { cites } }
   }
   // checking: every sentence given is "supported" by the cited paper's opening words; the first answer quotes
