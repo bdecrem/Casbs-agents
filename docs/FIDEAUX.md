@@ -124,6 +124,18 @@ A story is new when the run is the first to find it, so a second run over an ove
 
 The engine is `lib/research/stories.mjs`; a project type reaches it through `lib/fideaux.mjs`: `STORY_SERVICES` (what each service needs), `checkStorySearch(search)` (what is wrong with one search, in plain words, or null), `startStorySearch({ store, project, user, cid, searches, since, until, title })` (a job of kind `stories` on the web lane; a conversation is not required), and to read back `storiesOfRun(store, job)`, `storiesIn(store, { since, until })` and `storyCounts(store, job)`. `keepPage({ store, url })` keeps one page (`PageNotKept` carries the reason when it does not; `PAGE_LIMITS`). The door has no agent tools or prompt text for it; the type that uses it writes its own. `node --no-warnings check/fideaux.mjs` runs two story searches with stand-ins for every service, and keeps one page.
 
+## Fetching documents from a list of addresses (proposed)
+
+*Added Dec 17, 2026. Proposed in `docs/CODER.md` (component 5); not built.* Luke: "part of this project is in effect an extension of fideaux – an agent that is given a list of sites and is scraping those sites for documents?"
+
+A third job for Fideaux, beside the paper search and the story search, usable from any project type.
+
+- **Fed**: a list of addresses, taken from a sheet or computed by the agent with a script in a Builder project. A member approves the list site by site before anything is fetched.
+- **Hands back**: the files, into the project's library (and in a Builder project also into its computer's folder), and one row per address saying what happened: got it, refused by the site, barred by its robots.txt, not found, too big, not a document.
+- **How**: the same polite fetcher as everything else (public addresses only, robots.txt kept to, a delay per site, a refusal stops work on that site). It fetches the addresses on the list and nothing else: no model inside it and no free browsing.
+
+Researcher's collecting already fetches approved addresses with this fetcher; the new job would take that to long lists, with an outcome row per address, through `lib/fideaux.mjs`.
+
 ## Open question
 
 - Should "Fideaux" become the name in the interface and the agent's vocabulary (so "have Fideaux get these" works in chat), or only in docs? That is for Luke and Bart.

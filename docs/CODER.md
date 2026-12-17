@@ -1,6 +1,6 @@
-# Coder: a proposal
+# Builder (first called Coder): a proposal
 
-Status: a proposal, written Dec 17, 2026. Nothing is built. Luke and Bart edit this file; what is decided gets written here before anything is built.
+Status: a proposal, written Dec 17, 2026, revised the same day after Luke's answers in Discord. Nothing is built. Luke and Bart edit this file; what is decided gets written here before anything is built. The name is Bart's to decide (he chose the word Coder); until he does, the file keeps its name, `docs/CODER.md`.
 
 ## Where it comes from
 
@@ -10,15 +10,32 @@ Luke: "so coder is closer to just giving access to a highly tuned LLM with a lot
 
 Bart, later: "you should also consider the rest of Ola.cx- there may be other pieces or ideas we can lift from Ola for Coder - it's a mix between what Luke said and some Ola mixed in...."
 
-(The Reviewer has since become the fourth type, so Coder would be the fifth.)
+Luke, on the proposal: "this seems a reasonable architecture. I think the limiting of acquiring information from the web except through fideaux is correct."
+
+Luke, on the parts: "please update all of the documents given our conversation as I am on the road. I think we are generally agreed – the key is to keep these components clearly articulated and modular."
+
+(The Reviewer has since become the fourth type, so Builder would be the fifth.)
 
 ## What it is
 
-Luke's reading is right. Coder is a well-tuned Claude with all of the Workshop's research tools: Library, sheets, Fideaux searches, reading runs with checked quotes, outputs and the Lab Notebook, plus pages that keep the data in order. It adds one thing he did not name: the agent can write and run its own code, in a sealed computer that belongs to the project. The data management he called the winning bit is the centre of the design. Everything the code makes lands in the places people already know.
+A Builder project is a well-tuned Claude with all of the Workshop's research tools: Library, sheets, Fideaux searches, reading runs with checked quotes, outputs and the Lab Notebook, plus pages that keep the data in order. It adds one thing: the agent can write and run its own code, in a sealed computer that belongs to the project. The data management Luke called the winning bit is the centre of the design. Everything the code makes lands in the places people already know.
+
+It is built from five components, each described below with the same four parts (what it is for, what it is fed, what it hands back, where it shows) and with what it needs from the others. Each can be built and used on its own; three of them (coding documents, validation, fetching from a list of sites) also work outside a Builder project.
 
 ## Why a new type
 
-Bart's legal work and the FDA study did not fit Researcher. Both needed their own scripts, their own tables, pulls from public databases, jobs that run for hours, and checks written for that one dataset.
+Bart's legal work and the FDA study did not fit Researcher. Both needed their own scripts, their own tables, pulls from public databases, jobs that run for hours, and checks written for that one dataset. The legal work, for example: the whole Migrant Rights Database pulled from its public data service (46 countries, 18 categories of rights, 138 indicator questions, about 10,000 country answers, 2,970 legal citations), the scores rebuilt by our own code and checked against the published ones, the citations traced to 2,536 laws with 2,271 full texts fetched from government sites, and six new countries coded with the database's own instrument by Claude reading the laws, each answer tied to an article. The viewer came last and was the smallest part.
+
+Researcher keeps a library of papers and sheets and reads them. It cannot write and run a loader or scoring code, keep its own tables that relate to each other, crawl hundreds of sites, or run for hours and pick up where it stopped.
+
+## Two meanings of "coder"
+
+Luke (Dec 17): "We should keep distinct two concepts for researchers. The first is coder as in you have a set of documents, and you are trying to code them to generate systematic information about those documents – for example, coding a set of documents to identify all of the specific laws stated in those documents, or evaluating the documents for human rights protection on at 1 to 10 scale. The other kind of coder is someone who writes code to do complex computational tasks. I think we should use "document coder" and "builder", perhaps?"
+
+So, as proposed:
+
+- **Builder** is the type of project: the agent writes and runs code.
+- **Coding documents** is an activity, not a type. It runs in Researcher (today's reading runs) and in a Builder project (the set of calls below), and is called "coding documents" wherever it shows. Whether it later becomes a type of its own (a codebook, a second coder, agreement between them) stays open.
 
 ## A walk-through: the migrant-rights scores
 
@@ -29,28 +46,77 @@ Bart's legal work and the FDA study did not fit Researcher. Both needed their ow
 - It puts the score table in the Library as a sheet and draws a chart in Outputs. The database's question numbers shift partway through, so the member has to decide how to handle that. The agent writes that decision in the Lab Notebook.
 - The member can open every file, download the tables and ask for the next step in the same conversation.
 
-## How the data stays organized
+## Component 1: the Builder project and its sealed computer
 
-- **Files**: the project computer's folder, newest first, with what made each file. Every file can be viewed or downloaded.
-- **Runs**: every command the agent ran, with its script, time, result and the files it changed. Anyone can see what was done and run it again.
-- **Library**: what becomes the project's data. Tables the code makes go in as sheets and documents as documents, so paper searches and reading runs work on them as they do now.
-- **Outputs**: tables, charts and pages, with every number taken from a query result.
-- **Lab Notebook**: the decisions people made about the data and the method, as today.
-- **Jobs**: long scripts and fetches run in the background and report back in the conversation.
+- **For**: writing and running the project's own code (Python, shell, SQLite), and keeping its own files and tables between conversations.
+- **Fed**: the agent's commands and files; uploads and Library documents copied in when the agent asks; files brought in by fetching (component 5).
+- **Hands back**: files in the computer's folder, the output of each command, and anything the agent adds to the Library (tables as sheets, documents as documents, through the same intake as an upload).
+- **Shows**: in the conversation as steps in plain words; on the Files and Runs pages (component 2).
+- **Needs**: nothing else to work. Without fetching it works on uploads and the Library; without coding documents it makes no calls to a model from code.
 
-Model work over many documents uses the reading runs we already have. It starts with a trial on about 15 documents, and the whole set runs once a member approves the size.
+The computer has no network and sees only its own folder (see "What the agent may not do"). It sleeps when idle and wakes on the next request. The agent calls Claude from the Workshop, never from inside the computer.
 
-## Calls to a model
+## Component 2: the pages that keep the data in order
+
+- **For**: letting a person who is new to this see what the project holds, what was done to it, and what came out.
+- **Fed**: what the other components make.
+- **Hands back**: nothing new; it shows and downloads.
+- **Shows**:
+  - **Files**: the project computer's folder, newest first, with what made each file. Every file can be viewed or downloaded; an HTML report opens in a closed-off frame.
+  - **Runs**: every command the agent ran, with its script, time, result and the files it changed. Anyone can see what was done and run it again.
+  - **Library**: what becomes the project's data. Tables the code makes go in as sheets and documents as documents, so paper searches and reading runs work on them as they do now.
+  - **Outputs**: tables, charts and pages, with every number taken from a query result.
+  - **Lab Notebook**: the decisions people made about the data and the method, as today.
+  - **Jobs**: long scripts, fetches and sets of calls run in the background and report back in the conversation.
+- **Needs**: Files and Runs need component 1. Library, Outputs, Lab Notebook and Jobs exist today and need nothing new.
+
+## Component 3: coding documents (a set of calls to a model)
 
 Luke asked (Dec 17): "the coding includes writing code that fires off a set of structured calls to Claude or other LLM? But no nested tool use for the moment?"
 
-Yes, Coder can run sets of structured calls. The project's computer has no network, so a script never calls a model itself. The agent prepares the set: a table of rows, one instruction, and the shape of the answer wanted (for example a label plus a quote). The Workshop runs it as a job, one call per row. A trial on about 15 rows runs first, and the whole set runs after a member approves the size. The cost goes on the person's allowance, and the answers come back as a table the scripts can use. When the rows are documents, the quote in each answer is checked against the document, as in today's reading runs. Each call is one question and one answer, and the model inside the job has no tools, so there is no nested tool use. It uses Claude only for now; another model would be a later decision.
+- **For**: getting systematic information out of many documents or rows: which laws a document names, a rating on a scale, a label with the quote it rests on.
+- **Fed**: a table of rows (documents, or rows a script made), one instruction, and the shape of the answer wanted (for example a label plus a quote).
+- **Hands back**: one answer per row, as a table. When the rows are documents, the quote in each answer is checked against the document, as in today's reading runs, and marked found or not found.
+- **Shows**: as a job (Jobs page and a report in the conversation); the result as a table in Outputs and as a sheet in the Library; in a Builder project also as a file the scripts can use.
+- **Needs**: the job runner and the person's allowance, which exist. It does not need the sealed computer: in Researcher it runs on Library documents.
+
+The project's computer has no network, so a script never calls a model itself. The agent prepares the set and the Workshop runs it as a job, one call per row. A trial on about 15 rows runs first, and the whole set runs after a member approves the size. The cost goes on the person's allowance. Each call is one question and one answer, and the model inside the job has no tools, so there is no nested tool use. It uses Claude only for now; another model would be a later decision.
+
+## Component 4: validation
+
+Luke (Dec 17): "The other component to specifically call out is of validator. In particular in Ian's project, one of the goals is to replicate pre-existing codes, and compare the existing codes to our codes to assess the quality of machine learning versus human oversight. This is distinct from using the machine learner to code documents that have not been coded by humans. The validation exercise builds faith in the data that have been coded only by machines. A second purpose is the machine might uncover things that the human coders missed. Again, this is a distinct component, with two different purposes that should be called out."
+
+- **For**: comparing the machine's codes with codes people made on the same documents. Validating is different from coding documents no person has coded; it comes first, and it is what lets a reader rely on the machine-only codes.
+- **Fed**: the machine's coded rows (component 3), with the human codes not shown to the model; and the human codes as a sheet in the Library; and which column names the document and which the question in each.
+- **Hands back**, as Luke put the first version: "start with just telling the number of points of comparison and what happened, along with a table that is color-coded with rows of the comparison, group by document". So:
+  - The number of points of comparison (one document and one question is one point), and what happened to them: how many agree, how many differ, how many the machine could not answer, how many have no human code.
+  - A table with one row per point of comparison (the question, the human code, the machine's code, the quote it rests on), grouped by document, each row coloured by what happened and with the word for it too, so the table reads without the colour.
+  - Agreement statistics are left for later, since Luke is "not exactly sure what the evaluation will look like".
+- **Shows**: as an output (the counts at the top, the table below, a CSV download), linked from the coding job it compares.
+- **Needs**: coded rows (component 3) and a sheet of human codes. It does not need the sealed computer, so it can run in Researcher too.
+
+Its two purposes are kept apart:
+
+- **Trust**: the comparison travels with any data coded by machine alone, so a reader knows how far to rely on it. It comes before a large machine-only run, the way the 15-row trial does.
+- **Discovery**: rows that differ where the machine has a quote are candidates for something the human coders missed. They get their own list, since they are possible findings, not only errors. A person rules on each (human right, machine right, the instrument is unclear), and the rulings go in the Lab Notebook.
+
+## Component 5: fetching documents from a list of sites (a Fideaux job)
+
+Luke (Dec 17): "And so part of this project is in effect an extension of fideaux – an agent that is given a list of sites and is scraping those sites for documents?"
+
+Yes: a third kind of Fideaux job, beside the paper search and the story search (`docs/FIDEAUX.md`).
+
+- **For**: bringing many documents in from the web, such as the full texts of laws a database cites or the records a public data service holds.
+- **Fed**: a list of addresses. The agent may compute the list with a script (in a Builder project) or take it from a sheet (in any project). A member approves it site by site before anything is fetched.
+- **Hands back**: the files, and one row per address saying what happened (got it, refused by the site, barred by its robots rules, not found, too big, not a document). No model inside it and no free browsing: it fetches the addresses on the list and nothing else, with the polite fetcher's rules (public addresses only, the site's robots rules kept, a pause between requests to one site, a stop when a site refuses).
+- **Shows**: as a job with its rows and a CSV; the files in the Library, and in a Builder project also in the computer's folder.
+- **Needs**: nothing but Fideaux. It works in any type of project. Researcher's collecting already fetches approved addresses with the same fetcher; this job takes it to long lists, with an outcome row per address, through Fideaux's one door.
 
 ## What the agent may not do, and why
 
 The server also runs Bart's other product, so code a model writes stays shut in its own computer.
 
-- The project's computer has no network. The web comes in only through a fetch a member approves, site by site, through the Workshop's own fetcher. That fetcher only goes to public addresses, follows the site's rules for robots, pauses between requests and stops when a site refuses.
+- The project's computer has no network. The web comes in only through a fetch a member approves, site by site, through Fideaux (component 5).
 - Nothing of the server is in its reach. It sees its own folder and nothing else: no other project, none of our settings.
 - Limits to start: 2 processors, 4 GB of memory, 20 GB of disk. A command in the conversation may run 2 minutes and a job 8 hours. At most 2 project computers run at once, and each goes to sleep after 30 idle minutes.
 - Claude's work is charged to the person's monthly allowance, as in every type. Long coding turns cost real allowance, and large jobs wait for an owner's yes, as today.
@@ -67,34 +133,40 @@ What we take:
 
 What we leave:
 
-- Ola's open models and its way for a project's computer to reach a model. Coder calls Claude from the Workshop, so the project's computer never talks to a model.
+- Ola's open models and its way for a project's computer to reach a model. Builder calls Claude from the Workshop, so the project's computer never talks to a model.
 - Publishing pages to the public web, and the Mac and iPhone apps.
 
-## The first slice
+## Slices
 
-- Coder for owners only, with one sealed computer per project.
-- The agent can run commands, read and write files, and copy files from the Library and add them to it, with all of Researcher's tools.
-- The Files and Runs pages.
-- A check that tries to read outside the folder, reach the network and use up memory and disk. All of these must fail.
-- Tried for real on the migrant-rights walk-through above.
+Each slice is one component, or a clear part of one, and ends with something a person can try on the live site.
 
-## After that
+1. **The Builder project and its sealed computer** (component 1, with Files and Runs from component 2). Owners only. The agent can run commands, read and write files, and copy files from the Library and add them to it, with all of Researcher's tools. A check tries to read outside the folder, reach the network and use up memory and disk; all of these must fail. Tried for real on the migrant-rights walk-through, from uploaded files.
+2. **Fetching from a list of sites** (component 5). Approved by site, an outcome row per address; the walk-through then starts from the public site.
+3. **Coding documents as a set of calls** (component 3), with the trial first, in Researcher and in Builder.
+4. **Validation** (component 4): the counts and the table grouped by document, then the discovery list and the rulings in the Lab Notebook.
+5. **Long script jobs and built reports**: scripts that run for hours with progress and a report, and HTML reports in the closed-off frame on the Files page.
 
-- Fetch jobs for approved sites and public data services, and long script jobs that show progress and report back.
-- Built reports in the closed-off frame, a view of the computer's own tables, and the trial-first pattern for reading many documents.
+## Settled
+
+- The architecture. Luke: "this seems a reasonable architecture."
+- The web reaches a project only through fetches a member approves. Luke: "I think the limiting of acquiring information from the web except through fideaux is correct."
+- Calls to a model from a Builder project are sets of one-question, one-answer calls the Workshop runs as a job, with no nested tool use. Luke asked for exactly that: "But no nested tool use for the moment?"
+- The components are kept apart and described on their own. Luke: "the key is to keep these components clearly articulated and modular."
+- Validation is its own component with two purposes, and its first version is the counts and the colour-coded table grouped by document (Luke's words above).
+- Fetching from a list of sites is a Fideaux job (Luke: "in effect an extension of fideaux").
 
 ## Open
 
 For Bart:
 
+- The name: Builder, as Luke proposed ("document coder" and "builder"), or Coder, Bart's first word.
 - May these computers run on the server beside Ola's?
 
 For Luke:
 
-- Does this match what you pictured?
 - Would bust-a-cheater fit here, and what would it need that is missing?
-- Is "nothing reaches the web except approved fetches" workable for your kind of work?
-- Should Coder stay owners only until the migrant-rights and FDA walk-throughs work?
+- Should Builder stay owners only until the migrant-rights and FDA walk-throughs work?
+- What the evaluation reports beyond the counts and the table (agreement statistics, at what unit), once the first comparisons have run.
 
 ## Luke's notes
 
