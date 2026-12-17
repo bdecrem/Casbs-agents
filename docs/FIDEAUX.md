@@ -75,6 +75,45 @@ The pages import `OUTCOME` and `papersCsv` from the door too.
 
 `node --no-warnings check/fideaux.mjs` makes a Reporter project, puts a made-up sheet in its library, proposes, approves and starts a search through the door, and checks that the paper ends up in that project's own file, linked to its row, with outcome `got`. It also checks that Researcher's agent offers exactly the door's tools.
 
+## Searching for stories
+
+*Added Dec 17, 2026, for Reporter. Bart: "We use fideaux for the searches".*
+
+Fideaux has a second job: finding stories for a newsletter. Give it a list of searches a person approved and a window of dates, and it brings back what each search found in those days. Like the paper search it is ordinary code: it never picks, ranks or writes a story, and no model is involved.
+
+A search is one of:
+
+- **PubMed**, with a query in PubMed's own syntax. A paper counts on the day it was added to PubMed.
+- **OpenAlex**, with a few words. A work counts on its publication date.
+- **A feed**: the RSS or Atom address of an outlet (a science news site, a journal's feed). An item counts on its own date.
+
+Each search has a short label ("PubMed: malaria vaccines"), which is how reports and stories name it.
+
+### What comes back
+
+- **One row per story** in the project's own file (`stories`), however many searches found it: the same DOI, the same PubMed id or the same address is one story. Each has its title, where it is from (journal or outlet), its date, its authors, its link, its DOI and PubMed id where it has them, and the abstract or summary exactly as the service gave it (a feed's with its HTML tags taken out). A later writer may write only from that text. A paper also has its full reference, as the paper search keeps one.
+- **Which searches found it**, and when it was first found (`story_finds`).
+- **A record of each run**, per search (`story_runs`): how many stories it found, how many were new to the project, both per day of the window (so "about 4 new stories a weekday" can be worked out), and a plain reason when a search failed. One failed search does not stop the others.
+
+A story is new when the run is the first to find it, so a second run over an overlapping window counts what is already known as not new.
+
+### How politely
+
+- PubMed is asked at most about three times a second, its limit without an API key; OpenAlex at most five times a second. Each sends the same contact details as the paper search.
+- OpenAlex gives a network without a key $0.10 of requests a day, and a page of search results costs $0.001: about a hundred pages a day for the whole server, shared with the paper search. When it is used up, the search fails and says so.
+- Feeds go through the same polite fetcher as everything else: robots.txt kept to, a delay between requests to one site, and a refusal stops work on that site.
+- No Google Scholar: it has no way in for programs and forbids automated use.
+
+### Known limits
+
+- A feed lists only its latest items (often a few dozen), so it cannot reach far back; the run's note says how far it went. Items without a date are left out and counted.
+- One run takes at most 20 searches, 200 stories a search (the newest first in PubMed), a feed of 5 MB, and a window of 366 days.
+- OpenAlex's abstracts come as a list of words and their places, which Fideaux puts back in order; punctuation is kept, but line breaks and headings are not.
+
+### For the next developer
+
+The engine is `lib/research/stories.mjs`; a project type reaches it through `lib/fideaux.mjs`: `STORY_SERVICES` (what each service needs), `checkStorySearch(search)` (what is wrong with one search, in plain words, or null), `startStorySearch({ store, project, user, cid, searches, since, until, title })` (a job of kind `stories` on the web lane; a conversation is not required), and to read back `storiesOfRun(store, job)`, `storiesIn(store, { since, until })` and `storyCounts(store, job)`. The door has no agent tools or prompt text for it; the type that uses it writes its own. `node --no-warnings check/fideaux.mjs` runs two story searches with stand-ins for every service.
+
 ## Open question
 
 - Should "Fideaux" become the name in the interface and the agent's vocabulary (so "have Fideaux get these" works in chat), or only in docs? That is for Luke and Bart.
