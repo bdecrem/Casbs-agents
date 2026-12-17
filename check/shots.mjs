@@ -58,7 +58,9 @@ async function person(width) {
   return ctx.newPage()
 }
 // On a phone the page only moves up and down: nothing may be wider than the screen, or slide sideways inside it, and no
-// field may have text under 16 px (an iPhone zooms in on those, and then the whole page slides).
+// field may have text under 16 px (an iPhone zooms in on those, and then the whole page slides). The one exception is
+// Reporter's strip of designs to choose from ([data-strip]), which is swiped sideways one design at a time on purpose:
+// the strip itself must fit the screen, and what is inside it may lie beyond its edges.
 async function locked(page, name) {
   if (page.viewportSize().width > 600) return
   for (const width of [390, 320]) {
@@ -68,10 +70,10 @@ async function locked(page, name) {
       const out = [], seen = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
       if (document.scrollingElement.scrollWidth > W) out.push(`the page is ${document.scrollingElement.scrollWidth} wide`)
       for (const e of document.querySelectorAll('body *')) {
-        if (!seen(e) || e.closest('.visually-hidden')) continue
+        if (!seen(e) || e.closest('.visually-hidden') || e.parentElement?.closest('[data-strip]')) continue
         const c = getComputedStyle(e), r = e.getBoundingClientRect()
         if (r.width && (r.right > W + 1 || r.left < -1)) out.push(`${Math.round(r.left)} to ${Math.round(r.right)}: ${what(e)}`)
-        if (/auto|scroll/.test(c.overflowX) && e.scrollWidth > e.clientWidth + 1) out.push(`slides, ${e.scrollWidth} in ${e.clientWidth}: ${what(e)}`)
+        if (/auto|scroll/.test(c.overflowX) && e.scrollWidth > e.clientWidth + 1 && !e.matches('[data-strip]')) out.push(`slides, ${e.scrollWidth} in ${e.clientWidth}: ${what(e)}`)
         if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !/hidden|checkbox|radio|file/.test(e.type) && parseFloat(c.fontSize) < 16) out.push(`text of ${c.fontSize}: ${what(e)} ${e.name}`)
       }
       return out
@@ -256,6 +258,23 @@ for (const width of [1440, 390]) {
   await say(`Please keep ${SITE}/reporter/coverage.`)
   await say('Write the edition for 7 December.')
   await shot(a, `71-reporter-chat${w}`)
+  // the four designs to choose from, side by side in the conversation; one at full size; then one chosen
+  await say('Show me four designs to choose from.')
+  const strip = a.locator('.concepts').last()
+  await strip.scrollIntoViewIfNeeded()
+  await a.waitForTimeout(1500)
+  await shot(a, `78-reporter-designs${w}`)
+  const stripShot = async name => { await a.waitForTimeout(900); const file = path.join(OUT, `${name}.png`); await strip.screenshot({ path: file }); shots.push(file) }
+  await stripShot(`78a-reporter-designs-strip${w}`)
+  await strip.locator('[data-next]').click()
+  await stripShot(`78b-reporter-designs-next${w}`)
+  const firstDesign = await strip.locator('.concept-name a').first().getAttribute('href')
+  await shot(a, `79-reporter-design${w}`, firstDesign)
+  await a.goto(ORIGIN + rchat)
+  await Promise.all([a.waitForEvent('load'), a.locator('.concepts').last().locator('.concept').nth(1).locator('button').click()])
+  await a.locator('.concepts').last().scrollIntoViewIfNeeded()
+  await a.waitForTimeout(1500)
+  await shot(a, `79a-reporter-designs-chosen${w}`)
   await shot(a, `72-reporter-editions${w}`, `${rbase}/editions`)
   await shot(a, `73-reporter-edition${w}`, `${rbase}/editions/1`)
   await shot(a, `74-reporter-stories${w}`, `${rbase}/stories`)

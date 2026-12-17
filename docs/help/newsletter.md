@@ -4,6 +4,8 @@ This is where you make the newsletter with the assistant. Say what it is about a
 
 **Approving searches.** Each proposed search has Approve and Decline. Only approved searches feed an edition. To stop using a search, ask the assistant to retire it.
 
+**Designs.** Once there is an edition, the assistant can make four designs to choose from, each with its own name, logo and look, drawn on that edition. They sit side by side in the conversation; open one to see it at full size. **Start from this one** makes it the design, and from then on you change it by telling the assistant what you want.
+
 **Changing things.** Tell the assistant what to change: the brief, a search, the writing, the design. It says what it changed.
 
 **What it cannot do yet.** It does not send to a list of readers, and it does not make editions on a schedule. You can read each edition on the Editions page and email it to yourself.

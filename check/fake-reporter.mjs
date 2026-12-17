@@ -7,12 +7,18 @@
 //     "test the supply"               -> find_stories over 1 to 7 December 2026, as a trial
 //     "keep <url>"                    -> keep_page
 //     "write the edition"             -> list_stories, then write_edition from the paper, its coverage and a news item
+//     "four designs"                  -> propose_designs
 //     "design"                        -> change_design
 //   a job report from the app ("Reporter (the app ...") -> a short answer
 //   otherwise           -> a question back
-// The designer answers with a template of its own, or with a template holding a script when the brief says "bad".
+// The designer answers with a template of its own, or with a template holding a script when the brief says "bad"; it
+// keeps the logo it is given, and draws a new one when asked. The art director gives four directions (with the
+// settled name, or four names of its own); each concept's designer draws a logo and a template in its direction's
+// colours, and the fourth draws a logo with a script when the look asked for "one bad logo".
 export const isReporter = system => system.startsWith('You are the newsletter assistant in Reporter')
 export const isDesigner = system => system.startsWith('You design HTML email templates for Reporter')
+export const isDirector = system => system.startsWith('You are the art director of Reporter')
+export const isConcept = system => system.startsWith('You design one complete look for a newsletter in Reporter')
 
 const id = () => `toolu_${Math.random().toString(36).slice(2, 12)}`
 const call = (name, input) => ({ type: 'tool_use', id: id(), name, input })
@@ -24,6 +30,7 @@ const PLAIN = {
   keep_page: 'I kept the Example Daily\'s article on the night-shift study, so it can go with the paper as its coverage.',
   write_edition: 'Edition 1 is on the Editions page: the night-shift study with its coverage, and the night hall at the fish market. I left out the noise study, which found no effect, because the brief asks for one study a week.',
   change_design: 'I changed the design: Georgia throughout and the section titles in deep green. The draft is drawn again in it.',
+  propose_designs: 'Four designs are above, each drawn on this week\'s edition. Which one do you want to start from?',
 }
 
 export function fakeReporter(msgs, result) {
@@ -56,6 +63,7 @@ export function fakeReporter(msgs, result) {
   if (/test the supply/i.test(said)) return [call('find_stories', { since: '2026-12-01', until: '2026-12-07', trial: true })]
   if ((x = /keep (https?:\/\/\S+?)\.?$/i.exec(said))) return [call('keep_page', { url: x[1] })]
   if (/write the edition/i.test(said)) return [call('list_stories', { since: '2026-12-01', until: '2026-12-07' })]
+  if (/four designs/i.test(said)) return [call('propose_designs', { about: 'A weekly letter for the harbour board on work and health at the quays.', tone: 'Plain and friendly.', look: 'Something cheerful.' })]
   if (/design/i.test(said)) return [call('change_design', { brief: 'Georgia throughout, section titles in deep green, generous space between items.' })]
   return text('Who reads it, and how often should it come out? Tell me too what a good week looks like: how many studies, how much local news.')
 }
@@ -72,5 +80,49 @@ const GOOD = `<table role="presentation" width="100%" cellpadding="0" cellspacin
 </td></tr></table></td></tr></table>`
 export function fakeDesigner(t) {
   const brief = (/The design brief:\n([\s\S]*?)\n\n/.exec(t) || [])[1] || ''
-  return text(/\bbad\b/i.test(brief) ? `PALETTE: #0b6e4f\nTEMPLATE:\n<script>alert(1)</script>${GOOD}` : `PALETTE: #0b5d3b, #7a2e1f\nTEMPLATE:\n${GOOD}`)
+  const keep = (/The newsletter's logo, to keep as it is: (<img[^>]*>)/.exec(t) || [])[1] || ''
+  const fresh = (/Its address will be (\S+?)\.\n/.exec(t) || [])[1]
+  const logo = fresh ? `LOGO:\n${logoSvg('#0b5d3b', '#ffd23f', 200, 60)}\n` : ''
+  const img = fresh ? `<img src="${fresh}" width="200" height="60" alt="{{newsletter}}" style="display:block;border:0;outline:none;">` : keep
+  const good = GOOD.replace('<p style="margin:0;font-size:30px', `${img}<p style="margin:0;font-size:30px`)
+  return text(/\bbad\b/i.test(brief) ? `PALETTE: #0b6e4f\nTEMPLATE:\n<script>alert(1)</script>${good}` : `PALETTE: #0b5d3b, #7a2e1f\n${logo}TEMPLATE:\n${good}`)
+}
+
+// ---- the four concepts
+const NAMES = ['Tidewater', 'Quay Notes', 'The Bollard', 'Low Tide']
+const LOOKS = [
+  { bg: '#ff5a1f', ink: '#111111', accent: '#111111', head: "Impact, 'Arial Black', sans-serif", body: 'Verdana, Arial, sans-serif', line: 'An orange masthead with a buoy, and every story under a big black number.' },
+  { bg: '#1857d6', ink: '#ffffff', accent: '#ffd23f', head: "'Arial Black', Arial, sans-serif", body: 'Georgia, serif', line: 'A cobalt front page with the lead story set huge and a yellow wave mark.' },
+  { bg: '#ffd23f', ink: '#111111', accent: '#d6246e', head: "'Trebuchet MS', Arial, sans-serif", body: "'Trebuchet MS', Arial, sans-serif", line: 'Lemon yellow bands, pink numbers in circles, and a crane drawn as the logo.' },
+  { bg: '#0f3d3e', ink: '#ffffff', accent: '#7fe0c8', head: 'Georgia, serif', body: 'Georgia, serif', line: 'A quiet deep-green masthead with a lighthouse, and stories set like a ledger.' },
+]
+export function fakeDirector(t) {
+  const name = (/Its name, settled: ([^\n]+)/.exec(t) || [])[1]
+  return text(JSON.stringify(LOOKS.map((l, i) => ({ name: name || NAMES[i], bright: i < 3, line: l.line, direction: `Direction ${i + 1}: masthead in ${l.bg}, headlines in ${l.head}.` }))))
+}
+const logoSvg = (bg, fg, w, h, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${extra}<circle cx="${h / 2}" cy="${h / 2}" r="${h / 2 - 4}" fill="${fg}"/><path d="M${h * 0.2} ${h * 0.6} Q${h * 0.35} ${h * 0.4} ${h * 0.5} ${h * 0.6} T${h * 0.8} ${h * 0.6}" fill="none" stroke="${bg}" stroke-width="5" stroke-linecap="round"/><text x="${h + 10}" y="${h * 0.65}" font-family="'Arial Black', Arial" font-size="${Math.round(h * 0.38)}" fill="${fg}">Harbour</text></svg>`
+export function fakeConcept(t) {
+  const name = (/Your direction, "([^"]+)"/.exec(t) || [])[1] || ''
+  const i = Math.max(0, Number((/Direction (\d)/.exec(t) || [])[1] || 1) - 1)
+  const l = LOOKS[i]
+  const addr = (/The logo's address: (\S+)/.exec(t) || [])[1]
+  const bad = i === 3 && /one bad logo/i.test(t)
+  const svg = logoSvg(l.bg, l.ink, 240, 72, bad ? '<script>alert(1)</script>' : '')
+  const tpl = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;"><tr><td align="center" style="padding:0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
+<tr><td style="background-color:${l.bg};padding:28px 24px;"><img src="${addr}" width="240" height="72" alt="{{newsletter}}" style="display:block;border:0;outline:none;">
+<p style="margin:12px 0 0;font-family:${l.body};font-size:15px;line-height:22px;color:${l.ink};">Edition {{number}} &middot; {{date}}</p></td></tr>
+{{#each sections}}<tr><td style="padding:24px 24px 0;font-family:${l.head};font-size:26px;line-height:32px;color:#111111;">{{title}}</td></tr>
+{{#each items}}<tr><td style="padding:16px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td width="56" valign="top" style="font-family:${l.head};font-size:36px;line-height:40px;color:#111111;">{{number}}</td>
+<td valign="top" style="font-family:${l.body};">
+<p style="margin:0 0 4px;font-size:14px;line-height:20px;color:#444444;">{{source}} &middot; {{date}}</p>
+<p style="margin:0 0 8px;font-size:20px;line-height:26px;font-weight:bold;"><a href="{{link}}" style="color:#111111;text-decoration:underline;">{{headline}}</a></p>
+{{#each summary}}<p style="margin:0 0 10px;font-size:16px;line-height:25px;color:#222222;">{{text}}</p>{{/each}}
+{{#each lines}}<p style="margin:0 0 8px;font-size:15px;line-height:23px;color:#222222;"><strong>{{label}}:</strong> {{text}}</p>{{/each}}
+{{#each coverage}}<p style="margin:0 0 8px;font-size:15px;line-height:23px;color:#222222;">Also: <a href="{{link}}" style="color:#111111;">{{title}}</a>, {{source}}</p>{{/each}}
+</td></tr></table></td></tr>{{/each}}{{/each}}
+<tr><td style="background-color:${l.bg};padding:20px 24px;font-family:${l.body};font-size:14px;line-height:20px;color:${l.ink};">{{newsletter}} &middot; {{date}}. Drawn by the stand-in for ${name}.</td></tr>
+</table></td></tr></table>`
+  return text(`PALETTE: ${l.bg}, ${l.accent}\nLOGO:\n${svg}\nTEMPLATE:\n${tpl}`)
 }
