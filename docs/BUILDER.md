@@ -1,6 +1,6 @@
 # Builder
 
-Status: a proposal for a fifth project type, first called Coder, written Dec 17, 2026 and revised the same day after Luke's answers in Discord; Bart named it Builder the same day. Coding documents, validation and fetching from a list (components 3, 4 and 5) are built and live on casbs.ola.cx since Dec 17, in Researcher. The Builder type and its sealed computer (components 1 and 2, and slice 5) are next. Luke and Bart edit this file; what is decided gets written here before anything is built.
+Status: a proposal for a fifth project type, first called Coder, written Dec 17, 2026 and revised the same day after Luke's answers in Discord; Bart named it Builder the same day. Coding documents, validation and fetching from a list (components 3, 4 and 5) are built and live on casbs.ola.cx since Dec 17, in Researcher. Slice 1 is built on Dec 17: the Builder type, owners only, its agent and its sealed computer, with the Files and Runs pages (`lib/builder/`, `check/box.mjs`). The rest of component 2 and slice 5 are next. Luke and Bart edit this file; what is decided gets written here before anything is built.
 
 ## Where it comes from
 
@@ -112,6 +112,12 @@ Yes: a third kind of Fideaux job, beside the paper search and the story search (
 - **Shows**: as a job with its rows and a CSV; the files in the Library, and in a Builder project also in the computer's folder.
 - **Needs**: nothing but Fideaux. It works in any type of project. Researcher's collecting already fetches approved addresses with the same fetcher; this job takes it to long lists, with an outcome row per address, through Fideaux's one door.
 
+## Each part on its own, for owners
+
+Luke, Dec 17, 2026: "the individual named tools might be used by the larger tools like researcher but I think having direct access to them can also be useful. Can the new project tab list all the components as projects for super users? This would help ensure modular architecture and aid human in the loop debugging and software testing."
+
+So the site's owners (`CASBS_AGENTS_OWNERS`) see a second group on New project, "One part on its own": **Fideaux** (the paper search, the story search, fetching a list of addresses), **Document coding** (component 3) and **Validation** (component 4). Each is a project whose assistant has that part's tools, taken from the part's own door (`lib/fideaux.mjs`, `lib/coding/index.mjs`: the same definitions and handlers Researcher uses), and the Library's (`lib/research/library.mjs`), nothing else; it says what it fed the part and what the part handed back. The agents are in `lib/parts.mjs`. Such a project has the conversation, the Library, Jobs and Outputs. To anyone who is not an owner it does not exist: not listed, not offered, and every address under it answers 404, even for a member added to it. The sealed computer (component 1) joins the group once it exists.
+
 ## What the agent may not do, and why
 
 The server also runs Bart's other product, so code a model writes stays shut in its own computer.
@@ -140,7 +146,7 @@ What we leave:
 
 Each slice is one component, or a clear part of one, and ends with something a person can try on the live site.
 
-1. **The Builder project and its sealed computer** (component 1, with Files and Runs from component 2). Owners only. The agent can run commands, read and write files, and copy files from the Library and add them to it, with all of Researcher's tools. A check tries to read outside the folder, reach the network and use up memory and disk; all of these must fail. Tried for real on the migrant-rights walk-through, from uploaded files.
+1. **The Builder project and its sealed computer** (component 1, with Files and Runs from component 2). Owners only. The agent can run commands, read and write files, and copy files from the Library and add them to it, with all of Researcher's tools. A check tries to read outside the folder, reach the network and use up memory and disk; all of these must fail. Tried for real on the migrant-rights walk-through, from uploaded files. *Built Dec 17. On the Studio every attempt of `check/box.mjs` was refused. The try, from the three uploaded CSVs on Opus 5.5: 15 rounds, 11 runs, 171 seconds; Argentina 2023 came out 78 / 75 / 59 against the published 77 / 75 / 59, and the agent found that the uploaded answers file stops at exactly 10,000 rows, which leaves 23 country-years without their Protection answers. The score table went into the Library as a sheet.*
 2. **Fetching from a list of sites** (component 5). Approved by site, an outcome row per address; the walk-through then starts from the public site. *Built and live Dec 17 for any project type (`lib/research/fetchlist.mjs` through `lib/fideaux.mjs`); the Builder computer's folder waits for slice 1.*
 3. **Coding documents as a set of calls** (component 3), with the trial first, in Researcher and in Builder. *Built and live Dec 17 in Researcher (`lib/coding/`); Builder uses the same door once it exists.*
 4. **Validation** (component 4): the counts and the table grouped by document, then the discovery list and the rulings in the Lab Notebook. *The counts and the table are built and live Dec 17 (`lib/coding/validate.mjs`); the discovery list and the rulings are not.*

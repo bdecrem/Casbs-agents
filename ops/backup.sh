@@ -5,6 +5,11 @@
 # restore, move each one to <path>.db.
 # Encrypted to the same public key as Ola's backups (~/.ola/backup/key.pub), so the one recovery key
 # opens both:  age -d -i <key> casbs-agents-<time>.tar.age | tar -xf - -C <empty folder>
+# Builder projects' computers (lib/builder/box.mjs): each one's disk is a container volume, workshop-<16 hex>, kept by
+# Apple's container service in ~/Library/Application Support/com.apple.container/volumes/<name>/volume.img. Its folder
+# goes into the copy as _computers/<project's public id>.tar (a tar of /work, read inside the computer as `work`, so
+# the server never opens the disk or its databases). To restore one: make the project's computer again (open the project),
+# then pipe the tar into `container exec -i --user 1000:1000 <name> tar -C /work -xf -`.
 # Exits with an error, and writes nothing, when no drive is attached.
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/bin:/bin:/sbin
@@ -32,10 +37,23 @@ while IFS= read -r db; do
   sqlite3 "$db" ".backup '$to'" </dev/null
   test "$(sqlite3 "$to" 'PRAGMA integrity_check' </dev/null)" = ok || { echo "$STAMP the copy of $db is damaged"; exit 1; }
 done < <(find "$DATA" -name '*.db' -size +0)
+# every Builder project's computer: its folder as a tar. A computer that is asleep is read by a throwaway one with no
+# network that runs only tar. A failure is reported and the rest of the backup goes on.
+mkdir -p "$WORK/_computers"
+for pid in $(sqlite3 "$DATA/casbs-agents.db" "SELECT public_id FROM projects WHERE type = 'builder'" </dev/null); do
+  name="workshop-$(printf 'casbs-agents:%s' "$pid" | shasum -a 256 | cut -c1-16)"
+  /usr/local/bin/container volume ls 2>/dev/null | awk 'NR>1 {print $1}' | grep -qx "$name" || continue
+  state="$(/usr/local/bin/container ls -a 2>/dev/null | awk -v n="$name" '$1 == n {print $5}')"
+  if [ "$state" = running ]; then
+    /usr/local/bin/container exec --user 1000:1000 "$name" tar -C /work --exclude ./lost+found -cf - . > "$WORK/_computers/$pid.tar" || echo "$STAMP could not copy the computer of $pid"
+  else
+    /usr/local/bin/container run --rm --network none --no-dns --user 1000:1000 --entrypoint /bin/tar -v "$name:/work" workshop-box:1 -C /work --exclude ./lost+found -cf - . > "$WORK/_computers/$pid.tar" || echo "$STAMP could not copy the computer of $pid"
+  fi
+done
 mkdir -p "${DESTS[@]}"
 OUT="$DEST/casbs-agents-$STAMP.tar.age"
 # the live database files are left out (*.db): their checked copies are in _databases
-tar -cf - --exclude '*.db' --exclude '*.db-wal' --exclude '*.db-shm' -C "$DATA" . -C "$WORK" _databases | age -r "$(cat "$PUB")" -o "$OUT.part"
+tar -cf - --exclude '*.db' --exclude '*.db-wal' --exclude '*.db-shm' -C "$DATA" . -C "$WORK" _databases _computers | age -r "$(cat "$PUB")" -o "$OUT.part"
 test -s "$OUT.part" && mv "$OUT.part" "$OUT"
 for d in "${DESTS[@]}"; do # the other drives take the same file, compared byte for byte
   [ "$d" != "$DEST" ] || continue

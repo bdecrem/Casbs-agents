@@ -22,6 +22,9 @@ import * as reviewerv from './lib/views/reviewer.mjs'
 import { BIB_TYPE, bibFilename } from './lib/bib.mjs'
 import { reviewState as reviewStateOf, takePaper, setPaperDoi, startRefs, startFetch, startCites, startChecks, refsBib, reviewResult, reviewCsv, register as registerReviewer } from './lib/reviewer/citations.mjs'
 import * as repv from './lib/views/reporter.mjs'
+import * as builderv from './lib/views/builder.mjs'
+import * as box from './lib/builder/box.mjs'
+import * as boxRuns from './lib/builder/runs.mjs'
 import * as reporterRoutes from './lib/reporter/routes.mjs'
 import * as schedule from './lib/reporter/schedule.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
@@ -78,7 +81,7 @@ const STATUS_OK = 'active'
 
 route('GET', '/', ctx => ctx.user ? redirect(ctx.res, `/${ctx.user.handle}`) : page(ctx, 200, views.landing({ csrf: ctx.csrf })))
 
-// the look (House, Light, Dark): on the account when signed in, else in a cookie. The page's script sends it with
+// the look (one of LOOK_LIST in lib/look.mjs): on the account when signed in, else in a cookie. The page's script sends it with
 // fetch and switches at once; without it the form is sent and the page it was on comes back in the new look.
 route('POST', '/look', ctx => {
   const v = String(ctx.form.look || '')
@@ -334,11 +337,12 @@ route('GET', '/p/:pid(?<rest>(?:/[^/]+)*)', ctx => {
   throw new Moved(`${p.path}${ctx.params.rest.replace(m[0], m[1])}${ctx.url.search}`, 301)
 }, { signedIn: true })
 route('GET', '/owner(?<rest>/projects|/approvals)?', ctx => { ownerOnly(ctx); throw new Moved(`/owners${ctx.params.rest || ''}`, 301) }, { signedIn: true })
-route('GET', '/new', ctx => page(ctx, 200, rv.newProject(view(ctx))), { signedIn: true })
+route('GET', '/new', ctx => page(ctx, 200, rv.newProject({ ...view(ctx), parts: projects.isOwner(ctx.user) })), { signedIn: true })
 route('POST', '/new', ctx => {
   const name = projects.cleanName(ctx.form.name), type = String(ctx.form.type || '')
   if (!Object.hasOwn(projects.TYPES, type)) throw new HttpError(422, 'Choose a type of project.')
-  if (!name) return page(ctx, 422, rv.newProject({ ...view(ctx), values: { type }, error: 'Give the project a name.' }))
+  if (!Object.hasOwn(projects.typesFor(ctx.user), type)) throw new HttpError(404, 'not found')   // the parts and Builder: owners only
+  if (!name) return page(ctx, 422, rv.newProject({ ...view(ctx), parts: projects.isOwner(ctx.user), values: { type }, error: 'Give the project a name.' }))
   const p = projects.createProject(ctx.user.id, name, type)
   storeFor(p.public_id)
   log('project created', p.public_id, type)
@@ -437,10 +441,15 @@ const WITHOUT_AGENT = new Set(['', 'settings', 'members', 'members/remove', 'lea
 const REVIEWER_PATHS = /^(|settings(\/[\w-]+)?|members|members\/remove|leave|rename|delete|keys\/[\w-]+|keys\/remove|library(\/[\w./-]*)?|uploads(\/[\w-]+(\/part)?)?|uploads\/done|jobs\/\d+(\/[\w.-]+)?|paper(\/[\w-]+)?|refs|refs\.bib|fetch|cites|checks|result\.csv)$/
 // the parts of a project only some types have (a type, or a list of them) (the first word after the project's address); another type's project answers
 // 404 there, as for a project that does not exist
-const ONLY = { library: ['researcher', 'reviewer'], decisions: 'researcher', outputs: 'researcher', uploads: ['researcher', 'reviewer'], upload: 'researcher', keys: ['researcher', 'reviewer'],
-  plan: 'researcher', sources: 'researcher', editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: 'reporter', schedule: 'reporter', schedules: 'reporter', formats: 'reporter',
-  paper: 'reviewer', refs: 'reviewer', 'refs.bib': 'reviewer', fetch: 'reviewer', cites: 'reviewer', checks: 'reviewer', 'result.csv': 'reviewer' }
-const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && ['sources', 'upload', 'uploads'].includes(rest[2]) ? 'researcher' : rest.join('/') === 'settings/steps' ? 'researcher' : null)
+// The parts an owner opens on their own (lib/parts.mjs) have the conversation, the Library, Jobs and Outputs, and
+// approve their proposals at /sources; Fideaux's can take a key.
+const PARTS = Object.keys(projects.TYPES).filter(k => projects.TYPES[k].part)
+const RESEARCH = ['researcher', 'builder']     // the types with Researcher's library, outputs, notebook and steps
+const ONLY = { library: [...RESEARCH, 'reviewer', ...PARTS], decisions: RESEARCH, outputs: [...RESEARCH, ...PARTS], uploads: [...RESEARCH, 'reviewer', ...PARTS], upload: [...RESEARCH, ...PARTS], keys: [...RESEARCH, 'reviewer', 'fideaux'],
+  plan: RESEARCH, sources: [...RESEARCH, ...PARTS], editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: 'reporter', schedule: 'reporter', schedules: 'reporter', formats: 'reporter',
+  paper: 'reviewer', refs: 'reviewer', 'refs.bib': 'reviewer', fetch: 'reviewer', cites: 'reviewer', checks: 'reviewer', 'result.csv': 'reviewer',
+  files: 'builder', runs: 'builder' }
+const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && rest[2] === 'sources' ? RESEARCH : rest[0] === 'chat' && ['upload', 'uploads'].includes(rest[2]) ? [...RESEARCH, ...PARTS] : rest.join('/') === 'settings/steps' ? RESEARCH : null)
 // the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
 const projectOf = ctx => {
   const r = projects.resolveProject(ctx.user.id, ctx.params.person, ctx.params.project)
@@ -842,6 +851,48 @@ route('GET', `${B}/decisions`, ctx => { const p = projectOf(ctx); page(ctx, 200,
 
 // outputs: tables, charts, documents and pages the agent made (lib/research/outputs.mjs)
 route('GET', `${B}/outputs`, ctx => { const p = projectOf(ctx); page(ctx, 200, outv.list({ ...view(ctx), project: p, outputs: storeFor(p.public_id).outputs() })) }, { signedIn: true })
+// -- Builder: the project's computer (lib/builder/). Its files are shown as escaped text or sent as attachments, never
+// as a page of this site; its own databases are never opened here.
+route('GET', `${B}/runs`, ctx => {
+  const p = projectOf(ctx)
+  page(ctx, 200, builderv.runs({ ...view(ctx), project: p, runs: boxRuns.runs(storeFor(p.public_id)) }))
+}, { signedIn: true })
+// the computer is woken only when the project has used it; a project that never ran anything shows an empty folder
+const boxUsed = store => boxRuns.runCount(store) > 0 || boxRuns.knownPaths(store).length > 0
+const boxProblem = e => { if (e instanceof box.BoxError) return e.message; log('box', e?.stack || e); return "The project's computer could not be reached. Try again in a minute." }
+route('GET', `${B}/files`, async ctx => {
+  const p = projectOf(ctx), store = storeFor(p.public_id)
+  let files = [], problem = ''
+  if (boxUsed(store)) try { files = await box.list(p.public_id) } catch (e) { problem = boxProblem(e) }
+  page(ctx, 200, builderv.files({ ...view(ctx), project: p, files, made: boxRuns.madeMap(store), problem }))
+}, { signedIn: true })
+const FILE_SHOWN = 1024 ** 2           // the most of a file shown as text on its page
+const boxPathOf = ctx => { try { const rel = box.relPath(ctx.url.searchParams.get('path') || ''); if (rel) return rel } catch {} throw new HttpError(404, 'not found') }
+route('GET', `${B}/files/view`, async ctx => {
+  const p = projectOf(ctx), store = storeFor(p.public_id), rel = boxPathOf(ctx)
+  if (!boxUsed(store)) throw new HttpError(404, 'not found')
+  let f
+  try { f = await box.read(p.public_id, rel, FILE_SHOWN) } catch (e) {
+    if (e instanceof box.BoxError && /^There is no file/.test(e.message)) throw new HttpError(404, 'not found')
+    return page(ctx, 200, builderv.file({ ...view(ctx), project: p, path: rel, size: 0, text: '', made: boxRuns.madeMap(store).get(rel), problem: boxProblem(e) }))
+  }
+  const binary = f.data.subarray(0, 8000).includes(0)
+  page(ctx, 200, builderv.file({ ...view(ctx), project: p, path: f.path, size: f.size, text: binary ? null : f.data.toString('utf8'), made: boxRuns.madeMap(store).get(f.path) }))
+}, { signedIn: true })
+route('GET', `${B}/files/download`, async ctx => {
+  const p = projectOf(ctx), store = storeFor(p.public_id), rel = boxPathOf(ctx)
+  if (!boxUsed(store)) throw new HttpError(404, 'not found')
+  let f
+  try { f = await box.read(p.public_id, rel) } catch (e) {
+    if (e instanceof box.BoxError && /^There is no file/.test(e.message)) throw new HttpError(404, 'not found')
+    throw new HttpError(503, boxProblem(e))
+  }
+  if (f.data.length < f.size) throw new HttpError(413, `This file is larger than ${box.LIMITS.readBytes / 1024 ** 2} MB, the most the site sends at once.`)
+  const name = path.posix.basename(f.path)
+  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/octet-stream', 'Content-Length': f.data.length, 'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="${name.replace(/[^\w.\- ]+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}` })
+  ctx.res.end(f.data)
+}, { signedIn: true })
 const outputOf = (ctx, p, store) => { const o = /^\d+$/.test(ctx.params.n) ? store.output(ctx.params.n) : null; if (!o) throw new HttpError(404, 'not found'); return o }
 route('GET', `${B}/outputs/:n`, ctx => {
   const p = projectOf(ctx)
@@ -1068,4 +1119,4 @@ parts.sweep()
 jobs.registerRunner('read', runReading)
 jobs.registerRunner('make', runMaking)
 schedule.register()
-server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs(); schedule.start() })
+server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs(); box.startSleeper(); schedule.start() })

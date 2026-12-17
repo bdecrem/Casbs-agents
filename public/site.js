@@ -252,34 +252,39 @@ document.addEventListener('keydown', e => {
   if (m) { m.open = false; m.querySelector('summary').focus() }
 })
 
-// - the look switch (House, Light, Dark): the look changes at once and is saved with fetch; without the script the form
-//   is sent and the page comes back in the new look
+// - the look chooser on the Account page (a tile per look): the look changes at once (a look's own icons are already in
+//   the page; CSS shows them), the browser bar takes its colour, and it is saved with fetch. Without the script the form
+//   is sent and the page comes back in the new look.
+const setBar = c => { const tc = document.querySelector('meta[name="theme-color"]'); if (tc && c) tc.setAttribute('content', c) }
 document.addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('form[data-look] button[name="look"]')
   if (!b || !window.fetch) return
   e.preventDefault()
-  const v = b.value, form = b.form
+  const v = b.value, form = b.form, was = form.querySelector('button[aria-pressed="true"]')
+  if (was === b) return
   document.documentElement.setAttribute('data-theme', v)
-  for (const x of document.querySelectorAll('form[data-look] button[name="look"]')) x.setAttribute('aria-pressed', String(x.value === v))
+  setBar(b.dataset.themeColor)
+  for (const x of form.querySelectorAll('button[name="look"]')) x.setAttribute('aria-pressed', String(x === b))
   const data = new URLSearchParams(new FormData(form)); data.set('look', v)
   try { await fetch(form.action, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' }) } catch {}
 })
 
-// - the landing page's sky (Day → Dusk → Night): the drawing turns by CSS, the new look spreads over the page in a
+// - the signed-out pages' sky (Day → Dusk → Night): the drawing turns by CSS, the new look spreads over the page in a
 //   circle from the button (View Transitions, where the browser has them), and the choice is saved with fetch. Without
 //   the script the form is sent with the next look and the page comes back in it.
 const SKY = { light: 'Day', house: 'Dusk', dark: 'Night' }, SKY_NEXT = { light: 'house', house: 'dark', dark: 'light' }
-const SKY_COLOR = { house: '#2e2f33', light: '#f4f4f2', dark: '#1b1c1e' }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('form[data-sky] button[name="look"]')
   if (!b || !window.fetch) return
   e.preventDefault()
   const root = document.documentElement, v = b.value
+  let colors = {}
+  try { colors = JSON.parse(b.form.dataset.themeColors || '{}') } catch {}
   const turn = () => {
     root.setAttribute('data-theme', v)
     b.value = SKY_NEXT[v]
     b.setAttribute('aria-label', `${SKY[v]}. Switch to ${SKY[SKY_NEXT[v]].toLowerCase()}.`)
-    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', SKY_COLOR[v])
+    setBar(colors[v])
   }
   const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
   if (document.startViewTransition && !still) {
