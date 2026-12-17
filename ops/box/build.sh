@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TAG=workshop-box:1
 TMP="workshop-box:build-$(date +%s)"
 had_builder=0
-container builder status 2>/dev/null | grep -qi running && had_builder=1
+container builder status 2>/dev/null | grep -qE '^buildkit[[:space:]].*running' && had_builder=1
 container build --progress plain -t "$TMP" -f "$HERE/Containerfile" "$HERE"
 container image tag "$TMP" "$TAG"
 container image delete "$TMP" >/dev/null 2>&1 || true
