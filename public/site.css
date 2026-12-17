@@ -237,7 +237,8 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .shot { display: grid; }
 .shot-frame { grid-area: 1 / 1; visibility: hidden; }
 [data-theme="light"] .shot-frame[data-look="light"], [data-theme="house"] .shot-frame[data-look="house"],
-[data-theme="dark"] .shot-frame[data-look="dark"], html:not([data-theme]) .shot-frame[data-look="house"] { visibility: visible; }
+[data-theme="dark"] .shot-frame[data-look="dark"], [data-theme="blueprint"] .shot-frame[data-look="blueprint"],
+html:not([data-theme]) .shot-frame[data-look="house"] { visibility: visible; }
 
 /* ---- buttons */
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 0; }
@@ -425,7 +426,7 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .msg-event { margin: 0; font-size: 15px; color: var(--soft); }
 .proposal-links { list-style: none; margin: 4px 0 0; padding: 0; font-size: 15px; overflow-wrap: anywhere; }
 .job-items td { overflow-wrap: anywhere; }
-.docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child) { white-space: normal; }
+.docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child), .docs.codings td:not(:first-child), .docs.fetch-finds td:not(:first-child) { white-space: normal; }
 .docs.papers td[data-label="Study"] { color: var(--ink); }
 .docs.papers td[data-label="DOI"] { white-space: nowrap; }
 .docs.papers td[data-label="DOI"] .sub { white-space: normal; }
@@ -434,6 +435,27 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .findings { margin: 0 0 8px; padding-left: 20px; }
 .findings li + li { margin-top: 8px; }
 .finding-quote { display: block; color: var(--soft); font-size: 15px; }
+/* a coding job's answers: each question, then its answer and the quote it rests on */
+dl.coded { margin: 0; }
+dl.coded dt { color: var(--soft); font-size: 15px; margin-top: 10px; }
+dl.coded dt:first-child { margin-top: 0; }
+dl.coded dd { margin: 0; overflow-wrap: anywhere; }
+.coding-instruction { margin: 0 0 12px; padding-left: 16px; border-left: 1px solid var(--rule); }
+.coding-fields { margin: 0 0 12px; padding-left: 20px; }
+.coding-fields .sub { display: block; }
+/* a list of addresses to approve, a site a line; the addresses on a fetching job's page wrap anywhere */
+.fetch-sites { list-style: none; margin: 8px 0 12px; padding: 0; }
+.fetch-sites li { margin: 4px 0; overflow-wrap: anywhere; }
+.fetch-finds .fetch-url { overflow-wrap: anywhere; }
+/* a comparison of machine and human codes: rows grouped by document, tinted by what happened (the word is in the row too) */
+.comparison-counts { font-size: 18px; }
+.comparison-table th[scope="rowgroup"] { text-align: left; padding-top: 20px; font-weight: 600; }
+.comparison-table tr.cmp-agree { background: color-mix(in srgb, var(--chart-4) 18%, transparent); }
+.comparison-table tr.cmp-differ { background: color-mix(in srgb, var(--error) 20%, transparent); }
+.comparison-table tr.cmp-no-answer, .comparison-table tr.cmp-no-human { background: color-mix(in srgb, var(--soft) 10%, transparent); }
+.comparison-table tr.cmp-to-read { background: color-mix(in srgb, var(--mark) 18%, transparent); }
+table.docs.comparison-table td:not(:first-child) { white-space: normal; overflow-wrap: break-word; }
+table.docs.comparison-table td.cmp-word { white-space: nowrap; }
 .msg-error { color: var(--error); font-weight: 600; margin-top: 8px; }
 .answer { overflow-wrap: anywhere; }
 .answer p, .answer ul, .answer ol, .answer blockquote, .answer .table-wrap { margin: 0 0 16px; }
@@ -630,7 +652,7 @@ body:has(> .desk.fill) { overflow: hidden; }
 .thread > .live-answer { margin-top: 24px; }
 .msgs > .msg-person { display: flex; flex-direction: column; align-items: flex-end; background: none; padding: 0; }
 .msg-person .msg-who { font-size: 13px; font-weight: 500; }
-.msg-person .msg-body { max-width: 85%; background: var(--raise); border-radius: 16px; padding: 12px 16px; }
+.msg-person .msg-body { max-width: 85%; background: var(--raise); border-radius: 16px; padding: 12px 16px; overflow-wrap: anywhere; }
 .msg-person .msg-body p:last-child { margin-bottom: 0; }
 .msgs > .msg-steps { margin-top: 0; font-size: 14px; }
 .work { font-size: 14px; color: var(--soft); }
@@ -834,7 +856,7 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .docs td, .people td { border: 0; padding: 0; }
   .docs td:not(:first-child) { display: inline; width: auto; font-size: 15px; }
   .docs td[data-label="Size"]::after { content: " · "; }
-  .docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child) { display: block; margin-top: 4px; }
+  .docs.readings td:not(:first-child), .docs.job-items td:not(:first-child), .docs.papers td:not(:first-child), .docs.codings td:not(:first-child), .docs.fetch-finds td:not(:first-child) { display: block; margin-top: 4px; }
   .docs.papers td[data-label="DOI"] { white-space: normal; overflow-wrap: anywhere; }
   .people td + td { margin-top: 8px; }
   .steps td { width: 72px; }
@@ -921,3 +943,37 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
 [data-app] .desk.fill:has(> .side.info) { grid-template-columns: minmax(0, 1fr); }
 [data-app] .desk.fill.panel-open:has(> .side.info) { grid-template-columns: minmax(0, 1fr) 360px; }
 @media (max-width: 900px) { [data-app] .desk.has-side, [data-app] .desk.fill.has-side { grid-template-columns: minmax(0, 1fr); } }
+/* a comparison on a phone: one block per point, the question first, then the two codes, the quote and what happened */
+@media (max-width: 760px) {
+  table.comparison-table, .comparison-table tbody, .comparison-table tr, .comparison-table th, .comparison-table td { display: block; width: auto; }
+  .comparison-table tr { padding: 10px 8px; }
+  .comparison-table tr.cmp-doc { padding: 20px 0 6px; background: none; }
+  .comparison-table th[scope="rowgroup"] { padding: 0; }
+  table.docs.comparison-table td { display: block; margin-top: 2px; white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
+  .comparison-table td[data-label="Question"] { font-size: 16px; margin-top: 0; }
+  .comparison-table td[data-label="Human code"]::before { content: "Human code: "; color: var(--soft); }
+  .comparison-table td[data-label="Machine code"]::before { content: "Machine code: "; color: var(--soft); }
+  .comparison-table td:empty { display: none; }
+}
+
+/* ---- looks that bring their own icons (`icons` in a look's entry, lib/look.mjs; lib/icons.mjs): an icon a look draws
+   its own way has every drawing in the page, the shared one in <g class="std"> and each look's in <g data-set="<key>">,
+   and only the one for <html data-theme> shows, so the look changes without a reload. Each such look has the two lines
+   at the end of its own block below. A stroke with class "mark" is in the look's accent. */
+svg > [data-set] { display: none; }
+svg .mark { stroke: var(--accent); }
+
+/* ---- Blueprint (Bart, 2026-12-17; the values of ola.cx/design/casbs-agents/workshop): drafting blue, white line, and
+   the red pencil an engineer marks a drawing with. Its own icons for the types of project. */
+[data-theme="blueprint"] {
+  background: #10233b;
+  --bg: #10233b; --body: #10233b; --pane: #152b47; --raise: #1f3a5c; --rule: #2a4668;
+  --ink: #eaf1f8; --soft: #a3b7cd; --faint: #7089a4;
+  --accent: #ff8a78; --on-accent: #33100a; --solid: #152b47;
+  --paper: #f4f6f8; --paper-ink: #16202c; --paper-rule: #dde3ea; --paper-soft: #5f6c7b;
+  --pop: #1a3352; --field-bg: #1f3a5c; --error: #ffd27a; --paper-accent: #a3321f;
+  --compose-bg: #1b3454; --compose-line: #33527a; --compose-focus: #7089a4; --compose-shade: .16;
+  --bar-solid: #1a3352;
+}
+[data-theme="blueprint"] svg > [data-set="blueprint"] { display: inline; }
+[data-theme="blueprint"] svg:has(> [data-set="blueprint"]) > .std { display: none; }

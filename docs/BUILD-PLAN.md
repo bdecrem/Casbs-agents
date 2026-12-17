@@ -68,6 +68,6 @@ for Bart to revisit.
 ## Not in these slices
 
 ShadowFran and the MetaAssessor (Luke's, in `lab/`), Fact Checker and Paper Spider (`docs/SUITE.md`).
-Builder (first called Coder), a proposed fifth type with its own slices, is in `docs/CODER.md`. Private
+Builder (first called Coder), the fifth type, with its own slices, is in `docs/BUILDER.md`. Private
 material (Fran's and Kevin's real questions, the Almanac's answers, corpus text) stays out of this repo and out
 of Discord.

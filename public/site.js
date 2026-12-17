@@ -249,9 +249,9 @@ document.addEventListener('keydown', e => {
   if (m) { m.open = false; m.querySelector('summary').focus() }
 })
 
-// - the look chooser on the Account page (a tile per look): the look changes at once, the browser bar takes its colour,
-//   and it is saved with fetch; a look with its own icons (data-icons), or leaving one, reloads the page once saved, since
-//   the icons are drawn by the server. Without the script the form is sent and the page comes back in the new look.
+// - the look chooser on the Account page (a tile per look): the look changes at once (a look's own icons are already in
+//   the page; CSS shows them), the browser bar takes its colour, and it is saved with fetch. Without the script the form
+//   is sent and the page comes back in the new look.
 const setBar = c => { const tc = document.querySelector('meta[name="theme-color"]'); if (tc && c) tc.setAttribute('content', c) }
 document.addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('form[data-look] button[name="look"]')
@@ -263,10 +263,7 @@ document.addEventListener('click', async e => {
   setBar(b.dataset.themeColor)
   for (const x of form.querySelectorAll('button[name="look"]')) x.setAttribute('aria-pressed', String(x === b))
   const data = new URLSearchParams(new FormData(form)); data.set('look', v)
-  try {
-    const res = await fetch(form.action, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' })
-    if (res.ok && (b.hasAttribute('data-icons') || (was && was.hasAttribute('data-icons')))) location.reload()
-  } catch {}
+  try { await fetch(form.action, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' }) } catch {}
 })
 
 // - the signed-out pages' sky (Day → Dusk → Night): the drawing turns by CSS, the new look spreads over the page in a

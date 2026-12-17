@@ -1,6 +1,6 @@
-# Builder (first called Coder): a proposal
+# Builder
 
-Status: a proposal, written Dec 17, 2026, revised the same day after Luke's answers in Discord. Nothing is built. Luke and Bart edit this file; what is decided gets written here before anything is built. The name is Bart's to decide (he chose the word Coder); until he does, the file keeps its name, `docs/CODER.md`.
+Status: a proposal for a fifth project type, first called Coder, written Dec 17, 2026 and revised the same day after Luke's answers in Discord; Bart named it Builder the same day. Coding documents, validation and fetching from a list (components 3, 4 and 5) are built and live on casbs.ola.cx since Dec 17, in Researcher. The Builder type and its sealed computer (components 1 and 2, and slice 5) are next. Luke and Bart edit this file; what is decided gets written here before anything is built.
 
 ## Where it comes from
 
@@ -141,9 +141,9 @@ What we leave:
 Each slice is one component, or a clear part of one, and ends with something a person can try on the live site.
 
 1. **The Builder project and its sealed computer** (component 1, with Files and Runs from component 2). Owners only. The agent can run commands, read and write files, and copy files from the Library and add them to it, with all of Researcher's tools. A check tries to read outside the folder, reach the network and use up memory and disk; all of these must fail. Tried for real on the migrant-rights walk-through, from uploaded files.
-2. **Fetching from a list of sites** (component 5). Approved by site, an outcome row per address; the walk-through then starts from the public site.
-3. **Coding documents as a set of calls** (component 3), with the trial first, in Researcher and in Builder.
-4. **Validation** (component 4): the counts and the table grouped by document, then the discovery list and the rulings in the Lab Notebook.
+2. **Fetching from a list of sites** (component 5). Approved by site, an outcome row per address; the walk-through then starts from the public site. *Built and live Dec 17 for any project type (`lib/research/fetchlist.mjs` through `lib/fideaux.mjs`); the Builder computer's folder waits for slice 1.*
+3. **Coding documents as a set of calls** (component 3), with the trial first, in Researcher and in Builder. *Built and live Dec 17 in Researcher (`lib/coding/`); Builder uses the same door once it exists.*
+4. **Validation** (component 4): the counts and the table grouped by document, then the discovery list and the rulings in the Lab Notebook. *The counts and the table are built and live Dec 17 (`lib/coding/validate.mjs`); the discovery list and the rulings are not.*
 5. **Long script jobs and built reports**: scripts that run for hours with progress and a report, and HTML reports in the closed-off frame on the Files page.
 
 ## Settled
@@ -154,13 +154,10 @@ Each slice is one component, or a clear part of one, and ends with something a p
 - The components are kept apart and described on their own. Luke: "the key is to keep these components clearly articulated and modular."
 - Validation is its own component with two purposes, and its first version is the counts and the colour-coded table grouped by document (Luke's words above).
 - Fetching from a list of sites is a Fideaux job (Luke: "in effect an extension of fideaux").
+- The name is Builder (Bart, Dec 17: "approved", to "Builder, as Luke suggests, or Coder").
+- The sealed computers may run on the server, the Mac Studio, beside Ola's, which means keeping Ola's container service running there (Bart, Dec 17: "approved").
 
 ## Open
-
-For Bart:
-
-- The name: Builder, as Luke proposed ("document coder" and "builder"), or Coder, Bart's first word.
-- May these computers run on the server beside Ola's?
 
 For Luke:
 
