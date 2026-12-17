@@ -65,7 +65,7 @@ Project file, migrations 12, 13 and 14; accounts file, migration 11.
 - `editions`, `edition_versions`: one edition per date, numbered per project; each write is a version; the page shows the newest.
 - `designs`: the template, its colours, picture addresses, the design brief, its logo and the concept it started from; the newest is in force.
 - `design_rounds`, `concepts`: each ask for four designs (what the agent handed over, the edition they are drawn on) and each design made: name, line, the art director's direction, template, colours, logo, the email drawn, and who last started from it.
-- `logos`: the PNG of each of a design's pictures (its logo, a masthead picture, an ornament; at twice its shown size) and the SVG as the server rebuilt it after the check, under a 32-character random token. `concepts.pictures` and `designs.pictures` (migration 15) list the pictures besides the logo as `[{ role, id }]`.
+- `logos`: the PNG of each of a design's pictures (its logo, a masthead picture, an ornament; at twice its shown size) and the SVG as the server rebuilt it after the check, under a 32-character random token. `concepts.pictures` and `designs.pictures` (project migration 16) list the pictures besides the logo as `[{ role, id }]`.
 - `mail_sent` (accounts file): the hourly limit on emails to oneself.
 
 ## What the server checks, not the model

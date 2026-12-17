@@ -81,7 +81,10 @@ export async function startFakeClaude() {
     const result = blocks.find(b => b.type === 'tool_result')
     const out = []
     const system2 = body.system?.[1]?.text || ''
-    if (isReporter(system2)) out.push(...fakeReporter(msgs, result))
+    if (/^You (read the reference list|find the citing sentences|check whether a cited paper)/.test(system2)) {
+      const first = msgs[0].content.filter(b => b.type === 'text').map(b => b.text).join('\n')
+      out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeReview(system2, first, msgs.length > 1) })
+    } else if (isReporter(system2)) out.push(...fakeReporter(msgs, result))
     else if (isDesigner(system2)) out.push(...fakeDesigner(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
     else if (isDirector(system2)) out.push(...fakeDirector(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
     else if (isConcept(system2)) out.push(...fakeConcept(msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).filter(b => b.type === 'text').map(b => b.text).join('\n')))   // a second try carries the first ask
@@ -199,6 +202,33 @@ export function fakeReading(system, text) {
     findings: words ? [{ point: 'What the first page says.', quote: words, page: 1 }, { point: 'A point made up.', quote: 'words that are on no page at all here', page: 1 }] : [] } }
 }
 
+// what the stand-in answers to the Reviewer (lib/reviewer/citations.mjs) for the made-up paper of the checks. The first
+// answer of each request is wrong in a way the app must catch and send back; the second (retry) is right.
+export function fakeReview(system, text, retry) {
+  if (system.startsWith('You read the reference list')) {
+    const hope = { label: '1', text: '[1] A. Hope (1901). Ships of the harbour. Harbour Notes 3, 10-20.', title: 'Ships of the harbour', authors: ['A. Hope'], year: '1901', venue: 'Harbour Notes', doi: '' }
+    return { name: 'submit', input: { references: retry ? [hope] : [hope, { ...hope, text: '[1] Hope again.', title: 'Hope again' }] } }
+  }
+  if (system.startsWith('You find the citing sentences')) {
+    const cites = []
+    if (/\[page 1\]/.test(text)) cites.push({ page: 1, sentence: 'Ships sail at dawn [1].', refs: [{ label: '1', marker: '[1]' }] },
+      { page: 1, sentence: 'Wages rose (Hope, 1901).', refs: [{ label: '1', marker: retry ? '(Hope, 1901)' : '(Smith, 2001)' }] })
+    // a sentence the paper does not have, with a marker that is not its reference's: still sent after the retry
+    if (/\[page 1\]/.test(text)) cites.push({ page: 1, sentence: 'A sentence that is in no paper (Smith, 2001).', refs: [{ label: '1', marker: '(Smith, 2001)' }] })
+    // and one the paper does not have, with a marker that does point to its reference
+    if (/\[page 1\]/.test(text)) cites.push({ page: 1, sentence: 'Hope showed that wages doubled [1].', refs: [{ label: '1', marker: '[1]' }] })
+    return { name: 'submit', input: { cites } }
+  }
+  // checking: every sentence given is "supported" by the cited paper's opening words; the first answer quotes
+  // something the paper does not say for the second sentence
+  // (the retry too: the quote then stays unfound)
+  const ids = [...text.matchAll(/^\[sentence (\d+)\]/gm)].map(m => Number(m[1]))
+  const lines = (text.split('[page 1]')[1] || '').split('[page ')[0].split('\n').map(l => l.trim()).filter(Boolean)
+  const quote = lines.find(l => /dawn/.test(l)) || lines.slice(0, 2).join(' ')
+  return { name: 'submit', input: { checks: ids.map((id, i) => ({ cite_id: id, verdict: 'supported', page: 1, note: '',
+    quote: i === 1 ? 'The harbour was closed all winter long that year.' : quote })) } }
+}
+
 // A stand-in for Inkling 2 Mini (OpenAI-style chat completions): answers every request with a call to the tool it
 // was given, from fakeReading. The first reply of each reading is badly shaped (the arguments as JSON in the text,
 // no tool call), as the real model sometimes sends, so the app must accept it.
@@ -223,15 +253,18 @@ export async function startFakeInkling() {
 
 // A one-page PDF with the given lines of text, written by hand (no package), for upload checks.
 export function tinyPdf(lines, pages = 1) {
+  // lines: the text of every page, or (a list of lists) the text of each page in turn
   const esc = s => s.replace(/[\\()]/g, '\\$&')
-  const stream = `BT /F1 12 Tf 72 720 Td 16 TL ${lines.map(l => `(${esc(l)}) Tj T*`).join(' ')} ET`
-  const kids = Array.from({ length: pages }, (_, i) => `${5 + i} 0 R`).join(' ')
+  const perPage = Array.isArray(lines[0]) ? lines : Array.from({ length: pages }, () => lines)
+  const n = perPage.length
+  const streams = perPage.map(ls => `BT /F1 12 Tf 72 720 Td 16 TL ${ls.map(l => `(${esc(l)}) Tj T*`).join(' ')} ET`)
+  // 1 catalog, 2 pages, 3 font, then each page's contents (4, 6, ...) and the page itself (5, 7, ...)
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    `<< /Type /Pages /Kids [${kids}] /Count ${pages} >>`,
-    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+    `<< /Type /Pages /Kids [${Array.from({ length: n }, (_, i) => `${5 + 2 * i} 0 R`).join(' ')}] /Count ${n} >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    ...Array.from({ length: pages }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>'),
+    ...streams.flatMap((st, i) => [`<< /Length ${Buffer.byteLength(st)} >>\nstream\n${st}\nendstream`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${4 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`]),
   ]
   let out = '%PDF-1.4\n'
   const offsets = []
