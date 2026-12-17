@@ -46,6 +46,11 @@ const FEED = `<?xml version="1.0"?>
 <item><title>Fish market moves</title><link>https://news.example.org/market</link><pubDate>Thu, 05 Nov 2026 09:00:00 GMT</pubDate><description>&lt;p&gt;Stalls move to the east quay.&lt;/p&gt;</description></item>
 <item><title>Undated notice</title><link>https://news.example.org/notice</link><description>No date.</description></item>
 </channel></rss>`
+// a page from the open web, kept by its address: its own title, outlet, date and author in its meta tags
+const PAGE = `<html><head><title>Lamps | Example Gazette</title><meta property="og:title" content="Harbour lamps are lit later this spring">
+<meta property="og:site_name" content="The Example Harbour Gazette"><meta property="article:published_time" content="2026-11-04T08:00:00Z"><meta name="author" content="Ola Brine">
+<script>track()</script></head><body><nav>Home News Sport</nav><article><h1>Harbour lamps are lit later this spring</h1>
+<p>${'Lamp oil cost more this spring, so the harbour lit its lamps an hour later. '.repeat(12)}</p></article><footer>Subscribe</footer></body></html>`
 const site = http.createServer((req, res) => {
   const send = (status, type, body) => { res.writeHead(status, { 'content-type': type }); res.end(body) }
   const json = o => send(200, 'application/json', JSON.stringify(o))
@@ -71,6 +76,9 @@ const site = http.createServer((req, res) => {
     return json({ meta: { count: results.length, page: 1, per_page: 100 }, results })
   }
   if (p === '/feeds/harbour.xml') return send(200, 'application/rss+xml', FEED)
+  if (p === '/news/lamps') return send(200, 'text/html', PAGE)
+  if (p === '/news/moved') { res.writeHead(301, { location: '/news/lamps' }); return res.end() }
+  if (p === '/news/bare') return send(200, 'text/html', '<html><head><title>Almost nothing</title></head><body><p>Two words.</p></body></html>')
   send(404, 'text/plain', 'not here')
 })
 await new Promise(r => site.listen(0, '127.0.0.1', r))
@@ -230,6 +238,27 @@ await step('a second run over an overlapping window counts the stories already k
   const tide = fideaux.storiesOfRun(store, j).find(s => s.doi === '10.5555/harbour.1')
   expect(tide && tide.found_by.length === 3 && tide.date === '2026-11-02' && tide.summary === PUBMED_1_SUMMARY, `the shared paper after two runs: ${JSON.stringify(tide?.found_by)}`)
   expect(/In all 7 stories, 3 new to the project\./.test(j.report), `the report: ${j.report}`)
+})
+
+await step('one page from the open web is kept as a story by its address, once, with its own title, outlet, date and text', async () => {
+  const before = hits.length
+  const r = await fideaux.keepPage({ store, url: `${SITE}/news/moved` })
+  const s = r.story
+  expect(r.isNew && s.kind === 'page' && s.title === 'Harbour lamps are lit later this spring' && s.source === 'The Example Harbour Gazette' && s.date === '2026-11-04', `the story: ${JSON.stringify(s)}`)
+  expect(s.url === `${SITE}/news/lamps` && s.authors[0] === 'Ola Brine' && s.first_job_id === null, `its address or author: ${s.url} ${s.authors}`)
+  expect(s.summary.startsWith('Harbour lamps are lit later this spring') && !/track\(\)|Home News|Subscribe/.test(s.summary), `its text: ${s.summary.slice(0, 120)}`)
+  expect(hits.slice(before).includes('/robots.txt') || hits.slice(0, before).includes('/robots.txt'), 'robots.txt was not read')
+  const again = await fideaux.keepPage({ store, url: `${SITE}/news/lamps` })
+  expect(!again.isNew && again.story.id === s.id, 'the same address became a second story')
+  const n = hits.length
+  await fideaux.keepPage({ store, url: `${SITE}/news/lamps` })
+  expect(hits.length === n, 'a page kept before was fetched again')
+  let why = ''
+  try { await fideaux.keepPage({ store, url: `${SITE}/news/bare` }) } catch (e) { why = e instanceof fideaux.PageNotKept ? e.message : `not a plain refusal: ${e.message}` }
+  expect(/almost no text/.test(why), `a bare page: ${why}`)
+  why = ''
+  try { await fideaux.keepPage({ store, url: 'http://10.0.0.1/inside' }) } catch (e) { why = e.message }
+  expect(/public internet/.test(why), `a private address: ${why}`)
 })
 
 site.close()

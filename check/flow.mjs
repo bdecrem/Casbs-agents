@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { startFakeClaude, startFakeInkling, tinyPdf } from './fake-claude.mjs'
+import { reporterSite } from './reporter-site.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'casbs-agents-check-'))
@@ -26,6 +27,7 @@ const site = http.createServer((req, res) => {
     <ul><li><a href="/files/wages-1901.pdf">Wages 1901</a></li><li><a href="files/ships.csv">Ships</a></li><li><a href="/private/secret.pdf">Kept</a></li></ul></body></html>`)
   if (req.url === '/files/wages-1901.pdf') return send(200, 'application/pdf', tinyPdf(['Quay wages for 1901', 'A docker earned twenty shillings a week in summer.']))
   if (req.url === '/files/ships.csv') return send(200, 'text/csv', 'ship,year,tons\nAurora,1901,300\nHope,1902,450\n')
+  if (req.url.startsWith('/lookup/pubmed/') || req.url.startsWith('/reporter/')) return reporterSite(req, res, send)
   if (req.url.startsWith('/lookup/') || req.url.startsWith('/oa/')) return paperSite(req, res, send)
   if (req.url === '/notes') return send(200, 'text/html', `<html><head><title>Notes on the quays</title><script>evil()</script></head><body><p>${'The dockers of the harbour worked by the tide. '.repeat(40)}</p></body></html>`)
   send(403, 'text/plain', 'no')
@@ -133,6 +135,19 @@ const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS
 delete env.CASBS_AGENTS_CONTACT_EMAIL         // without a contact address, Unpaywall is never asked
 delete env.CASBS_AGENTS_BROWSER               // the browser is turned on later, with a restart
 delete env.CASBS_AGENTS_LIBRARY_PROXY
+// Reporter's stand-in for the mail service (the papers, the feed and the coverage page are in check/reporter-site.mjs)
+const mailbox = http.createServer(async (req, res) => {
+  const chunks = []
+  for await (const c of req) chunks.push(c)
+  mailbox.got.push({ path: req.url, auth: req.headers.authorization, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+  res.writeHead(202); res.end()
+})
+mailbox.got = []
+await new Promise(r => mailbox.listen(0, '127.0.0.1', r))
+fs.writeFileSync(path.join(DATA, 'sendgrid-key'), 'made-up-sendgrid-key\n', { mode: 0o600 })
+env.CASBS_AGENTS_MAIL_URL = `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`
+env.CASBS_AGENTS_SENDGRID_KEY_FILE = path.join(DATA, 'sendgrid-key')
+delete env.CASBS_AGENTS_MAIL_FROM
 let server, serverLog = ''
 async function startServer() {
   server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -1633,6 +1648,177 @@ await step('Reviewer: markers read strictly, sentences kept once whatever their 
   main.close()
   expect(has(twice, 'already under way') && has(checks, 'citing sentences are still being found') && after === before, `a second job was made: ${before} ${after}`)
 })
+// ---- Reporter: one conversation that makes a newsletter (lib/reporter/), on a made-up harbour topic
+let rproj = '', rconv = '', rpid = ''
+const rdb = () => new DatabaseSync(path.join(DATA, 'projects', rpid, 'project.db'), { readOnly: true })
+const rsay = async text => { await O.get(rconv); return O.submit(`${rconv}/send`, { text }) }
+const rdo = (tool, input) => rsay(`do ${tool} ${JSON.stringify(input)}`)
+await step('Reporter: a new project opens with the assistant\'s own first words, and its own parts in the sidebar', async () => {
+  await O.get('/new')
+  const r = await O.submit('/new', { type: 'reporter', name: 'Harbour Letter' })
+  rproj = r.at
+  expect(/^\/olga[\w-]*\/harbour-letter$/.test(rproj) && has(r, 'What is the newsletter about, and who will read it?') && has(r, 'Describe the newsletter'), `ended at ${r.at}`)
+  for (const part of ['/editions">Editions', '/stories">Stories', '/brief">Brief', '/settings">Settings']) expect(has(r, `${rproj}${part}`), `the sidebar has no ${part}`)
+  expect(!has(r, `${rproj}/library`) && !has(r, 'Add files'), 'Researcher\'s parts show on a Reporter project')
+  { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); rpid = main.prepare("SELECT public_id FROM projects WHERE slug = 'harbour-letter'").get().public_id; main.close() }
+  const first = await O.submit(`${rproj}/send`, { text: 'A weekly letter about life on the quays, for the harbour board.' })
+  expect(/\/chat\/\d+#end$/.test(first.at) && has(first, 'Who reads it, and how often should it come out?'), `first answer: ${first.at}`)
+  rconv = first.at.replace('#end', '')
+  const b = lastCall()
+  expect(b.system[1].text.startsWith('You are the newsletter assistant in Reporter') && b.tools.some(t => t.name === 'write_edition') && b.tools.some(t => t.type === 'web_search_20250305'), 'not Reporter\'s prompt and tools')
+})
+await step('Reporter: brief parts are saved, shown on the Brief page, and reach the agent with every message', async () => {
+  const r = await rdo('save_brief', { part: 'name', text: 'The Harbour Letter' })
+  expect(has(r, 'Saved the brief&#39;s name.') || has(r, "Saved the brief's name."), 'no step line for the brief')
+  await rdo('save_brief', { part: 'selection', text: 'Studies on work and health at the quays. A study that found no effect is welcome; say so plainly.' })
+  await rdo('save_brief', { part: 'selection', text: 'Studies on work and health at the quays, and local news. Null results are welcome.' })
+  const b = lastCall()
+  expect(b.messages.filter(m => m.role === 'user').at(-2).content.some(c => c.type === 'text' && c.text.includes('The brief as kept now') && c.text.includes('The Harbour Letter')), 'the brief did not reach the agent')
+  const page = await O.get(`${rproj}/brief`)
+  expect(page.status === 200 && has(page, 'The Harbour Letter') && has(page, 'and local news. Null results are welcome.') && !has(page, 'A study that found no effect is welcome') && has(page, 'Selection rules'), 'the brief page is wrong')
+  expect(!/<form[^>]*\/searches\//.test(page.html), 'the brief page has buttons')
+})
+let rsearch = []
+await step('Reporter: searches proposed; one approved and one declined in the page; a wrong one refused; the agent hears', async () => {
+  await rdo('propose_search', { label: 'PubMed: quay work', service: 'pubmed', query: 'quay workers health', why: 'Studies on work at the quays.' })
+  await rdo('propose_search', { label: 'Quay Gazette', service: 'feed', url: `${SITE}/reporter/feed.xml`, why: 'Local news.' })
+  await rdo('propose_search', { label: 'OpenAlex: harbours', service: 'openalex', query: 'harbour', why: 'Wider research.' })
+  const bad = await rdo('propose_search', { label: 'A feed without an address', service: 'feed', why: 'none' })
+  expect(has(bad, 'That did not work:') && has(bad, 'Could not propose the search.'), 'a feed without an address was not refused')
+  rsearch = [...bad.html.matchAll(new RegExp(`action="${rproj}/searches/(\\d+)/approve"`, 'g'))].map(m => m[1])
+  expect(rsearch.length === 3 && has(bad, 'PubMed: quay work') && has(bad, 'quay workers health'), `proposed searches on the page: ${rsearch}`)
+  await N.get('/account')
+  expect((await N.post(`${rproj}/searches/${rsearch[0]}/approve`, {})).status === 404, 'an outsider could approve')
+  await O.get(rconv)
+  await O.submit(`${rproj}/searches/${rsearch[0]}/approve`, {})
+  await O.get(rconv)
+  await O.submit(`${rproj}/searches/${rsearch[1]}/approve`, {})
+  await O.get(rconv)
+  const d = await O.submit(`${rproj}/searches/${rsearch[2]}/decline`, {})
+  expect(has(d, 'Approved by Olga') && has(d, 'Declined by Olga'), 'the decisions do not show')
+  const r = await rsay('Thanks.')
+  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /declined the proposed search "OpenAlex: harbours"/.test(c.text)), 'the agent did not hear of the decline')
+  const brief = await O.get(`${rproj}/brief`)
+  expect(has(brief, 'PubMed: quay work') && has(brief, 'Not in use: OpenAlex: harbours (declined)'), 'the brief page does not list the searches')
+})
+let rjob = ''
+await step('Reporter: the supply test runs, and its counts per search and per day come back into the conversation', async () => {
+  const r = await rdo('find_stories', { since: '2026-12-01', until: '2026-12-07', trial: true })
+  expect(has(r, 'Looked for stories from 1 to 7 December, to test the supply.'), 'no step line for the search')
+  let page
+  for (let i = 0; i < 100; i++) { page = await O.open(rconv); if (has(page, 'The search ended.')) break; await new Promise(x => setTimeout(x, 100)) }
+  expect(has(page, 'The search ended.'), 'the report did not come back')
+  rjob = page.html.match(new RegExp(`<a href="${rproj}/jobs/(\\d+)">Story search`))?.[1]
+  expect(rjob, 'the report does not link to its job')
+  const report = fake.calls.map(c => c.body).reverse().find(b => b.messages.at(-1).content.some?.(c => /^Reporter \(the app/.test(c.text || '')))
+  const detail = report?.messages.at(-1).content.find(c => /^The counts of this search/.test(c.text || ''))?.text || ''
+  expect(/"label":"PubMed: quay work"[^}]*"found":2/.test(detail) && /"label":"Quay Gazette"[^}]*"found":2/.test(detail) && /"date":"2026-12-02","found":1/.test(detail), `the counts the agent got: ${detail.slice(0, 300)}`)
+  const j = await O.get(`${rproj}/jobs/${rjob}`)
+  expect(has(j, 'Story search') && has(j, 'Searches, 1 to 7 December') && has(j, 'By day') && has(j, 'Quay Gazette') && /data-label="Found">2</.test(j.html), 'the job page does not show the counts')
+})
+await step('Reporter: the stories page lists them newest first, with source, date, link and the kept text behind a disclosure', async () => {
+  const r = await O.get(`${rproj}/stories`)
+  expect(r.status === 200 && has(r, '4 stories') && has(r, 'Night shifts on the quay and sleep') && has(r, 'Journal of Example Quays') && has(r, '<summary>Kept text</summary>'), 'the stories page is wrong')
+  expect(r.html.indexOf('Fish market opens a night hall') < r.html.indexOf('Night shifts on the quay'), 'not newest first')
+  expect(has(r, 'href="https://news.example.org/hall"'), 'no link to the original')
+  const used = await O.get(`${rproj}/stories?used=used`)
+  expect(has(used, 'None here.'), 'used stories before any edition is final')
+})
+let rpaper = 0, rpage = 0, rnull = 0, rnews = 0
+await step('Reporter: a page from the open web is kept through the polite fetcher', async () => {
+  const before = site.visits.length
+  const r = await rdo('keep_page', { url: `${SITE}/reporter/coverage` })
+  expect(has(r, 'Kept a page from the web.'), 'no step line for the page')
+  const v = site.visits.slice(before)
+  expect(v.some(x => x.url === '/reporter/coverage' && /casbs-researcher/.test(x.ua)), `not fetched by the polite fetcher: ${JSON.stringify(v.map(x => x.ua))}`)
+  const db = rdb()
+  const s = db.prepare("SELECT * FROM stories WHERE kind = 'page'").get()
+  rpaper = db.prepare("SELECT id FROM stories WHERE doi = '10.5555/quay.1'").get().id
+  rnull = db.prepare("SELECT id FROM stories WHERE doi = '10.5555/quay.2'").get().id
+  rnews = db.prepare("SELECT id FROM stories WHERE title = 'Fish market opens a night hall'").get().id
+  db.close()
+  expect(s && s.title === 'Dock workers on nights lose an hour of sleep' && s.source === 'The Example Daily' && s.date === '2026-12-03', `the page story: ${JSON.stringify(s)}`)
+  rpage = s.id
+})
+let rlink = ''
+await step('Reporter: an edition from a paper and its popular coverage, with the server\'s own link and source', async () => {
+  const r = await rdo('write_edition', { date: '2026-12-07', subject: 'Night shifts and sleep', opening: 'One study this week.', account: 'Four stories came in; one study fits the brief.',
+    sections: [{ title: 'Studies', items: [{ story: rpaper, headline: 'Night shifts cost dock workers an hour of sleep', summary: 'Forty dock workers were followed for six weeks.', lines: [{ label: 'Evidence', text: 'One cohort, forty people.' }],
+      coverage: [rpage], link: 'https://evil.example.org/', source: 'A made-up journal' }] }] })
+  expect(has(r, `href="${rproj}/editions/1">Wrote edition 1.</a>`), 'no step line for the edition')
+  const list = await O.get(`${rproj}/editions`)
+  expect(has(list, 'Edition 1') && has(list, 'Night shifts and sleep') && has(list, 'Draft'), 'the editions page is wrong')
+  const e = await O.get(`${rproj}/editions/1`)
+  expect(has(e, `<iframe class="edition-frame" src="${rproj}/editions/1/email"`) && has(e, 'sandbox="allow-popups') && has(e, 'Four stories came in') && has(e, 'Email it to me') && has(e, 'Mark as final'), 'the edition page is wrong')
+  const mail = await O.get(`${rproj}/editions/1/email`)
+  { const db = rdb(); rlink = db.prepare('SELECT url FROM stories WHERE id = ?').get(rpaper).url; db.close() }
+  expect(has(mail, `href="${rlink}"`) && has(mail, 'Journal of Example Quays') && has(mail, 'Night shifts cost dock workers an hour of sleep') && has(mail, 'Dock workers on nights lose an hour of sleep') && has(mail, 'The Example Daily') && has(mail, 'Evidence:'), 'the email lacks the story\'s own link, source or coverage')
+  expect(!has(mail, 'evil.example.org') && !has(mail, 'A made-up journal') && !has(mail, '<script'), 'the email took a link or a source from the model, or has a script')
+  const csp = mail.headers.get('content-security-policy')
+  expect(/default-src 'none'/.test(csp) && /frame-ancestors 'self'/.test(csp) && !/script-src/.test(csp) && /sandbox/.test(csp) && mail.headers.get('x-frame-options') === 'SAMEORIGIN', `the email's headers: ${csp}`)
+})
+await step('Reporter: "Email it to me" reaches only the signed-in person, from reporter@casbs.ola.cx, with both parts; then the hourly limit', async () => {
+  await O.get(`${rproj}/editions/1`)
+  const r = await O.submit(`${rproj}/editions/1/send`, {})
+  expect(has(r, 'Sent to owner@example.org.'), 'not sent')
+  expect(mailbox.got.length === 1, `${mailbox.got.length} requests to the mail service`)
+  const m = mailbox.got[0]
+  expect(m.auth === 'Bearer made-up-sendgrid-key' && m.path === '/v3/mail/send', 'wrong key or address')
+  expect(m.body.personalizations.length === 1 && m.body.personalizations[0].to.length === 1 && m.body.personalizations[0].to[0].email === 'owner@example.org' && !m.body.personalizations[0].cc && !m.body.personalizations[0].bcc, `recipients: ${JSON.stringify(m.body.personalizations)}`)
+  expect(m.body.from.email === 'reporter@casbs.ola.cx' && m.body.from.name === 'The Harbour Letter' && m.body.subject === 'Night shifts and sleep' && !/\[test\]/i.test(m.body.subject), `from or subject: ${JSON.stringify([m.body.from, m.body.subject])}`)
+  const [plain, rich] = m.body.content
+  expect(plain.type === 'text/plain' && plain.value.includes('Night shifts cost dock workers an hour of sleep') && plain.value.includes(rlink) && !plain.value.includes('<'), 'the plain part is wrong')
+  expect(rich.type === 'text/html' && rich.value.includes('Night shifts cost dock workers an hour of sleep') && !rich.value.includes('target="_blank"'), 'the HTML part is wrong')
+  expect((await N.post(`${rproj}/editions/1/send`, {})).status === 404, 'an outsider could send it')
+  for (let i = 1; i < 20; i++) { await O.get(`${rproj}/editions/1`); await O.post(`${rproj}/editions/1/send`, {}) }
+  await O.get(`${rproj}/editions/1`)
+  const over = await O.submit(`${rproj}/editions/1/send`, {})
+  expect(mailbox.got.length === 20 && has(over, 'in the last hour, the most there can be') && mailbox.got.every(g => g.body.personalizations[0].to[0].email === 'owner@example.org'), `${mailbox.got.length} sent; the 21st said: ${(over.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
+})
+await step('Reporter: after Mark as final its stories are used and refused; a story sent before Reporter is refused too', async () => {
+  await O.get(`${rproj}/editions/1`)
+  const f = await O.submit(`${rproj}/editions/1/final`, {})
+  expect(has(f, 'Edition 1 is final.') && has(f, 'Final, marked by Olga') && !has(f, 'Mark as final</button>'), 'not final')
+  const again = await rdo('write_edition', { date: '2026-12-08', subject: 'Again', account: 'x', sections: [{ title: 'Studies', items: [{ story: rpaper, headline: 'Again', summary: 'Again.' }] }] })
+  expect(has(again, 'That did not work:') && has(again, 'was used before: it was in edition 1'), 'a used story was not refused')
+  await rdo('record_sent', { stories: [{ title: 'Harbour noise and blood pressure', doi: 'https://doi.org/10.5555/QUAY.2' }] })
+  const sent = await rdo('write_edition', { date: '2026-12-08', subject: 'Noise', account: 'x', sections: [{ title: 'Studies', items: [{ story: rnull, headline: 'Noise', summary: 'No effect.' }] }] })
+  expect(has(sent, 'was used before: it was sent before Reporter'), 'a story sent before was not refused')
+  const used = await O.get(`${rproj}/stories?used=used`)
+  expect(has(used, 'Night shifts on the quay and sleep') && has(used, `href="${rproj}/editions/1">edition 1</a>`) && has(used, 'Sent before Reporter'), 'the used stories do not show')
+})
+await step('Reporter: a design change redraws the draft (not the final edition); a bad template is refused', async () => {
+  const w = await rdo('write_edition', { date: '2026-12-08', subject: 'The night hall', account: 'One local story.', sections: [{ title: 'Local news', items: [{ story: rnews, headline: 'The fish market opens a night hall', summary: 'Late boats can now sell their catch.' }] }] })
+  expect(has(w, 'Wrote edition 2.'), 'edition 2 not written')
+  const d = await rdo('change_design', { brief: 'Georgia for everything, section titles in deep green.' })
+  expect(has(d, 'Changed the design.'), 'no step line for the design')
+  const two = await O.get(`${rproj}/editions/2/email`), one = await O.get(`${rproj}/editions/1/email`)
+  expect(has(two, 'Designed by the stand-in') && has(two, 'The fish market opens a night hall') && !has(one, 'Designed by the stand-in'), 'the draft was not redrawn, or the final edition was')
+  const designer = fake.calls.map(c => c.body).reverse().find(b => b.system[1].text.startsWith('You design HTML email templates'))
+  expect(designer && !designer.tools && designer.messages[0].content[0].text.includes('Georgia for everything'), 'the designer was not asked with its own prompt')
+  const bad = await rdo('change_design', { brief: 'A bad one.' })
+  expect(has(bad, 'The design was not changed.') && has(bad, 'the designer&#39;s template was refused: no scripts') || has(bad, "the designer's template was refused: no scripts"), 'a bad template was not refused')
+  const still = await O.get(`${rproj}/editions/2/email`)
+  { const db = rdb(); expect(db.prepare('SELECT count(*) AS n FROM designs').get().n === 1, 'the bad design was kept'); db.close() }
+  expect(has(still, 'Designed by the stand-in'), 'the draft changed after a refused design')
+  { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); const n = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'design'").get().n; main.close(); expect(n === 2, `${n} design calls metered`) }
+})
+await step('Reporter: an outsider gets 404 everywhere; each type\'s own parts answer 404 on the other type', async () => {
+  await N.get('/account')
+  for (const u of ['', '/editions', '/editions/1', '/editions/1/email', '/stories', '/brief', '/settings', `/jobs/${rjob}`, rconv.slice(rproj.length)]) {
+    const x = await N.get(rproj + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`)
+  }
+  for (const u of ['/editions/2/final', '/send']) { const x = await N.post(rproj + u, { text: 'x' }); expect(x.status === 404, `outsider POST ${u}: ${x.status}`) }
+  for (const u of ['/library', '/library/1', '/outputs', '/decisions']) { const x = await O.get(rproj + u); expect(x.status === 404, `Reporter ${u} answered ${x.status}`) }
+  await O.get(`${rproj}/settings`)
+  for (const u of ['/settings/steps', `${rconv.slice(rproj.length)}/sources`, '/plan/sign', `/sources/${rsearch[0]}/approve`]) { const x = await O.post(rproj + u, {}); expect(x.status === 404, `Reporter POST ${u} answered ${x.status}`) }
+  for (const u of ['/editions', '/stories', '/brief']) { const x = await O.get(proj + u); expect(x.status === 404, `Researcher ${u} answered ${x.status}`) }
+  await O.get(proj)
+  expect((await O.post(`${proj}/searches/1/approve`, {})).status === 404, 'a Reporter route answered on a Researcher project')
+  const s = await O.get(`${rproj}/settings`)
+  expect(has(s, 'Claude for this project') && !has(s, 'Which model does each step') && has(s, 'the brief, the searches'), 'the Reporter settings page is wrong')
+})
+
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })
@@ -1648,6 +1834,7 @@ fake.close()
 site.close()
 guard.close()
 inkling.close()
+mailbox.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 if (failed) { console.log(`\n${failed} failed. Server log:\n${serverLog}`); process.exit(1) }
 console.log('\nall steps passed')

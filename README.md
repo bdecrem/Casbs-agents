@@ -2,7 +2,7 @@
 
 The site's name is **The Workshop** (Luke, 2026-12-16). The repo, the settings (`CASBS_AGENTS_*`), cookies and file names keep the older name, CASBS Agents.
 
-A web app for fellows of the Center for Advanced Study in the Behavioral Sciences (CASBS) at Stanford: one account, several agent apps inside. The first app will be **Researcher** (a fellow sets up a research assistant over their own sources), the second **Fact Checker**. Neither is open yet. This version is the landing page, accounts, teams and the server they will sit on.
+A web app for fellows of the Center for Advanced Study in the Behavioral Sciences (CASBS) at Stanford: one account, several agent apps inside, each a type of project. **Researcher** sets up a research assistant over a fellow's sources (`docs/RESEARCHER.md`). **Reporter** makes an email newsletter in one conversation, up to a designed edition a person reads on the site and can email to themselves (`docs/REPORTER.md`). **Fact Checker** can be started but is not built yet.
 
 Made by Bart Decrem and Luke Miratrix, CASBS fellows 2026-27. Not an official CASBS or Stanford service.
 
@@ -41,6 +41,9 @@ All from the environment. The server stops at start when a required one is missi
 | `CASBS_AGENTS_BROWSER_GAP_S` | `30` | The least time between two articles on one site, at least 30 (Emerald is held to 120). Only checks set it lower. |
 | `CASBS_AGENTS_INKLING_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Inkling 2 Mini, for reading each source, analysis, and charts and pages when a project chooses it. |
 | `CASBS_AGENTS_INKLING_KEY_FILE` | none | Path to the file holding Inkling's key, read at each call. Never the key itself. Without it, jobs on Inkling are refused in plain words. |
+| `CASBS_AGENTS_SENDGRID_KEY_FILE` | none | Path to the file holding the SendGrid key, read at each send, never logged or shown. Without it Reporter's "Email it to me" says email is not set up; everything else works. |
+| `CASBS_AGENTS_MAIL_FROM` | `reporter@casbs.ola.cx` | The address Reporter's emails come from; the from-name is the newsletter's name. |
+| `CASBS_AGENTS_MAIL_URL` | SendGrid's v3 mail send | Only for checks: `check/flow.mjs` and `check/shots.mjs` point it at a stand-in mail service. |
 | `CASBS_AGENTS_APPROVAL_TOKENS` | `50000000` | A job estimated above this many Claude tokens waits for an owner. Checks set it low. |
 
 ## Admin commands
@@ -52,18 +55,18 @@ node server.mjs users                       # the accounts: email, name, fellows
 node server.mjs reset-password <email>      # prints a one-time link to set a new password, valid for an hour
 ```
 
-The app sends no email yet. A forgotten password is handled by running `reset-password` and sending the person the link; an invitation link is copied by the team owner and sent by them.
+The app sends one kind of email: a Reporter edition to the person who asks for it ("Email it to me", at most 20 an hour). A forgotten password is handled by running `reset-password` and sending the person the link; an invitation link is copied by the team owner and sent by them.
 
 ## Checks
 
 ```
 node check/flow.mjs              # walks the whole app over HTTP on a temporary server; exit 0 only if every step passed
-node --no-warnings check/fideaux.mjs   # a Reporter project gets a paper through lib/fideaux.mjs
+node --no-warnings check/fideaux.mjs   # a Reporter project gets a paper, runs story searches and keeps a web page through lib/fideaux.mjs
 node check/shots.mjs <dir>       # screenshots of every page, signed out and in, at 1440 and 390 wide
 node check/assets.mjs            # remakes public/og.png from public/og/og.html, and favicon.ico
 ```
 
-`flow.mjs` needs nothing but Node; it and `shots.mjs` run the assistant against a stand-in for Claude (`check/fake-claude.mjs`), never the real API. `shots.mjs` and `assets.mjs` need Playwright, which is not a dependency here: they load it from the folder in `PLAYWRIGHT` (default `../hilma`, which has it installed).
+`flow.mjs` walks Researcher and then Reporter (brief, searches, supply test, an edition, the design, email to oneself, Mark as final) against stand-ins for PubMed, a feed, a web page and the mail service (`check/reporter-site.mjs`). It needs nothing but Node; it and `shots.mjs` run the assistant against a stand-in for Claude (`check/fake-claude.mjs`), never the real API. `shots.mjs` and `assets.mjs` need Playwright, which is not a dependency here: they load it from the folder in `PLAYWRIGHT` (default `../hilma`, which has it installed).
 
 ## Layout
 

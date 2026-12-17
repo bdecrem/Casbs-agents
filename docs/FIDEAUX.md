@@ -99,6 +99,14 @@ Each search has a short label ("PubMed: malaria vaccines"), which is how reports
 
 A story is new when the run is the first to find it, so a second run over an overlapping window counts what is already known as not new.
 
+### One page from the open web
+
+*Added Dec 17, 2026, for Reporter.* Bart's example pairs half the papers with their popular coverage and adds "an open web search each run". The agent finds such a page with its own web search; to use it, Fideaux first keeps the page as a story, so that the writing is still only from kept text.
+
+- Give it one address. It fetches that one page through the same polite fetcher as everything else (robots.txt, the delay per site, a refusal or a check for robots stops it, public addresses only). It never changes how it looks to a site, never answers a check and never signs in.
+- It keeps the page's title, its outlet, its date and its authors where the page states them (its meta tags, its JSON-LD, a `<time>` element; the outlet falls back to the site's name), and its readable text, without scripts, navigation and forms, as the story's text, at most 30,000 characters. A story of kind `page`, found by no run.
+- One story per address: a page kept before is not fetched again. A page with almost no text, or something that is not a web page, is refused with the reason.
+
 ### How politely
 
 - PubMed is asked at most about three times a second, its limit without an API key; OpenAlex at most five times a second. Each sends the same contact details as the paper search.
@@ -114,7 +122,7 @@ A story is new when the run is the first to find it, so a second run over an ove
 
 ### For the next developer
 
-The engine is `lib/research/stories.mjs`; a project type reaches it through `lib/fideaux.mjs`: `STORY_SERVICES` (what each service needs), `checkStorySearch(search)` (what is wrong with one search, in plain words, or null), `startStorySearch({ store, project, user, cid, searches, since, until, title })` (a job of kind `stories` on the web lane; a conversation is not required), and to read back `storiesOfRun(store, job)`, `storiesIn(store, { since, until })` and `storyCounts(store, job)`. The door has no agent tools or prompt text for it; the type that uses it writes its own. `node --no-warnings check/fideaux.mjs` runs two story searches with stand-ins for every service.
+The engine is `lib/research/stories.mjs`; a project type reaches it through `lib/fideaux.mjs`: `STORY_SERVICES` (what each service needs), `checkStorySearch(search)` (what is wrong with one search, in plain words, or null), `startStorySearch({ store, project, user, cid, searches, since, until, title })` (a job of kind `stories` on the web lane; a conversation is not required), and to read back `storiesOfRun(store, job)`, `storiesIn(store, { since, until })` and `storyCounts(store, job)`. `keepPage({ store, url })` keeps one page (`PageNotKept` carries the reason when it does not; `PAGE_LIMITS`). The door has no agent tools or prompt text for it; the type that uses it writes its own. `node --no-warnings check/fideaux.mjs` runs two story searches with stand-ins for every service, and keeps one page.
 
 ## Open question
 
