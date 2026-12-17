@@ -1977,6 +1977,9 @@ await step('the apps\' data (lib/api.mjs): members read it, an outsider gets 404
   const t = JSON.parse((await M.get(`/api/p${proj}/chat/${c}`)).html)
   expect(Array.isArray(t.items) && t.items.some(i => i.t === 'person'), 'the conversation has no messages')
   for (const u of [`/api/p${proj}`, `/api/p${proj}/chat/${c}`]) { const x = await N.get(u); expect(x.status === 404, `outsider ${u}: ${x.status}`) }
+  const all = await Promise.all(info.conversations.map(async k => JSON.parse((await M.get(`/api/p${proj}/chat/${k.id}`)).html).items))
+  const charts = all.flat().filter(i => i.t === 'made' && i.kind === 'chart')
+  expect(charts.length && charts.every(i => i.svg.startsWith('<svg') && i.svgNarrow.startsWith('<svg')), 'no chart, drawn, in the conversations')
   const out = JSON.parse((await N.get('/api/me')).html)
   expect(!out.projects.some(p => p.path === proj), 'an outsider\'s /api/me lists the project')
   const page = await (await fetch(`${ORIGIN}${proj}/library`, { headers: { Cookie: O.cookie(), 'User-Agent': 'Workshop TheWorkshopApp/0.1' } })).text()
