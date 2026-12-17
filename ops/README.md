@@ -13,6 +13,6 @@
   waiting the same way since Dec 1. If `launchctl print gui/$(id -u)/cx.casbs-agents.backup` says "running" for
   more than a minute, that question is on the screen again.
 - Reporter's email (Dec 17, 2026): `CASBS_AGENTS_SENDGRID_KEY_FILE` (a file holding the SendGrid key, chmod 600) and,
-  if the sender differs, `CASBS_AGENTS_MAIL_FROM` (default `reporter@casbs.ola.cx`) in `~/.casbs-agents.env`. Without
+  if the sender differs, `CASBS_AGENTS_MAIL_FROM` (default `reporter@ola.cx`) in `~/.casbs-agents.env`. Without
   the key file, "Email it to me" says email is not set up. The sending domain must be verified in SendGrid first.
 - Bringing it back on a new computer: `docs/recovery.md` in the hilma repo, also on the backup drive. Tried Dec 15, 2026.

@@ -42,7 +42,7 @@ All from the environment. The server stops at start when a required one is missi
 | `CASBS_AGENTS_INKLING_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Inkling 2 Mini, for reading each source, analysis, and charts and pages when a project chooses it. |
 | `CASBS_AGENTS_INKLING_KEY_FILE` | none | Path to the file holding Inkling's key, read at each call. Never the key itself. Without it, jobs on Inkling are refused in plain words. |
 | `CASBS_AGENTS_SENDGRID_KEY_FILE` | none | Path to the file holding the SendGrid key, read at each send, never logged or shown. Without it Reporter's "Email it to me" says email is not set up; everything else works. |
-| `CASBS_AGENTS_MAIL_FROM` | `reporter@casbs.ola.cx` | The address Reporter's emails come from; the from-name is the newsletter's name. |
+| `CASBS_AGENTS_MAIL_FROM` | `reporter@ola.cx` | The address Reporter's emails come from; the from-name is the newsletter's name. |
 | `CASBS_AGENTS_MAIL_URL` | SendGrid's v3 mail send | Only for checks: `check/flow.mjs` and `check/shots.mjs` point it at a stand-in mail service. |
 | `CASBS_AGENTS_APPROVAL_TOKENS` | `50000000` | A job estimated above this many Claude tokens waits for an owner. Checks set it low. |
 

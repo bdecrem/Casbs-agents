@@ -861,3 +861,30 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
 .brief-part p { max-width: 68ch; margin: 0 0 10px; }
 .brief-part p.muted { font-size: 14px; }
 .brief-out { font-size: 15px; }
+
+/* ---- Reporter: the designs to choose from, side by side where they were made in the conversation. Each preview is
+   the email itself, drawn at 600 wide and shown at half size; on a phone one design at a time, drawn at 1.6 times the
+   strip's width (the email's own phone layout below 600) and shown at 0.625, so the whole look fits at any width. The strip scrolls sideways with snap points (the one place a phone may slide sideways, check/shots.mjs) */
+.concepts { margin-top: 4px; }
+.concept-strip { list-style: none; margin: 0; padding: 0 0 12px; display: grid; grid-auto-flow: column; grid-auto-columns: 300px; gap: 24px;
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+.concept { scroll-snap-align: start; min-width: 0; display: flex; flex-direction: column; }
+.concept-view { position: relative; height: 440px; overflow: hidden; border-radius: 6px; background: #ffffff; box-shadow: inset 0 0 0 1px var(--rule); }
+.concept-view iframe { display: block; width: 600px; height: 880px; border: 0; transform: scale(.5); transform-origin: 0 0; pointer-events: none; }
+.concept-open { position: absolute; inset: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--rule); }
+.concept.chosen .concept-open { box-shadow: inset 0 0 0 3px var(--ink); }
+.concept-name { font-size: 17px; line-height: 1.3; margin: 14px 0 4px; }
+.concept-name a { color: var(--ink); }
+.concept-line { margin: 0 0 14px; font-size: 15px; color: var(--soft); flex: 1; }
+.concept form { margin: 0; }
+.concept-chosen { margin: 0; min-height: 36px; display: flex; align-items: center; font-size: 15px; font-weight: 600; }
+.concept-nav { display: flex; align-items: center; gap: 12px; margin: 4px 0 0; }
+.concept-nav[hidden] { display: none; }
+.concept-at { min-width: 7em; text-align: center; font-size: 14px; color: var(--soft); }
+.concept-page-line { margin: -20px 0 6px; font-size: 17px; max-width: 68ch; }
+@media (max-width: 700px) {
+  .concept-strip { grid-auto-columns: 100%; gap: 16px; }
+  .concept-view { height: 480px; }
+  .concept-view iframe { width: 160%; height: 160%; transform: scale(.625); }
+  .concept-nav { justify-content: space-between; }
+}

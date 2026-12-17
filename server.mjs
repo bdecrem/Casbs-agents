@@ -420,6 +420,7 @@ route('GET', '/robots.txt', ctx => sendText(ctx.res, 200, 'User-agent: *\nDisall
 route('GET', '/favicon.ico', ctx => sendStatic(ctx.req, ctx.res, 'favicon.ico') || page(ctx, 404, views.notFound(ctx)))
 // phones ask for these at the top of the site, whatever the page's links say
 for (const name of ['apple-touch-icon.png', 'apple-touch-icon-precomposed.png']) route('GET', `/${name}`, ctx => sendStatic(ctx.req, ctx.res, 'apple-touch-icon.png') || page(ctx, 404, views.notFound(ctx)))
+route('GET', '/logo/:file', reporterRoutes.logo)        // a Reporter design's logo, public: email programs fetch it
 route('GET', '/static/(?<file>.+)', ctx => sendStatic(ctx.req, ctx.res, decodeURIComponent(ctx.params.file)) || page(ctx, 404, views.notFound(ctx)))
 
 // -- Researcher. A project lives at /<owner's handle>/<slug> (docs/RESEARCHER.md, "Addresses"); these routes are
@@ -432,7 +433,7 @@ const REVIEWER_PATHS = /^(|settings(\/[\w-]+)?|members|members\/remove|leave|ren
 // the parts of a project only some types have (a type, or a list of them) (the first word after the project's address); another type's project answers
 // 404 there, as for a project that does not exist
 const ONLY = { library: ['researcher', 'reviewer'], decisions: 'researcher', outputs: 'researcher', uploads: ['researcher', 'reviewer'], upload: 'researcher', keys: ['researcher', 'reviewer'],
-  plan: 'researcher', sources: 'researcher', editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter',
+  plan: 'researcher', sources: 'researcher', editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: 'reporter',
   paper: 'reviewer', refs: 'reviewer', 'refs.bib': 'reviewer', fetch: 'reviewer', cites: 'reviewer', checks: 'reviewer', 'result.csv': 'reviewer' }
 const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && ['sources', 'upload', 'uploads'].includes(rest[2]) ? 'researcher' : rest.join('/') === 'settings/steps' ? 'researcher' : null)
 // the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
@@ -489,7 +490,7 @@ function projectPage(ctx, p, conv, status = 200, extra = {}) {
   if (p.type === 'reporter') {
     const m = /^help:([a-z]+)$/.exec(String(ctx.url.searchParams.get('open') || ''))
     const help = m && helpText(m[1]) !== null ? { title: HELP[m[1]], text: helpText(m[1]) } : null
-    return page(ctx, status, repv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [],
+    return page(ctx, status, repv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], ...reporterRoutes.designsIn(store, conv),
       connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, running: jobsView(p).some(j => ['waiting', 'queued', 'running'].includes(j.status)), help, ...extra }))
   }
   if (conv) extra = { open: openOf(ctx, p, store), ...extra }
