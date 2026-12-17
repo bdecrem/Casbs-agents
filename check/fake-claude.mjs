@@ -84,6 +84,9 @@ export async function startFakeClaude() {
     if (/^You (read the reference list|find the citing sentences|check whether a cited paper)/.test(system2)) {
       const first = msgs[0].content.filter(b => b.type === 'text').map(b => b.text).join('\n')
       out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeReview(system2, first, msgs.length > 1) })
+    } else if (system2.startsWith('You code one')) {
+      const userText = msgs[0].content.filter(b => b.type === 'text').map(b => b.text).join('\n')
+      out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeCoding(body.tools.find(t => t.name === 'answer'), userText, msgs.length > 1) })
     } else if (isReporter(system2)) out.push(...fakeReporter(msgs, result))
     else if (isDesigner(system2)) out.push(...fakeDesigner(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
     else if (isDirector(system2)) out.push(...fakeDirector(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
@@ -94,7 +97,9 @@ export async function startFakeClaude() {
     } else if (result) {
       const prev = msgs[msgs.length - 2].content.find(b => b.type === 'tool_use')
       let text = 'Done. What would you like to do next?'
-      if (prev?.name === 'search_library') {
+      const saidLast = msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).reverse().find(b => b.type === 'text' && /^[^:\n]{1,100}: /.test(b.text))?.text || ''
+      if (/^[^:\n]{1,100}: do \w+ /.test(saidLast) && !/^Researcher \(the app/.test(saidLast)) text = result.is_error ? `That did not work: ${result.content}` : `Done (${prev?.name}): ${String(result.content).slice(0, 400)}`
+      else if (prev?.name === 'search_library') {
         const r = JSON.parse(result.content)
         const h = r.hits?.[0]
         text = h ? `The library has it: "${h.snippet.split(' ').slice(2, 8).join(' ')}" [p. ${h.page}](doc:${h.doc_id}#${h.page}). And "words that are on no page at all" [p. 1](doc:${h.doc_id}#1).`
@@ -125,7 +130,9 @@ export async function startFakeClaude() {
       const said = msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).reverse().find(b => b.type === 'text' && /^[^:\n]{1,100}: /.test(b.text))?.text || ''
       const tool = (name, input) => out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, name, input })
       const online = said.match(/find online (\S+)/i), collect = said.match(/collect (\d+)/i)
-      if (/write slowly/i.test(said)) { slow = true; out.push({ type: 'text', text: Array.from({ length: 8 }, (_, k) => `Sentence ${k + 1} of a long answer, written slowly.`).join(' ') }) }
+      const doIt = /^[^:\n]{1,100}: do (\w+) (\{[\s\S]*\})\s*$/.exec(said)
+      if (doIt) tool(doIt[1], JSON.parse(doIt[2]))
+      else if (/write slowly/i.test(said)) { slow = true; out.push({ type: 'text', text: Array.from({ length: 8 }, (_, k) => `Sentence ${k + 1} of a long answer, written slowly.`).join(' ') }) }
       else if (/^Researcher \(the app/.test(said)) out.push({ type: 'text', text: `The collection ended. ${said.slice(said.indexOf(':') + 2, said.indexOf(':') + 120)}` })
       else if (online) {
         out.push({ type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: 'harbour wage records' } })
@@ -200,6 +207,26 @@ export function fakeReading(system, text) {
   const words = first.split(' ').slice(0, 9).join(' ')
   return { name: 'submit', input: { relevant: words ? 'yes' : 'no', summary: `It says: ${words}.`, note: '',
     findings: words ? [{ point: 'What the first page says.', quote: words, page: 1 }, { point: 'A point made up.', quote: 'words that are on no page at all here', page: 1 }] : [] } }
+}
+
+// what the stand-in answers to a coding call (lib/coding/): each field's value is read from a "<field>=<value>" in the
+// row's text, null when there is none; the quote is the line it stands on, except for a field whose line also says
+// "misquote", whose quote is words the document does not have. The first answer of a row that says "badly shaped" leaves
+// out a field, so the app must send it back once.
+export function fakeCoding(tool, text, retry) {
+  const fields = Object.keys(tool.input_schema.properties).filter(k => k !== 'note')
+  const lines = text.split('\n')
+  const input = { note: '' }
+  for (const f of fields) {
+    const line = lines.find(l => new RegExp(`\\b${f}=`).test(l))
+    const raw = line ? line.match(new RegExp(`\\b${f}=([\\w.-]+)`))[1] : null
+    const number = [].concat(tool.input_schema.properties[f].properties.value.type).includes('number')
+    const value = raw === null ? null : number ? Number(raw) : raw
+    const page = Number((text.slice(0, text.indexOf(line ?? '\u0000')).match(/\[page (\d+)\]/g) || ['[page 1]']).at(-1).match(/\d+/)[0])
+    input[f] = { value, ...(tool.input_schema.properties[f].properties.quote ? { quote: value === null ? '' : /misquote/.test(line) ? 'words this document never had in it' : line.trim(), page } : {}) }
+  }
+  if (!retry && /badly shaped/.test(text)) delete input[fields[0]]
+  return { name: 'answer', input }
 }
 
 // what the stand-in answers to the Reviewer (lib/reviewer/citations.mjs) for the made-up paper of the checks. The first

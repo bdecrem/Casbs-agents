@@ -33,6 +33,7 @@ import { connected } from './lib/research/claude.mjs'
 import { busy, answers, startAnswer, endAnswer } from './lib/research/busy.mjs'
 import * as parts from './lib/research/parts.mjs'
 import * as jobs from './lib/jobs.mjs'
+import * as coding from './lib/coding/index.mjs'
 import { runCollection } from './lib/research/collect.mjs'
 import * as fideaux from './lib/fideaux.mjs'
 import * as keys from './lib/keys.mjs'
@@ -682,9 +683,24 @@ route('POST', `${B}/sources/:sid/(?<act>approve|decline)`, ctx => {
   if (!s) throw new HttpError(404, 'not found')
   const approve = ctx.params.act === 'approve'
   if (approve && s.kind === 'key') throw new HttpError(404, 'not found')     // a key is added with its own form
+  if (approve && s.kind === 'fetch') throw new HttpError(404, 'not found')   // a list of addresses is approved site by site
   const back = s.conversation_id ? `${p.path}/chat/${s.conversation_id}#source-${s.id}` : p.path
   if (!store.decideProposal(s.id, approve, ctx.user.name)) return done(ctx, back, `${s.title} was already ${s.status}.`)
   store.addNote(`${ctx.user.name} ${approve ? 'approved' : 'declined'} the proposed source "${s.title}" (id ${s.id}).`)
+  redirect(ctx.res, back)
+}, { signedIn: true })
+// a list of addresses, approved site by site: the ticked sites (fields site<k>=<origin>); none ticked changes nothing
+route('POST', `${B}/sources/:sid/sites`, ctx => {
+  const p = projectOf(ctx)
+  const store = storeFor(p.public_id)
+  const s = store.proposal(ctx.params.sid)
+  if (!s || s.kind !== 'fetch') throw new HttpError(404, 'not found')
+  const back = s.conversation_id ? `${p.path}/chat/${s.conversation_id}#source-${s.id}` : p.path
+  if (s.status !== 'proposed') return done(ctx, back, `${s.title} was already ${s.status}.`)
+  const picked = Object.entries(ctx.form).filter(([k]) => /^site\d+$/.test(k)).map(([, v]) => String(v))
+  const r = fideaux.approveSites({ store, proposal: s.id, sites: picked, by: ctx.user.name })
+  if (!r.approved.length) return done(ctx, back, 'Tick the sites you want first.')
+  store.addNote(`${ctx.user.name} approved ${r.approved.length} of the sites of "${s.title}" (id ${s.id}): ${r.approved.join(', ')}${r.left.length ? `; not approved: ${r.left.join(', ')}` : ''}.`)
   redirect(ctx.res, back)
 }, { signedIn: true })
 // the sources ticked in a conversation's table, approved together (fields s<id>=1); what was left is told to the agent
@@ -751,7 +767,7 @@ route('GET', `${B}/library`, ctx => {
   const store = storeFor(p.public_id)
   const q = String(ctx.url.searchParams.get('q') || '').slice(0, 200)
   page(ctx, 200, rv.library({ ...view(ctx), project: p, docs: store.documents(), uploads: store.uploads(), q, results: q ? store.search(q, 50) : null, counts: store.counts(),
-    jobNos: new Map(jobs.jobsOf(p.id, 1000).map(j => [j.id, `${j.kind === 'papers' ? 'paper search' : 'collection'} ${j.n}`])) }))
+    jobNos: new Map(jobs.jobsOf(p.id, 1000).map(j => [j.id, `${j.kind === 'papers' ? 'paper search' : j.kind === 'fetchlist' ? 'fetching from a list' : j.kind === 'code' ? 'coding' : 'collection'} ${j.n}`])) }))
 }, { signedIn: true })
 route('GET', `${B}/library/:doc`, ctx => {
   const p = projectOf(ctx)
@@ -783,16 +799,20 @@ route('GET', `${B}/jobs/:n`, ctx => {
   page(ctx, 200, rv.job({ ...view(ctx), project: p, job: withLine(j), items: j.kind === 'papers' ? [] : store.items(j.id),
     results: j.kind === 'read' ? rv.readingResults(p.path, j, store.readings(j.id))
       : j.kind === 'papers' ? rv.paperResults(p.path, j, store.paperFinds(j.id))
-      : j.kind === 'stories' ? repv.storyResults(fideaux.storyCounts(store, j), JSON.parse(j.spec)) : null }))
+      : j.kind === 'stories' ? repv.storyResults(fideaux.storyCounts(store, j), JSON.parse(j.spec))
+      : j.kind === 'fetchlist' ? rv.fetchResults(p.path, j, store.fetchFinds(j.id), fideaux.FETCH_OUTCOME)
+      : j.kind === 'code' ? rv.codingResults(p.path, j, coding.setOf(store, JSON.parse(j.spec).set), store.codingAnswers(JSON.parse(j.spec).set), coding.comparisonsOf(store, JSON.parse(j.spec).set)) : null }))
 }, { signedIn: true })
 route('GET', `${B}/jobs/:n/results.csv`, ctx => {
   const p = projectOf(ctx)
   const j = jobOf(ctx, p)
-  if (!['read', 'papers'].includes(j.kind)) throw new HttpError(404, 'not found')
+  if (!['read', 'papers', 'code', 'fetchlist'].includes(j.kind)) throw new HttpError(404, 'not found')
   const store = storeFor(p.public_id)
-  const body = Buffer.from('\ufeff' + (j.kind === 'read' ? rv.readingCsv(store.readings(j.id)) : fideaux.papersCsv(store.paperFinds(j.id))))
+  const set = j.kind === 'code' ? coding.setOf(store, JSON.parse(j.spec).set) : null
+  if (j.kind === 'code' && !set) throw new HttpError(404, 'not found')
+  const body = Buffer.from('\ufeff' + (j.kind === 'read' ? rv.readingCsv(store.readings(j.id)) : j.kind === 'code' ? coding.codingCsv(store, set) : j.kind === 'fetchlist' ? fideaux.fetchCsv(store.fetchFinds(j.id)) : fideaux.papersCsv(store.paperFinds(j.id))))
   ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store',
-    'Content-Disposition': `attachment; filename="${p.slug}-${j.kind === 'read' ? 'reading' : 'papers'}-${j.n}.csv"` })
+    'Content-Disposition': `attachment; filename="${p.slug}-${{ read: 'reading', code: 'coding', fetchlist: 'addresses' }[j.kind] || 'papers'}-${j.n}.csv"` })
   ctx.res.end(body)
 }, { signedIn: true })
 // a paper search's rows as a bibliography file (lib/bib.mjs through lib/fideaux.mjs)
@@ -1040,6 +1060,7 @@ server.headersTimeout = 30e3
 server.requestTimeout = 15 * 60e3     // an upload of many PDFs can take minutes
 jobs.registerRunner('collect', runCollection)
 fideaux.register()
+coding.register()
 registerReviewer()
 setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3600e3).unref()
 parts.sweep()

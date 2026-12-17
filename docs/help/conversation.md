@@ -2,7 +2,11 @@ This is where you work with the assistant. Say what you want to find out, and it
 
 **How a project goes.** You and the assistant agree on a question and a plan. It proposes sources; you tick the ones to use and approve them. It collects and reads them, then answers with quotes you can check, and makes tables, charts and documents.
 
-**Approving things.** Sources, plans and paper searches wait for a person to approve them. The assistant collects and runs nothing until someone on the project says yes.
+**Approving things.** Sources, plans, paper searches and codings wait for a person to approve them. The assistant collects and runs nothing until someone on the project says yes.
+
+**Coding documents.** When you want the same questions answered for many documents or rows of a sheet, ask the assistant to code them. It proposes the instruction and the answer's fields (a label from a list, a number, yes or no, a few words), and what it will cost. Approving runs a trial on the first 15; after you have looked at it, the assistant proposes the rest for a second approval.
+
+**Fetching a list of addresses.** When you have many web addresses of documents (in a column of a sheet, for example), ask the assistant to fetch them. The proposal lists the sites with a check box each; tick the ones you trust and approve. Only those sites are fetched, each address once.
 
 **Checking a quote.** Click a quote or a page number to open that page beside the conversation, with the words marked.
 

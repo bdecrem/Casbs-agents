@@ -348,6 +348,55 @@ for (const width of [1440, 390]) {
   await shot(a, `95-reviewer-result${w}`)
   await shot(a, `96-reviewer-help${w}`, `/help/reviewer?from=${vbase}`)
 
+  // Coding documents: a proposed coding with its approve button, then the trial's answers on the job page and in the conversation
+  await fill(a, '/new', { name: 'Harbour statutes' }, 'Start project')
+  const cbase = new URL(a.url()).pathname.replace(/\/chat\/\d+$/, '')
+  const AREAS = ['labour', 'tax', 'trade']
+  const statutes = Array.from({ length: 5 }, (_, i) => {
+    const f = path.join(dir, `statute-${i + 1}.pdf`)
+    fs.writeFileSync(f, tinyPdf([`Statute ${i + 1} of the Harbour Code.`, `Section 1. The harbour court=${i % 2 ? 'no' : 'yes'} hears disputes under it.`,
+      `Section 2. A breach is punished by a fine=${(i + 1) * 20} shillings at most.${i === 2 ? ' misquote' : ''}`, ...(i === 3 ? [] : [`Section 3. It concerns area=${AREAS[i % 3]} on the quays.`])]))
+    return f
+  })
+  await Promise.all([a.waitForEvent('load'), a.setInputFiles('#f-files', statutes)])
+  await settled()
+  await say(`do propose_coding ${JSON.stringify({ title: 'Courts, fines and areas', instruction: 'For each statute, say whether it names a court, the highest fine it sets, and which area of law it is about. Answer only from the statute.',
+    fields: [{ name: 'court', label: 'Names a court', kind: 'yes_no' }, { name: 'fine', label: 'Highest fine', kind: 'number', min: 0, max: 1000, about: 'In shillings.' }, { name: 'area', label: 'Area of law', kind: 'label', options: AREAS }],
+    quote: true, documents: { all: true }, why: 'To compare the statutes on the same three questions.' })}`)
+  await shot(a, `97-coding-proposed${w}`)
+  await Promise.all([a.waitForEvent('load'), a.click('.proposal button:has-text("Approve")')])
+  await settled()
+  await say('do start_coding {"proposal":1}')
+  await a.goto(`${ORIGIN}${cbase}/jobs/1`)
+  for (let t = Date.now(); !/Finished/.test(await a.content()); ) { if (Date.now() - t > 60000) throw new Error('the coding job never finished'); await a.waitForTimeout(500); await a.reload() }
+  await shot(a, `98-coding-job${w}`)
+  await a.goto(ORIGIN + cbase)
+  await settled()
+  await shot(a, `99-coding-in-conversation${w}`)
+  // the comparison with codes people made: statute-2's court and statute-5's area differ, statute-3 has no human fine
+  const hc = path.join(dir, 'human-codes.csv')
+  fs.writeFileSync(hc, 'statute,court,fine,area\n' + Array.from({ length: 5 }, (_, i) => `statute-${i + 1},${i === 1 ? 'yes' : i % 2 ? 'no' : 'Yes'},${i === 2 ? '' : (i + 1) * 20},${i === 4 ? 'trade' : AREAS[i % 3]}`).join('\n') + '\n')
+  await Promise.all([a.waitForEvent('load'), a.setInputFiles('#f-files', [hc])])
+  await settled()
+  await say(`do compare_with_human_codes ${JSON.stringify({ coding_set: 1, human_codes: 7, document_column: 'statute', columns: { court: 'court', fine: 'fine', area: 'area' } })}`)
+  await shot(a, `99b-comparison-in-conversation${w}`)
+  // documents 1 to 5 are the statutes, 6 the coded set as a sheet, 7 the human codes
+  const cmp = await a.getAttribute('.made h3 a:has-text("machine and human codes")', 'href')
+  await shot(a, `99c-comparison${w}`, cmp)
+  // fetching from a list of addresses: the sites to tick, then each address with what happened to it
+  await a.goto(ORIGIN + cbase)
+  await settled()
+  await say(`do propose_fetching_list ${JSON.stringify({ title: 'Harbour files', why: 'To bring in the files the statutes cite.', addresses: [`${SITE}/files/wages-1901.pdf`, `${SITE}/files/ships.csv`,
+    `${SITE}/private/kept.pdf`, `${SITE}/list/gone.pdf`, 'https://records.harbour.example.org/annual-1902.pdf', 'https://records.harbour.example.org/annual-1903.pdf'] })}`)
+  await shot(a, `99d-fetch-proposed${w}`)
+  await a.check(`.fetch-sites input[value="${SITE}"]`)
+  await Promise.all([a.waitForEvent('load'), a.click('button:has-text("Approve the ticked sites")')])
+  await settled()
+  await say('do start_fetching_list {"proposal":2}')
+  await a.goto(`${ORIGIN}${cbase}/jobs/2`)
+  for (let t = Date.now(); !/Finished/.test(await a.content()); ) { if (Date.now() - t > 60000) throw new Error('the fetching job never finished'); await a.waitForTimeout(500); await a.reload() }
+  await shot(a, `99e-fetch-job${w}`)
+
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
   const link2 = new URL(await a.inputValue('#invite-link')).pathname
