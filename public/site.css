@@ -543,6 +543,15 @@ table.docs, table.steps, table.people { width: 100%; border-collapse: collapse; 
 
 /* ---- outputs: what the assistant made (tables, charts, documents, pages) */
 .outputs-list { max-width: 900px; }
+/* Builder's Runs: one run after another, as the outputs list is set */
+.runs { list-style: none; margin: 0; padding: 0; max-width: 900px; }
+.runs > li { border-top: 1px solid var(--rule); padding: 20px 0 8px; }
+.runs > li:first-child { border-top: 0; padding-top: 0; }
+.run-head { font-size: 18px; margin: 0 0 4px; }
+.run-head .muted { font-weight: 400; font-size: 15px; margin-left: 8px; }
+.runs .query { max-height: 420px; overflow-y: auto; }
+.run-files { font-size: 15px; overflow-wrap: anywhere; }
+.box-files td[data-label="File"] { overflow-wrap: anywhere; }
 .output-made { margin: -8px 0 32px; }
 .output-table { overflow-x: auto; margin: 0 0 16px; }
 .output-table table { border-collapse: collapse; font-size: 15px; }

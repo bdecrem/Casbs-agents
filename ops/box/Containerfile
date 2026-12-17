@@ -1,0 +1,23 @@
+# The image of a Builder project's sealed computer (lib/builder/box.mjs, docs/BUILDER.md component 1).
+# Debian bookworm-slim, pinned by digest (the same base as Ola's workspace image), with what a project's own code
+# needs: Python 3 with pandas and openpyxl, the sqlite3 command, pdftotext. Nothing else: no compiler, no ssh, no
+# curl, no CA bundle (the computer has no network), no sudo, and no setuid or setgid program. Commands run as `work`
+# (uid 1000) in /work, the project's own disk; the root is mounted read-only. The first process is `sleep`, run as
+# nobody (box.mjs creates the computer with --user 65534:65534 and --init).
+#   bash ops/box/build.sh     (on the server; builds workshop-box:1)
+ARG DEBIAN=docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+FROM ${DEBIAN}
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-pandas python3-openpyxl sqlite3 poppler-utils procps \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb \
+ && useradd --create-home --home-dir /home/work --uid 1000 --shell /bin/bash work \
+ && mkdir -p /work && chown work:work /work \
+ && find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
+ && rm -f /etc/shadow- /etc/gshadow-
+ENV HOME=/work/.home \
+    MPLCONFIGDIR=/work/.cache/matplotlib \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH=/usr/local/bin:/usr/bin:/bin
+WORKDIR /work
+VOLUME /work
+ENTRYPOINT ["/bin/sleep", "infinity"]
