@@ -304,6 +304,7 @@ fieldset.optional > .hint { margin: 0; padding: 4px 0 24px; font-size: 15px; }
 .new-project { max-width: 640px; }
 .new-project .page-title { margin-bottom: 28px; }
 .types { margin: 0 0 32px; padding: 0; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.types-h { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
 .type { position: relative; display: flex; align-items: center; gap: 18px; padding: 18px 20px; cursor: pointer; }
 .type + .type { border-top: 1px solid var(--rule); }
 .type .type-icon { color: var(--soft); stroke-width: .95; }

@@ -112,6 +112,12 @@ Yes: a third kind of Fideaux job, beside the paper search and the story search (
 - **Shows**: as a job with its rows and a CSV; the files in the Library, and in a Builder project also in the computer's folder.
 - **Needs**: nothing but Fideaux. It works in any type of project. Researcher's collecting already fetches approved addresses with the same fetcher; this job takes it to long lists, with an outcome row per address, through Fideaux's one door.
 
+## Each part on its own, for owners
+
+Luke, Dec 17, 2026: "the individual named tools might be used by the larger tools like researcher but I think having direct access to them can also be useful. Can the new project tab list all the components as projects for super users? This would help ensure modular architecture and aid human in the loop debugging and software testing."
+
+So the site's owners (`CASBS_AGENTS_OWNERS`) see a second group on New project, "One part on its own": **Fideaux** (the paper search, the story search, fetching a list of addresses), **Document coding** (component 3) and **Validation** (component 4). Each is a project whose assistant has that part's tools, taken from the part's own door (`lib/fideaux.mjs`, `lib/coding/index.mjs`: the same definitions and handlers Researcher uses), and the Library's (`lib/research/library.mjs`), nothing else; it says what it fed the part and what the part handed back. The agents are in `lib/parts.mjs`. Such a project has the conversation, the Library, Jobs and Outputs. To anyone who is not an owner it does not exist: not listed, not offered, and every address under it answers 404, even for a member added to it. The sealed computer (component 1) joins the group once it exists.
+
 ## What the agent may not do, and why
 
 The server also runs Bart's other product, so code a model writes stays shut in its own computer.

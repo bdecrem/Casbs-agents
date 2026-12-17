@@ -77,6 +77,10 @@ For a single work, without a search: `findDoi({ title, authors, year }, log)` is
 
 `node --no-warnings check/fideaux.mjs` makes a Reporter project, puts a made-up sheet in its library, proposes, approves and starts a search through the door, and checks that the paper ends up in that project's own file, linked to its row, with outcome `got`. It also checks that Researcher's agent offers exactly the door's tools.
 
+## Fideaux on its own, for owners
+
+The site's owners can start a project of the type Fideaux (New project, "One part on its own"; Luke, Dec 17, 2026), whose assistant has only Fideaux's tools and the Library's (`FIDEAUX` in `lib/parts.mjs`): the door's `TOOLS` as they are, plus two tools of its own for the story search (`find_stories` runs the searches the person names over a window of days through `startStorySearch`; `stories_found` lists what a run brought back through `storiesOfRun`), since the door has no agent tools for it. It reports what it fed Fideaux and what came back, and does nothing else. Members never see the type or the word.
+
 ## Searching for stories
 
 *Added Dec 17, 2026, for Reporter. Bart: "We use fideaux for the searches".*

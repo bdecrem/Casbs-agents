@@ -422,6 +422,27 @@ for (const width of [1440, 390]) {
   for (let t = Date.now(); !/Finished/.test(await a.content()); ) { if (Date.now() - t > 60000) throw new Error('the fetching job never finished'); await a.waitForTimeout(500); await a.reload() }
   await shot(a, `99e-fetch-job${w}`)
 
+  // the parts on their own (the site's owners only): the member's New project page has none; Margaret's lists them
+  // under their own heading; one part's conversation
+  await shot(b, `80-new-project-member${w}`, '/new')
+  await shot(a, `80-new-project-owner${w}`, '/new')
+  await a.check('input[name="type"][value="coding"]', { force: true })
+  await a.fill('[name="name"]', 'Statute coding on its own')
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Start project")')])
+  await shot(a, `81-part-new${w}`)
+  await Promise.all([a.waitForEvent('load'), a.setInputFiles('#f-files', [path.join(dir, 'quay-wages-1901.pdf')])])
+  await settled()
+  await say(`do propose_coding ${JSON.stringify({ title: 'Pay by season', instruction: 'For each wage book, say which season pays most.', fields: [{ name: 'season', label: 'Season that pays most', kind: 'label', options: ['summer', 'winter'] }], quote: true, documents: { all: true }, why: 'To see the coding on its own.' })}`)
+  await shot(a, `82-part-chat${w}`)
+  if (width === 390) {
+    await a.setViewportSize({ width: 320, height: 700 })
+    for (const [name, url] of [['80-new-project-owner-320', '/new'], ['82-part-chat-320', new URL(a.url()).pathname]]) {
+      await a.goto(ORIGIN + url); await a.evaluate(() => document.fonts.ready)
+      const file = path.join(OUT, `${name}.png`); await a.screenshot({ path: file, fullPage: true }); shots.push(file)
+    }
+    await a.setViewportSize({ width: 390, height: 844 })
+  }
+
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
   const link2 = new URL(await a.inputValue('#invite-link')).pathname
