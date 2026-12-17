@@ -20,7 +20,9 @@ const fake = await startFakeClaude()
 const site = http.createServer((req, res) => {
   const send = (status, type, body) => { res.writeHead(status, { 'content-type': type }); res.end(body) }
   site.hits.push(req.url)
-  site.visits.push({ url: req.url, ua: String(req.headers['user-agent'] || ''), key: req.headers['x-els-apikey'] || null, token: req.headers['wiley-tdm-client-token'] || null, at: Date.now() })
+  site.visits.push({ url: req.url, ua: String(req.headers['user-agent'] || ''), key: req.headers['x-els-apikey'] || null, token: req.headers['wiley-tdm-client-token'] || null, auth: req.headers.authorization || null, at: Date.now() })
+  // OpenAlex with a key that is not activated yet: 403 key_not_activated to any request that carries one
+  if (site.oaInactive && req.url.startsWith('/lookup/openalex/') && req.headers.authorization) return send(403, 'application/json', JSON.stringify({ error: 'key_not_activated', message: 'Activate your key from the email' }))
   if (req.url.startsWith('/pub/')) return publisher(req, res, send)
   if (req.url === '/robots.txt') return send(200, 'text/plain', 'User-agent: *\nDisallow: /private/\n')
   if (req.url === '/records') return send(200, 'text/html', `<html><head><title>Harbour records</title></head><body><nav>Menu</nav><h1>Records</h1>
@@ -120,6 +122,7 @@ await new Promise(r => guard.listen(0, '127.0.0.1', r))
 const GUARD = `http://127.0.0.1:${guard.address().port}`
 const ELS_KEY = 'made-up-els-key-0000-7Q4z'
 const WILEY_KEY = 'made-up-wiley-token-0000-W9x2'
+const OA_KEY = 'made-up-openalex-key-0000-K3y9'
 await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
 // a browser on this machine for the institution's access, or none (that step then says it was skipped);
@@ -152,6 +155,8 @@ await new Promise(r => mailbox.listen(0, '127.0.0.1', r))
 fs.writeFileSync(path.join(DATA, 'sendgrid-key'), 'made-up-sendgrid-key\n', { mode: 0o600 })
 env.CASBS_AGENTS_MAIL_URL = `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`
 env.CASBS_AGENTS_SENDGRID_KEY_FILE = path.join(DATA, 'sendgrid-key')
+fs.writeFileSync(path.join(DATA, 'openalex-key'), `${OA_KEY}\n`, { mode: 0o600 })
+env.CASBS_AGENTS_OPENALEX_KEY_FILE = path.join(DATA, 'openalex-key')
 delete env.CASBS_AGENTS_MAIL_FROM
 let server, serverLog = ''
 async function startServer() {
@@ -1218,6 +1223,32 @@ await step('finding papers: the server restarts in the middle; rows done stay do
   const cv = proj + conv.slice(conv.indexOf('/chat/'))
   const told = await waitFor(M, cv, new RegExp(`Paper search ${paperJob} \\(Papers for studies\\) has finished`))
   expect(has(told, `Paper search ${paperJob} (Papers for studies) has finished`), 'no report in the conversation')
+})
+await step("OpenAlex's key: sent in a header on every request to OpenAlex, never in an address, a log line or the project's file; a key not yet activated falls back to no key", async () => {
+  const oa = site.visits.filter(v => v.url.startsWith('/lookup/openalex/'))
+  expect(oa.length >= 3, `the paper search asked OpenAlex ${oa.length} times`)
+  expect(oa.every(v => v.auth === `Bearer ${OA_KEY}`), `a request went without the key: ${oa.filter(v => v.auth !== `Bearer ${OA_KEY}`).map(v => v.url).join(', ')}`)
+  expect(site.visits.filter(v => !v.url.startsWith('/lookup/openalex/')).every(v => !v.auth), 'the key went to another service')
+  expect(site.visits.every(v => !v.url.includes(OA_KEY)) && !serverLog.includes(OA_KEY), 'the key is in an address or the log')
+  const files = fs.readdirSync(path.join(DATA, 'projects'), { recursive: true }).map(f => path.join(DATA, 'projects', f)).filter(f => fs.statSync(f).isFile())
+  expect(files.length && files.every(f => !fs.readFileSync(f).includes(OA_KEY)) && !fs.readFileSync(path.join(DATA, 'casbs-agents.db')).includes(OA_KEY), 'the key is stored in a database file')
+  // a key not activated yet (403 key_not_activated): the same question once more without it, and the answer used
+  const before = site.visits.length
+  site.oaInactive = true
+  const run = await new Promise((resolve, reject) => {
+    const c = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e',
+    "const { lookup } = await import('./lib/research/papers.mjs'); const r = await lookup('openalex', '/works?search=Ships%20and%20wages%20on%20the%20quay&per-page=5'); console.log(JSON.stringify(r))"],
+    { cwd: ROOT, env: { ...env, CASBS_AGENTS_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'casbs-agents-oa-')) } })
+    let stdout = '', stderr = ''
+    c.stdout.on('data', d => { stdout += d }); c.stderr.on('data', d => { stderr += d })
+    c.on('error', reject); c.on('close', () => resolve({ stdout, stderr }))
+  })
+  site.oaInactive = false
+  const out = run.stdout
+  const asked = site.visits.slice(before).filter(v => v.url.startsWith('/lookup/openalex/'))
+  expect(asked.length === 2 && asked[0].auth === `Bearer ${OA_KEY}` && !asked[1].auth && asked[0].url === asked[1].url, `asked: ${JSON.stringify(asked.map(v => ({ url: v.url, auth: !!v.auth })))}`)
+  expect(JSON.parse(out).results?.[0]?.display_name === 'Ships and wages on the quay', `no answer after the fallback: ${out}`)
+  expect(!out.includes(OA_KEY) && !run.stderr.includes(OA_KEY) && /the key was refused \(403\)/.test(run.stderr), `the log: ${run.stderr.slice(0, 300)}`)
 })
 // ---- the institution's access (a browser on this machine, hidden) and a key the agent asks for
 let accessJob = 0
