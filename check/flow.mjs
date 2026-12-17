@@ -33,6 +33,7 @@ const site = http.createServer((req, res) => {
   if (req.url === '/list/big.pdf') return send(200, 'application/pdf', Buffer.alloc(1_500_000, 32))
   if (req.url === '/list/picture.png') return send(200, 'image/png', Buffer.from('89504e470d0a1a0a', 'hex'))
   if (req.url === '/list/gone.pdf') return send(404, 'text/plain', 'not here')
+  if (req.url === '/list/notes.txt') return send(200, 'text/plain', 'a plain text file, with commas, that is not a table\n')
   if (req.url === '/notes') return send(200, 'text/html', `<html><head><title>Notes on the quays</title><script>evil()</script></head><body><p>${'The dockers of the harbour worked by the tide. '.repeat(40)}</p></body></html>`)
   send(403, 'text/plain', 'no')
 })
@@ -2108,10 +2109,10 @@ await step('validation: counts and a table grouped by document; the human codes 
 })
 // ---- fetching from a list of addresses (lib/research/fetchlist.mjs, a Fideaux job): approved site by site
 await step('fetching from a list: approved site by site, one row per address saying what happened, a CSV', async () => {
-  const list = [`${SITE}/files/wages-1901.pdf`, `${SITE}/files/ships.csv`, `${SITE}/list/gone.pdf`, `${SITE}/list/big.pdf`, `${SITE}/list/picture.png`,
+  const list = [`${SITE}/files/wages-1901.pdf`, `${SITE}/files/ships.csv`, `${SITE}/list/gone.pdf`, `${SITE}/list/big.pdf`, `${SITE}/list/picture.png`, `${SITE}/list/notes.txt`,
     `${SITE}/private/secret.pdf`, `${SITE}/list/refused`, `${SITE}/list/after-refused.pdf`, 'https://unapproved.example.org/a.pdf', 'not an address', `${SITE}/files/ships.csv`]
   const p = await sdo('propose_fetching_list', { addresses: list, title: 'Harbour files', why: 'To bring in the files the statutes cite.' })
-  expect(has(p, 'Proposed fetching a list of addresses.') && has(p, '9 addresses') && has(p, 'on 2 sites') && has(p, '1 entry is not a web address'), 'the proposal does not show the list')
+  expect(has(p, 'Proposed fetching a list of addresses.') && has(p, '10 addresses') && has(p, 'on 2 sites') && has(p, '1 entry is not a web address'), 'the proposal does not show the list')
   const pid = Number(p.html.match(/\/sources\/(\d+)\/sites"/g).at(-1).match(/\d+/)[0])
   const generic = await O.post(`${sproj}/sources/${pid}/approve`, {})
   expect(generic.status === 404, `approved without choosing sites: ${generic.status}`)
@@ -2131,15 +2132,15 @@ await step('fetching from a list: approved site by site, one row per address say
   const docs = d.prepare("SELECT count(*) AS n FROM documents WHERE source_url LIKE ?").get(`${SITE}/files/%`).n
   d.close()
   const want = { [`${SITE}/files/wages-1901.pdf`]: 'got', [`${SITE}/files/ships.csv`]: 'got', [`${SITE}/list/gone.pdf`]: 'not_found', [`${SITE}/list/big.pdf`]: 'too_big',
-    [`${SITE}/list/picture.png`]: 'not_document', [`${SITE}/private/secret.pdf`]: 'barred', [`${SITE}/list/refused`]: 'refused', [`${SITE}/list/after-refused.pdf`]: 'refused',
+    [`${SITE}/list/picture.png`]: 'not_document', [`${SITE}/list/notes.txt`]: 'not_document', [`${SITE}/private/secret.pdf`]: 'barred', [`${SITE}/list/refused`]: 'refused', [`${SITE}/list/after-refused.pdf`]: 'refused',
     'https://unapproved.example.org/a.pdf': 'not_approved', 'not an address': 'failed' }
   for (const [u, o] of Object.entries(want)) expect(f[u]?.outcome === o, `${u}: ${f[u]?.outcome} (${f[u]?.reason}), wanted ${o}; rows ${JSON.stringify(Object.values(f).map(r => [r.url, r.outcome, r.reason]))}; page ${(page.html.match(/Finished[^<]*/) || [''])[0]} ${(page.html.match(/<p>[^<]*(addresses|It )[^<]*<\/p>/g) || []).join(' ')}`)
-  expect(Object.keys(f).length === 10 && docs === 2, `rows ${Object.keys(f).length}, documents ${docs}`)
+  expect(Object.keys(f).length === 11 && docs === 2, `rows ${Object.keys(f).length}, documents ${docs}`)
   const fetched = site.hits.slice(hitsBefore)
   expect(!fetched.includes('/private/secret.pdf') && !fetched.includes('/list/after-refused.pdf') && fetched.includes('/robots.txt'), `fetched: ${fetched}`)
   expect(has(page, 'Each address') && has(page, 'barred by the site&#39;s robots rules') && has(page, 'site not approved') && has(page, 'too big'), 'the job page does not list the outcomes')
   const csv = await O.get(`${sproj}/jobs/${n}/results.csv`)
-  expect(csv.status === 200 && csv.html.includes('address,outcome,why,document_id,bytes') && csv.html.split('\r\n').filter(Boolean).length === 11, `CSV: ${csv.html.slice(0, 200)}`)
+  expect(csv.status === 200 && csv.html.includes('address,outcome,why,document_id,bytes') && csv.html.split('\r\n').filter(Boolean).length === 12, `CSV: ${csv.html.slice(0, 200)}`)
   const chat = await waitFor(O, sconv, /Fetching from a list \d+ \(Harbour files\) has finished/)
   expect(has(chat, '2 sites') || has(chat, 'not approved'), 'the approved card does not say which sites')
   // from a column of a sheet: the addresses are read from it
