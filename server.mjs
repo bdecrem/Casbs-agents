@@ -18,6 +18,8 @@ import * as projects from './lib/projects.mjs'
 import * as rv from './lib/views/researcher.mjs'
 import * as ov from './lib/views/owner.mjs'
 import * as outv from './lib/views/outputs.mjs'
+import * as repv from './lib/views/reporter.mjs'
+import * as reporterRoutes from './lib/reporter/routes.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
@@ -422,6 +424,11 @@ route('GET', '/static/(?<file>.+)', ctx => sendStatic(ctx.req, ctx.res, decodeUR
 // Anything about a project someone is not in answers 404, the same as a project that does not exist.
 
 const WITHOUT_AGENT = new Set(['', 'settings', 'members', 'members/remove', 'leave', 'rename', 'delete'])
+// the parts of a project only one type has (the first word after the project's address); another type's project answers
+// 404 there, as for a project that does not exist
+const ONLY = { library: 'researcher', decisions: 'researcher', outputs: 'researcher', uploads: 'researcher', upload: 'researcher', keys: 'researcher',
+  plan: 'researcher', sources: 'researcher', editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter' }
+const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && ['sources', 'upload', 'uploads'].includes(rest[2]) ? 'researcher' : rest.join('/') === 'settings/steps' ? 'researcher' : null)
 // the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
 const projectOf = ctx => {
   const r = projects.resolveProject(ctx.user.id, ctx.params.person, ctx.params.project)
@@ -433,6 +440,8 @@ const projectOf = ctx => {
   const p = r.project
   // a type whose agent is not built yet has its page and its settings, and nothing else
   if (!projects.TYPES[p.type].ready && !WITHOUT_AGENT.has(ctx.url.pathname.split('/').slice(3).join('/'))) throw new HttpError(404, 'not found')
+  const only = onlyFor(ctx.url.pathname.split('/').slice(3))
+  if (only && only !== p.type) throw new HttpError(404, 'not found')
   p.is_owner_of_project = p.owner_id === ctx.user.id
   return p
 }
@@ -469,6 +478,12 @@ function openOf(ctx, p, store) {
 }
 function projectPage(ctx, p, conv, status = 200, extra = {}) {
   const store = storeFor(p.public_id)
+  if (p.type === 'reporter') {
+    const m = /^help:([a-z]+)$/.exec(String(ctx.url.searchParams.get('open') || ''))
+    const help = m && helpText(m[1]) !== null ? { title: HELP[m[1]], text: helpText(m[1]) } : null
+    return page(ctx, status, repv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [],
+      connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, running: jobsView(p).some(j => ['waiting', 'queued', 'running'].includes(j.status)), help, ...extra }))
+  }
   if (conv) extra = { open: openOf(ctx, p, store), ...extra }
   // the overview beside the conversation is closed until the person opens it; the page's script keeps that in a cookie
   const panel = ctx.url.searchParams.get('open') === 'info' || readCookies(ctx.req)[PANEL_COOKIE] === 'open'
@@ -699,7 +714,8 @@ route('GET', `${B}/jobs/:n`, ctx => {
   const store = storeFor(p.public_id)
   page(ctx, 200, rv.job({ ...view(ctx), project: p, job: withLine(j), items: j.kind === 'papers' ? [] : store.items(j.id),
     results: j.kind === 'read' ? rv.readingResults(p.path, j, store.readings(j.id))
-      : j.kind === 'papers' ? rv.paperResults(p.path, j, store.paperFinds(j.id)) : null }))
+      : j.kind === 'papers' ? rv.paperResults(p.path, j, store.paperFinds(j.id))
+      : j.kind === 'stories' ? repv.storyResults(fideaux.storyCounts(store, j), JSON.parse(j.spec)) : null }))
 }, { signedIn: true })
 route('GET', `${B}/jobs/:n/results.csv`, ctx => {
   const p = projectOf(ctx)
@@ -728,6 +744,9 @@ route('POST', `${B}/jobs/:n/cancel`, ctx => {
   storeFor(p.public_id).addNote(`${ctx.user.name} stopped ${rv.jobName(j).replace(/^\w/, c => c.toLowerCase())}.`)
   done(ctx, `${p.path}/jobs/${j.n}`, j.status === 'running' ? 'The job stops after the item it is on.' : 'The job is stopped.')
 }, { signedIn: true })
+
+// Reporter's own pages and buttons (lib/reporter/routes.mjs)
+reporterRoutes.register({ route, B, projectOf, page, view: c => view(c), done, redirect, conversationOf })
 
 // the decision log: read only. There is no route that changes or removes an entry (the table refuses it as well).
 route('GET', `${B}/decisions`, ctx => { const p = projectOf(ctx); page(ctx, 200, rv.decisions({ ...view(ctx), project: p, decisions: storeFor(p.public_id).decisions() })) }, { signedIn: true })

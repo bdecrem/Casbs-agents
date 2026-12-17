@@ -11,6 +11,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startFakeClaude, startFakeInkling, tinyPdf } from './fake-claude.mjs'
+import { reporterSite } from './reporter-site.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = path.resolve(process.argv[2] || '')
@@ -27,6 +28,7 @@ const inkling = await startFakeInkling()
 // a small web site to collect from
 const site = http.createServer((req, res) => {
   const send = (type, body) => { res.writeHead(200, { 'content-type': type }); res.end(body) }
+  if (req.url.startsWith('/lookup/pubmed/') || req.url.startsWith('/reporter/')) return reporterSite(req, res, (status, type, body) => { res.writeHead(status, { 'content-type': type }); res.end(body) })
   if (req.url === '/robots.txt') return send('text/plain', 'User-agent: *\nDisallow: /private/\n')
   if (req.url === '/records') return send('text/html', '<title>Harbour records</title><ul><li><a href="/files/wages-1901.pdf">Wages</a></li><li><a href="/files/ships.csv">Ships</a></li><li><a href="/private/kept.pdf">Kept</a></li></ul>')
   if (req.url === '/files/wages-1901.pdf') return send('application/pdf', tinyPdf(['Quay wages for 1901', 'A docker earned twenty shillings a week in summer.']))
@@ -36,11 +38,16 @@ const site = http.createServer((req, res) => {
 await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
 fs.writeFileSync(path.join(DATA, 'claude-token'), 'fake-token\n', { mode: 0o600 })
+// a stand-in for the mail service, so the edition page shows "Email it to me" as it is where email is set up
+const mailbox = http.createServer((req, res) => { req.resume(); req.on('end', () => { res.writeHead(202); res.end() }) })
+await new Promise(r => mailbox.listen(0, '127.0.0.1', r))
+fs.writeFileSync(path.join(DATA, 'sendgrid-key'), 'made-up-sendgrid-key\n', { mode: 0o600 })
 fs.writeFileSync(path.join(DATA, 'inkling-key'), 'fake-inkling-key\n', { mode: 0o600 })
 const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN,
   CASBS_AGENTS_OWNERS: 'margaret.w@example.edu,margaret.p@example.edu', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: path.join(DATA, 'claude-token'),
   CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50',
-  CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key') }
+  CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'),
+  CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup`, CASBS_AGENTS_MAIL_URL: `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`, CASBS_AGENTS_SENDGRID_KEY_FILE: path.join(DATA, 'sendgrid-key') }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: 'ignore' })
 for (let i = 0; i < 50; i++) { try { if ((await fetch(`${ORIGIN}/health`)).ok) break } catch {} await new Promise(r => setTimeout(r, 100)) }
 
@@ -231,6 +238,49 @@ for (const width of [1440, 390]) {
   }
   await look('house')
 
+  // Reporter: a newsletter from the first words to a designed edition
+  await a.goto(ORIGIN + '/new')
+  await a.check('input[name="type"][value="reporter"]', { force: true })
+  await a.fill('[name="name"]', 'Harbour Letter')
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Start project")')])
+  const rbase = new URL(a.url()).pathname
+  await shot(a, `70-reporter-new${w}`)
+  await say('A weekly letter for the harbour board about work and health at the quays.')
+  const rchat = new URL(a.url()).pathname
+  await say('Call it The Harbour Letter.')
+  await say(`Please propose searches. The Gazette's feed is at ${SITE}/reporter/feed.xml`)
+  for (let i = 0; i < 2; i++) { await Promise.all([a.waitForEvent('load'), a.locator('button:has-text("Approve")').first().click()]) }
+  await say('Good. Now test the supply for the first week of December.')
+  for (let i = 0; i < 60 && !(await a.content()).includes('The test is in'); i++) { await new Promise(r => setTimeout(r, 500)); await a.goto(ORIGIN + rchat) }
+  await settled()
+  await say(`Please keep ${SITE}/reporter/coverage.`)
+  await say('Write the edition for 7 December.')
+  await shot(a, `71-reporter-chat${w}`)
+  await shot(a, `72-reporter-editions${w}`, `${rbase}/editions`)
+  await shot(a, `73-reporter-edition${w}`, `${rbase}/editions/1`)
+  await shot(a, `74-reporter-stories${w}`, `${rbase}/stories`)
+  await shot(a, `75-reporter-brief${w}`, `${rbase}/brief`)
+  await shot(a, `76-reporter-job${w}`, `${rbase}/jobs/1`)
+  await shot(a, `77-reporter-settings${w}`, `${rbase}/settings`)
+  // the email itself, as a mail program shows it, at 600 and 375 wide: the default design, then the one asked for
+  const email = async name => {
+    const e = await a.context().newPage()
+    for (const ew of [600, 375]) {
+      await e.setViewportSize({ width: ew, height: 900 })
+      await e.goto(`${ORIGIN}${rbase}/editions/1/email`)
+      const over = await e.evaluate(() => document.scrollingElement.scrollWidth)
+      if (over > ew) wide.push(`${name} at ${ew}: the email is ${over} wide`)
+      const file = path.join(OUT, `${name}-${ew}.png`)
+      await e.screenshot({ path: file, fullPage: true })
+      shots.push(file)
+    }
+    await e.close()
+  }
+  if (width === 1440) await email('80-email-default')
+  await a.goto(ORIGIN + rchat)
+  await say('Let us change the design: Georgia, green section titles.')
+  if (width === 1440) await email('81-email-designed')
+
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
   const link2 = new URL(await a.inputValue('#invite-link')).pathname
@@ -247,6 +297,7 @@ await browser.close()
 server.kill()
 fake.close()
 site.close()
+mailbox.close()
 inkling.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 console.log(`${shots.length} screenshots in ${OUT}`)

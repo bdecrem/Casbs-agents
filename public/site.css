@@ -836,3 +836,27 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   /* the "?" is a thumb's target: 44 px each way */
   .help-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 16px; }
 }
+
+/* ---- Reporter: an edition as the reader gets it, the stories, the brief */
+.edition-meta { margin: -4px 0 6px; font-size: 15px; color: var(--soft); }
+.edition-subject { margin: 0 0 20px; }
+.edition-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 0 0 24px; font-size: 15px; }
+.edition-actions form { margin: 0; }
+.edition-frame { display: block; width: 100%; max-width: 680px; height: 78vh; min-height: 520px; border: 1px solid var(--rule); border-radius: 6px; background: #ffffff; }
+.edition-frame + .block { margin-top: 40px; }
+.stories { list-style: none; margin: 0; padding: 0; max-width: 760px; }
+.story { padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.story:first-child { padding-top: 0; }
+.story-title { margin: 0 0 4px; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.story-title a { color: var(--ink); }
+.story .muted { margin: 0; font-size: 15px; }
+.story-text { margin-top: 8px; }
+.story-text summary { cursor: pointer; font-size: 15px; color: var(--soft); }
+.story-text p { max-width: 68ch; margin: 10px 0 0; }
+.stories + .pager { margin-top: 24px; }
+.brief { max-width: 760px; }
+.brief-part { margin: 0 0 32px; }
+.brief-part h2 { font-size: 20px; margin-bottom: 6px; }
+.brief-part p { max-width: 68ch; margin: 0 0 10px; }
+.brief-part p.muted { font-size: 14px; }
+.brief-out { font-size: 15px; }
