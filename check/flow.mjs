@@ -1313,6 +1313,29 @@ await step('a Wiley key: asked for with the steps Wiley states; used for Wiley r
   await M.get(`${proj}/settings`)
   expect(has(await M.submit(`${proj}/keys/remove`, { service: 'wiley' }), 'The Wiley key is removed.'), 'not removed')
 })
+await step('a bibliography: references from OpenAlex, Crossref and a sheet become one BibTeX file, one entry per work, unique keys, special characters escaped', async () => {
+  const bib = await import('../lib/bib.mjs')
+  const refs = [
+    bib.fromOpenAlex({ title: 'Wages & the 50% rule_on the quay', doi: 'https://doi.org/10.5555/QUAY.1', publication_year: 1902, type: 'article',
+      authorships: [{ author: { display_name: 'Maria de la Cruz' } }, { author: { display_name: 'Jan van Dijk' } }],
+      primary_location: { source: { type: 'journal', display_name: 'Harbour {Notes}' } }, biblio: { volume: '3', first_page: '10', last_page: '20' } }),
+    bib.fromCrossref({ title: ['Wages and the rule on the quay'], DOI: '10.5555/quay.1', author: [{ family: 'Cruz', given: 'M.' }], issued: { 'date-parts': [[1902]] }, type: 'journal-article', publisher: 'Harbour Press' }),
+    bib.fromRow({ title: 'Ships of the harbour', authors: 'Hope, A.; Aurora, B.', year: '1901' }),
+    bib.fromRow({ title: 'Ships of the harbour', authors: 'Hope, A.', year: 1901, doi: '' }),
+    bib.fromRow({ title: 'Ships at sea', authors: 'Ada Hope and Bo Aurora', year: 1901 }),
+    { title: '' },
+  ]
+  const entries = bib.bibEntries(refs)
+  expect(entries.length === 3, `${entries.length} entries, not 3 (one per work)`)
+  expect(entries[0].key === 'delacruz1902wages' && entries[1].key === 'hope1901ships' && entries[2].key === 'hope1901shipsb', `keys: ${entries.map(e => e.key)}`)
+  const text = bib.toBibtex(refs, { from: 'Paper search 1' })
+  expect(text.startsWith('% 3 references: Paper search 1'), 'no heading')
+  expect(text.includes('author = {de la Cruz, Maria and van Dijk, Jan}'), 'authors not as "Family, Given"')
+  expect(text.includes('title = {Wages \\& the 50\\% rule\\_on the quay}') && text.includes('journal = {Harbour \\{Notes\\}}'), 'special characters not escaped')
+  expect(text.includes('pages = {10--20}') && text.includes('doi = {10.5555/quay.1}'), 'pages or DOI wrong')
+  expect((text.match(/^@/gm) || []).length === 3 && (text.match(/[{}]/g) || []).length % 2 === 0, 'unbalanced entries')
+  expect(bib.bibFilename('Paper search: Ünïcode & co!') === 'paper-search-unicode-co.bib', 'file name')
+})
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })
