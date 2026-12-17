@@ -19,7 +19,8 @@ import * as rv from './lib/views/researcher.mjs'
 import * as ov from './lib/views/owner.mjs'
 import * as outv from './lib/views/outputs.mjs'
 import * as reviewerv from './lib/views/reviewer.mjs'
-import { reviewState as reviewStateOf, takePaper, setPaperDoi } from './lib/reviewer/citations.mjs'
+import { BIB_TYPE, bibFilename } from './lib/bib.mjs'
+import { reviewState as reviewStateOf, takePaper, setPaperDoi, startRefs, refsBib, register as registerReviewer } from './lib/reviewer/citations.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
@@ -613,6 +614,20 @@ route('POST', `${B}/paper/done`, async ctx => {
   finally { for (const u of ups) parts.remove(p.public_id, u.id) }
 }, { signedIn: true })
 route('POST', `${B}/paper/doi`, ctx => { const p = reviewerOf(ctx); finish(ctx, p.path, setPaperDoi(storeFor(p.public_id), ctx.form.doi, ctx.user.name)) }, { signedIn: true })
+route('POST', `${B}/refs`, ctx => {
+  const p = reviewerOf(ctx)
+  const j = startRefs({ store: storeFor(p.public_id), project: p, user: ctx.user })
+  finish(ctx, p.path, j.refused || 'Listing the references. This takes a minute or two.')
+}, { signedIn: true })
+route('GET', `${B}/refs.bib`, ctx => {
+  const p = reviewerOf(ctx)
+  const store = storeFor(p.public_id)
+  if (!store.reviewRefs().length) throw new HttpError(404, 'not found')
+  const body = Buffer.from(refsBib(store))
+  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': BIB_TYPE, 'Content-Length': body.length, 'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="${bibFilename(`${p.slug} references`)}"` })
+  ctx.res.end(body)
+}, { signedIn: true })
 route('POST', `${B}/chat/:cid/upload`, ctx => uploadHandler(ctx, true), { signedIn: true, upload: true })
 route('POST', `${B}/library/upload`, ctx => uploadHandler(ctx, false), { signedIn: true, upload: true })
 
@@ -977,6 +992,7 @@ server.headersTimeout = 30e3
 server.requestTimeout = 15 * 60e3     // an upload of many PDFs can take minutes
 jobs.registerRunner('collect', runCollection)
 fideaux.register()
+registerReviewer()
 setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3600e3).unref()
 parts.sweep()
 jobs.registerRunner('read', runReading)

@@ -79,7 +79,10 @@ export async function startFakeClaude() {
     const result = blocks.find(b => b.type === 'tool_result')
     const out = []
     const system2 = body.system?.[1]?.text || ''
-    if (system2.startsWith('You read one source') || system2.startsWith('You fix quotes')) {
+    if (/^You (read the reference list|find the citing sentences|check whether a cited paper)/.test(system2)) {
+      const first = msgs[0].content.filter(b => b.type === 'text').map(b => b.text).join('\n')
+      out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeReview(system2, first, msgs.length > 1) })
+    } else if (system2.startsWith('You read one source') || system2.startsWith('You fix quotes')) {
       const userText = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')
       out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeReading(system2, userText) })
     } else if (result) {
@@ -191,6 +194,29 @@ export function fakeReading(system, text) {
   const words = first.split(' ').slice(0, 9).join(' ')
   return { name: 'submit', input: { relevant: words ? 'yes' : 'no', summary: `It says: ${words}.`, note: '',
     findings: words ? [{ point: 'What the first page says.', quote: words, page: 1 }, { point: 'A point made up.', quote: 'words that are on no page at all here', page: 1 }] : [] } }
+}
+
+// what the stand-in answers to the Reviewer (lib/reviewer/citations.mjs) for the made-up paper of the checks. The first
+// answer of each request is wrong in a way the app must catch and send back; the second (retry) is right.
+export function fakeReview(system, text, retry) {
+  if (system.startsWith('You read the reference list')) {
+    const hope = { label: '1', text: '[1] A. Hope (1901). Ships of the harbour. Harbour Notes 3, 10-20.', title: 'Ships of the harbour', authors: ['A. Hope'], year: '1901', venue: 'Harbour Notes', doi: '' }
+    return { name: 'submit', input: { references: retry ? [hope] : [hope, { ...hope, text: '[1] Hope again.', title: 'Hope again' }] } }
+  }
+  if (system.startsWith('You find the citing sentences')) {
+    const cites = []
+    if (/\[page 1\]/.test(text)) cites.push({ page: 1, sentence: 'Ships sail at dawn [1].', refs: [{ label: '1', marker: '[1]' }] },
+      { page: 1, sentence: 'Wages rose (Hope, 1901).', refs: [{ label: '1', marker: retry ? '(Hope, 1901)' : '(Smith, 2001)' }] })
+    if (!retry && /\[page 1\]/.test(text)) cites.push({ page: 1, sentence: 'A sentence that is in no paper [1].', refs: [{ label: '1', marker: '[1]' }] })
+    return { name: 'submit', input: { cites } }
+  }
+  // checking: every sentence given is "supported" by the cited paper's opening words; the first answer quotes
+  // something the paper does not say for the second sentence
+  const ids = [...text.matchAll(/^\[sentence (\d+)\]/gm)].map(m => Number(m[1]))
+  const body = (text.split('[page 1]')[1] || '').split('[page ')[0].replace(/\s+/g, ' ').trim()
+  const quote = body.split('. ').find(x => /dawn/.test(x)) || body.split(' ').slice(0, 8).join(' ')
+  return { name: 'submit', input: { checks: ids.map((id, i) => ({ cite_id: id, verdict: 'supported', page: 1, note: '',
+    quote: !retry && i === 1 ? 'The harbour was closed all winter long that year.' : quote })) } }
 }
 
 // A stand-in for Inkling 2 Mini (OpenAI-style chat completions): answers every request with a call to the tool it

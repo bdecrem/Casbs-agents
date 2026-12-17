@@ -42,6 +42,7 @@ const paperSite = (req, res, send) => {
     const q = u.searchParams.get('query.bibliographic') || ''
     if (/Tidal rhythms/.test(q)) return json({ message: { items: [{ DOI: '10.5555/TIDE.1', title: ['Tidal Rhythms of Dock Labour in Harbour Towns'], author: [{ family: 'Quill', given: 'Ada' }, { family: 'Marsh', given: 'Bo' }], issued: { 'date-parts': [[2003]] },
       'container-title': ['Harbour Studies'], volume: '12', issue: '3', page: '101-120', type: 'journal-article' }] } })
+    if (/Ships of the harbour/.test(q)) return json({ message: { items: [{ DOI: '10.5555/SHIPS.1', title: ['Ships of the harbour'], author: [{ family: 'Hope' }], issued: { 'date-parts': [[1901]] } }] } })
     if (/made-up study/.test(q)) return json({ message: { items: [{ DOI: '10.5555/other.9', title: ['Something else entirely about ports'], author: [{ family: 'Nobody' }], issued: { 'date-parts': [[1999]] } }] } })
     return json({ message: { items: [] } })
   }
@@ -1442,6 +1443,38 @@ await step('Reviewer: the paper is uploaded and kept as the one paper; its DOI f
   const s2 = await M.upload(`${scan.at}/paper`, [{ name: 'scan.pdf', data: tinyPdf([[], []]) }])
   expect(has(s2, 'This PDF has no readable text, so it cannot be reviewed.'), 'a scan is not called out')
   await M.get(`${scan.at}/settings`); await M.submit(`${scan.at}/delete`, { confirm: 'Scan review' })
+})
+await step('Reviewer: references read from the PDF, a DOI found for each, a sheet in the library and a .bib; run again, nothing doubles; a scan sends nothing to Claude', async () => {
+  const { referencePages } = await import('../lib/reviewer/citations.mjs')
+  const pages = REVIEW_PAPER.map((ls, i) => ({ page: i + 1, text: ls.join('\n') }))
+  expect(referencePages(pages).map(p => p.page).join() === '3', `reference pages: ${referencePages(pages).map(p => p.page)}`)
+  expect(referencePages([1, 2, 3, 4, 5, 6].map(n => ({ page: n, text: 'text' }))).map(p => p.page).join() === '5,6', 'no heading: the last third')
+  await M.get(rv)
+  const go = await M.submit(`${rv}/refs`, {})
+  expect(go.status === 200 && has(go, 'Listing the references'), `refs not started: ${go.status}`)
+  const done = await waitFor(M, rv, /refs\.bib/)
+  expect(has(done, '1 reference'), 'the page does not count the references')
+  const bib = await M.get(`${rv}/refs.bib`)
+  expect(bib.status === 200 && /x-bibtex/.test(bib.headers.get('content-type')) && bib.html.includes('@article{hope1901ships,') && bib.html.includes('doi = {10.5555/ships.1}'), `bib: ${bib.html.slice(0, 300)}`)
+  const lib = await M.get(`${rv}/library`)
+  expect((lib.html.match(/References of Ships and wages on the quay(?!\.csv)/g) || []).length === 1, `the references sheet is not in the library: ${(lib.html.match(/References of[^<]*/g) || []).join(' | ')}`)
+  const refsCalls = fake.calls.filter(c => /^You read the reference list/.test(String(c.body?.system?.[1]?.text || '')))
+  expect(refsCalls.length === 2 && JSON.stringify(refsCalls[1].body.messages).includes('Labels must be unique'), `duplicate labels not sent back once: ${refsCalls.length} calls`)
+  await M.get(rv)
+  await M.submit(`${rv}/refs`, {})
+  const again = await waitFor(M, rv, /List the references again/)
+  expect(has(again, '1 reference'), 'the second run changed the count')
+  const lib2 = await M.get(`${rv}/library`)
+  expect((lib2.html.match(/References of Ships and wages on the quay(?!\.csv)/g) || []).length === 1, 'a second references sheet')
+  // a scan: refused before any job or Claude call
+  await M.get('/new')
+  const scan = await M.submit('/new', { type: 'reviewer', name: 'Scan refs' })
+  await M.upload(`${scan.at}/paper`, [{ name: 'scan.pdf', data: tinyPdf([[], []]) }])
+  const before = fake.calls.length
+  const no = await M.submit(`${scan.at}/refs`, {})
+  expect(has(no, 'This PDF has no readable text') && fake.calls.length === before, 'a scan was sent to Claude')
+  await M.get(`${scan.at}/settings`); await M.submit(`${scan.at}/delete`, { confirm: 'Scan refs' })
+  expect((await N.post(`${rv}/refs`, {})).status === 404 && (await N.get(`${rv}/refs.bib`)).status === 404, 'an outsider reached the references')
 })
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
