@@ -126,7 +126,7 @@ The engine is `lib/research/stories.mjs`; a project type reaches it through `lib
 
 ## Fetching documents from a list of addresses
 
-*Built Dec 17, 2026 (branch `builder-components`, from `docs/CODER.md`, component 5).* Luke: "part of this project is in effect an extension of fideaux – an agent that is given a list of sites and is scraping those sites for documents?"
+*Built and live Dec 17, 2026 (from `docs/BUILDER.md`, component 5).* Luke: "part of this project is in effect an extension of fideaux – an agent that is given a list of sites and is scraping those sites for documents?"
 
 A third job for Fideaux, beside the paper search and the story search, usable from any project type.
 
