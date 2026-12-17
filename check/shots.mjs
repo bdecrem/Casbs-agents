@@ -33,8 +33,27 @@ const site = http.createServer((req, res) => {
   if (req.url === '/records') return send('text/html', '<title>Harbour records</title><ul><li><a href="/files/wages-1901.pdf">Wages</a></li><li><a href="/files/ships.csv">Ships</a></li><li><a href="/private/kept.pdf">Kept</a></li></ul>')
   if (req.url === '/files/wages-1901.pdf') return send('application/pdf', tinyPdf(['Quay wages for 1901', 'A docker earned twenty shillings a week in summer.']))
   if (req.url === '/files/ships.csv') return send('text/csv', 'ship,year,tons\nAurora,1901,300\nHope,1902,450\n')
+  if (reviewerLookup(req, res)) return
   res.writeHead(404); res.end()
 })
+// what the Reviewer looks up for its made-up paper (see REVIEW_PAPER below): its own DOI by title, the cited paper's DOI
+// by title, and an open copy of the cited paper. Anything else is not answered here.
+function reviewerLookup(req, res) {
+  const u = new URL(req.url, 'http://x'), p = decodeURIComponent(u.pathname)
+  const json = o => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); return true }
+  if (p === '/lookup/crossref/works') return json({ message: { items: /Ships of the harbour/.test(u.searchParams.get('query.bibliographic') || '')
+    ? [{ DOI: '10.5555/SHIPS.1', title: ['Ships of the harbour'], author: [{ family: 'Hope' }], issued: { 'date-parts': [[1901]] } }] : [] } })
+  if (p === '/lookup/openalex/works' && /Ships and wages on the quay/.test(u.searchParams.get('search') || ''))
+    return json({ results: [{ doi: 'https://doi.org/10.5555/quay.9', display_name: 'Ships and wages on the quay', publication_year: 1950, authorships: [] }] })
+  if (p.startsWith('/lookup/openalex/works/doi:')) {
+    const doi = p.slice('/lookup/openalex/works/doi:'.length)
+    return json({ doi: `https://doi.org/${doi}`, type: 'article', locations: doi === '10.5555/ships.1' ? [{ is_oa: true, pdf_url: `${SITE}/oa/ships.pdf` }] : [] })
+  }
+  if (p === '/oa/ships.pdf') { res.writeHead(200, { 'content-type': 'application/pdf' }); res.end(tinyPdf(['Ships of the harbour', 'A. Hope, 1901', 'Ships left the harbour at dawn in summer.'])); return true }
+  return false
+}
+const REVIEW_PAPER = [['Ships and wages on the quay', 'Ships sail at dawn [1]. Wages rose (Hope, 1901).'], ['The tide sets the hours of work.'],
+  ['References', '[1] A. Hope (1901). Ships of the harbour. Harbour Notes 3, 10-20.']]
 await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
 fs.writeFileSync(path.join(DATA, 'claude-token'), 'fake-token\n', { mode: 0o600 })
@@ -299,6 +318,35 @@ for (const width of [1440, 390]) {
   await a.goto(ORIGIN + rchat)
   await say('Let us change the design: Georgia, green section titles.')
   if (width === 1440) await email('81-email-designed')
+
+  // Reviewer: one paper, its references listed, the cited papers fetched, the citing sentences, the result
+  const until = async re => { for (let t = Date.now(); ; ) { await a.reload(); if (re.test(await a.content())) return; if (Date.now() - t > 60000) throw new Error(`the Reviewer page never showed ${re}`); await a.waitForTimeout(700) } }
+  const press = async text => Promise.all([a.waitForLoadState('load'), a.click(`button:has-text("${text}")`)])
+  await a.goto(ORIGIN + '/new')
+  await a.check('input[name="type"][value="reviewer"]', { force: true })
+  await a.fill('[name="name"]', 'Quay review')
+  await press('Start project')
+  const vbase = new URL(a.url()).pathname
+  await shot(a, `90-reviewer-new${w}`)
+  fs.writeFileSync(path.join(dir, 'quay.pdf'), tinyPdf(REVIEW_PAPER))
+  await a.setInputFiles('#f-files', path.join(dir, 'quay.pdf'))
+  // the page sends the file in parts and then moves on by itself: wait for that, not for a reload
+  await a.click('button:has-text("Upload the paper")')
+  await a.waitForSelector('button:has-text("List its references")', { timeout: 60000 })
+  await shot(a, `91-reviewer-paper${w}`)
+  await press('List its references')
+  await until(/refs\.bib/)
+  await shot(a, `92-reviewer-refs${w}`)
+  await press('Fetch the cited papers')
+  await until(/1 of 1 cited paper/)
+  await shot(a, `93-reviewer-fetched${w}`)
+  await press('Find the citing sentences')
+  await until(/citing sentences?[;.]/)
+  await shot(a, `94-reviewer-cites${w}`)
+  await press('Check each citation')
+  await until(/What the review found/)
+  await shot(a, `95-reviewer-result${w}`)
+  await shot(a, `96-reviewer-help${w}`, `/help/reviewer?from=${vbase}`)
 
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
