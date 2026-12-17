@@ -1647,6 +1647,16 @@ await step('Reviewer: markers read strictly, sentences kept once whatever their 
   main.prepare('DELETE FROM jobs WHERE project_id = ? AND n = 98').run(p.id)
   main.close()
   expect(has(twice, 'already under way') && has(checks, 'citing sentences are still being found') && after === before, `a second job was made: ${before} ${after}`)
+  // what comes after the reference list is read only when asked for
+  const box = await M.get(rv)
+  expect(has(box, 'name="after" value="1"') && !/name="after" value="1"[^>]*checked/.test(box.html), 'no unticked box for the pages after the references')
+  await M.submit(`${rv}/cites`, { after: '1' })
+  await waitFor(M, rv, /Find the citing sentences again/)
+  const m2 = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const specs = m2.prepare("SELECT spec FROM jobs WHERE project_id = ? AND kind = 'review_cites' ORDER BY id").all(p.id).map(r => JSON.parse(r.spec))
+  m2.close()
+  const pagesOf = sp => (sp.chunks || []).flatMap(c => c.pages)
+  expect(pagesOf(specs[0]).join() === '1,2' && pagesOf(specs.at(-1)).includes(3) && specs.at(-1).after === true, `pages read: ${specs.map(sp => pagesOf(sp).join('|'))}`)
 })
 // ---- Reporter: one conversation that makes a newsletter (lib/reporter/), on a made-up harbour topic
 let rproj = '', rconv = '', rpid = ''

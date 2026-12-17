@@ -643,7 +643,7 @@ route('POST', `${B}/fetch`, ctx => {
 }, { signedIn: true })
 route('POST', `${B}/cites`, ctx => {
   const p = reviewerOf(ctx)
-  const j = startCites({ store: storeFor(p.public_id), project: p, user: ctx.user })
+  const j = startCites({ store: storeFor(p.public_id), project: p, user: ctx.user, after: ctx.form.after === '1' })
   finish(ctx, p.path, j.refused || 'Finding the citing sentences.')
 }, { signedIn: true })
 route('POST', `${B}/checks`, ctx => {

@@ -650,6 +650,7 @@ body:has(> .desk.fill) { overflow: hidden; }
 .sources-count { color: var(--soft); margin-right: auto; }
 .pick-all { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 600; }
 .pick-all[hidden] { display: none; }
+.check-line { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
 .sources input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .sources table { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1px solid var(--rule); border-top: 0; }
 .sources tr { border-top: 1px solid var(--rule); scroll-margin-top: 72px; }
