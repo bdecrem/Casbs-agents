@@ -31,7 +31,14 @@ Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
 
 The looks are the site's (`[data-theme]` in its `public/site.css`), with the same values: House, Light and Dark in
 `Shared/Theme.swift`, and each later look in a file of its own. A look is saved on the account (`POST /look`), so
-picking it in an app or on the site shows it everywhere. To add one: a `Look` value, a line in `Look.named` and in
+picking it in an app or on the site shows it everywhere. The looks are chosen from tiles (`Shared/LookChooser.swift`, Bart, Dec 17: "put
+the themes in a better place where the user can choose from 4 options"): one per look in `Look.names`, each a small
+picture of the app in that look's colours with its own icon for a Researcher, the name under it, the current one
+ringed and checked; a tap changes the look at once. Mac: the Settings window (⌘, or "Look…" in the person's menu),
+four across, the arrow keys move the choice. iPhone: "Look" in the person's menu opens a sheet, two by two (one a row
+at the accessibility text sizes). `Workshop -WorkshopSnapshot looks -WorkshopLooksOnly` draws the tiles in every look
+off screen without a Workshop (`looks-<key>`, `looks-narrow-<key>` at an iPhone SE's width); on the simulator,
+`-WorkshopBase http://localhost:1 -WorkshopLook 1 -look <key>` opens the sheet. To add one: a `Look` value, a line in `Look.named` and in
 `Look.names`, and on the site the same key in `LOOKS` (`lib/look.mjs`) with its colours in `site.css`.
 
 A look may bring its own icons for the types of project, shown only while that look is on (Bart, Dec 17: a theme

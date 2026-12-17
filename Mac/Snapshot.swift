@@ -21,6 +21,9 @@ enum Snapshot {
     WFont.register()
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let env = ProcessInfo.processInfo.environment
+    // the looks to choose from, in each look: needs no Workshop (-WorkshopLooksOnly stops after them)
+    shootLooks(Workshop(), dir)
+    if CommandLine.arguments.contains("-WorkshopLooksOnly") { print("done: \(dir.path)"); exit(0) }
     guard WorkshopAPI.shared.base.host != "casbs.ola.cx" else { print("snapshot: only against a local Workshop (-WorkshopBase)"); exit(2) }
     let say = env["WORKSHOP_SAY"] ?? "Please propose sources for the question."
     Task { @MainActor in
@@ -113,6 +116,21 @@ enum Snapshot {
       exit(0)
     }
     RunLoop.main.run()
+  }
+
+  /// the Settings window's Look section with each look on (the Mac's width: four across), then the tiles at an
+  /// iPhone SE's width (two by two), "looks-<key>" and "looks-narrow-<key>"
+  static func shootLooks(_ app: Workshop, _ dir: URL) {
+    let was = app.look
+    for key in Look.names.map(\.0) {
+      app.look = .named(key)
+      shot(LookSettings(), app, "looks-\(key)", dir, size: CGSize(width: TileGrid.width(for: Look.names.count) + 48, height: 250), wait: 5)
+      shot(VStack(alignment: .leading, spacing: 24) {
+        Text("Look").font(WFont.sans(Size.heading + 5, .semibold)).foregroundStyle(app.look.ink)
+        LookChooser()
+      }.padding(.horizontal, 20).padding(.vertical, 16).frame(width: 375, alignment: .topLeading), app, "looks-narrow-\(key)", dir, size: CGSize(width: 375, height: 430), wait: 5)
+    }
+    app.look = was
   }
 
   static func shot<V: View>(_ view: V, _ app: Workshop, _ name: String, _ dir: URL, size: CGSize = CGSize(width: 1180, height: 780), wait: Int = 15) {

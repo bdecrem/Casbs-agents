@@ -22,6 +22,14 @@ struct WorkshopMacApp: App {
     }
     .defaultSize(width: 1180, height: 780)
     .commands { CommandGroup(replacing: .newItem) {} }
+    // ⌘, : the looks (LookChooser.swift)
+    Settings {
+      LookSettings()
+        .environment(app)
+        .environment(\.look, app.look)
+        .preferredColorScheme(app.look.dark ? .dark : .light)
+        .tint(app.look.accent)
+    }
   }
 }
 

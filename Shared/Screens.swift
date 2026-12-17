@@ -230,15 +230,23 @@ struct AccountMenu: View {
   @Environment(Workshop.self) var app
   @Environment(\.look) var look
   var open: (WebRef) -> Void
+  #if os(macOS)
+  @Environment(\.openSettings) var openSettings
+  #else
+  var chooseLook: () -> Void = {}
+  #endif
   var body: some View {
     Menu {
       Button("Account") { open(WebRef(path: "/account", title: "Account")) }
       Button("Teams") { open(WebRef(path: "/teams", title: "Teams")) }
       if app.user?.owner == true { Button("Site admin") { open(WebRef(path: "/owners", title: "Site admin")) } }
       Divider()
-      Picker("Look", selection: Binding(get: { app.look.key }, set: { k in Task { await app.setLook(k) } })) {
-        ForEach(Look.names, id: \.0) { Text($0.1).tag($0.0) }
-      }
+      // the four looks as tiles (LookChooser.swift): the Settings window on the Mac, a sheet on the iPhone
+      #if os(macOS)
+      Button("Look…") { openSettings() }
+      #else
+      Button("Look") { chooseLook() }
+      #endif
       Divider()
       Button("Sign out") { Task { await app.signOut() } }
     } label: {
