@@ -2061,6 +2061,45 @@ await step('coding: the rest is proposed and approved on its own; then the whole
   const n = await N.get(`${sproj}/jobs/${job}/results.csv`)
   expect(n.status === 404, `outsider: ${n.status}`)
 })
+// ---- validation (lib/coding/validate.mjs): the set beside a sheet of human codes, never shown to the model
+const MARKER = 'humancodemarker-zq7x'
+await step('validation: counts and a table grouped by document; the human codes never reach a model call', async () => {
+  const callsBefore = fake.calls.length
+  // long form: one row per statute and question; statute-02's court and statute-05's area differ on purpose, statute-07
+  // has no human code for its fine, and one row names a statute the set does not have
+  const rows = ['statute,question,code,coder']
+  for (let n = 1; n <= 17; n++) {
+    const name = `statute-${String(n).padStart(2, '0')}`
+    rows.push(`${name},court,${n === 2 ? 'No' : n % 3 ? ' YES ' : 'no'},${MARKER}`)
+    if (n !== 7) rows.push(`${name}.pdf,Highest fine,${n * 10},${MARKER}`)
+    rows.push(`${name},area,${n === 5 ? 'tax' : AREAS[n % 3]},${MARKER}`)
+  }
+  rows.push(`statute-99,court,yes,${MARKER}`)
+  await O.upload(`${sconv}/upload`, [{ name: 'human-codes.csv', data: Buffer.from(rows.join('\n') + '\n') }])
+  const d = sdb(); const sheet = d.prepare("SELECT id FROM documents WHERE filename = 'human-codes.csv'").get().id; d.close()
+  const bad = await sdo('compare_with_human_codes', { coding_set: codeSet, human_codes: sheet, document_column: 'statute', question_column: 'nothing' })
+  expect(has(bad, 'That did not work') && has(bad, 'has no column'), 'a wrong column was taken')
+  const r = await sdo('compare_with_human_codes', { coding_set: codeSet, human_codes: sheet, document_column: 'statute', question_column: 'question', code_column: 'code' })
+  expect(has(r, 'machine and human codes') && has(r, '51 points of comparison'), `not compared: ${([...r.html.matchAll(/(Done|That did not work)[^<]{0,400}/g)].at(-1) || [''])[0]}`)
+  const oid = Number(r.html.match(/&quot;output&quot;:(\d+)|"output":(\d+)/)?.slice(1).find(Boolean))
+  // 17 statutes x 3 questions = 51 points: statute-02 court differs (no vs yes), statute-05 area differs, statute-07 fine
+  // has no human code, statute-09 area the machine could not answer, the rest agree (" YES " agrees with yes)
+  const o = await O.get(`${sproj}/outputs/${oid}`)
+  expect(has(o, '51 points of comparison: 47 agree, 2 differ, the machine could not answer 1 and 1 have no human code.'), `counts: ${(o.html.match(/\d+ points of comparison[^<]*/) || [''])[0]}`)
+  expect(has(o, 'after trimming spaces and ignoring capitals') && has(o, 'no model was used'), 'the rule is not stated')
+  expect((o.html.match(/class="cmp-doc"/g) || []).length === 17 && (o.html.match(/class="cmp-differ"/g) || []).length === 2 && has(o, '>differ</td>'), 'not grouped by document, or rows not marked')
+  const csv = await O.get(`${sproj}/outputs/${oid}/data.csv`)
+  expect(csv.status === 200 && csv.html.includes('Document,Question,Human code,Machine code,Quote,Page,What happened') && csv.html.split('\r\n').filter(Boolean).length === 52, `CSV: ${csv.html.slice(0, 120)}`)
+  const chat = await O.get(sconv)
+  expect(has(chat, '51 points of comparison'), 'the comparison is not shown in the conversation')
+  const job = await O.get(`${sproj}/jobs/${codeJob}`)
+  expect(has(job, 'Compared with human codes'), 'the coding job does not link its comparison')
+  // the human codes in no call to a model: not in the coding calls, and not in any call since the sheet came in
+  expect(!fake.calls.some(c => JSON.stringify(c.body).includes(MARKER) && (c.body.system?.[1]?.text || '').startsWith('You code one')), 'a coding call carried the human codes')
+  expect(!fake.calls.slice(callsBefore).some(c => (c.body.system?.[1]?.text || '').startsWith('You code one')), 'the comparison called a model to code')
+  const rerun = await sdo('propose_coding', { ...CODING, documents: { ids: [sheet] } })
+  expect(has(rerun, 'That did not work') && has(rerun, 'is a spreadsheet'), 'the human-codes sheet could be coded')
+})
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })

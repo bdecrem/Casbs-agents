@@ -782,7 +782,7 @@ route('GET', `${B}/jobs/:n`, ctx => {
     results: j.kind === 'read' ? rv.readingResults(p.path, j, store.readings(j.id))
       : j.kind === 'papers' ? rv.paperResults(p.path, j, store.paperFinds(j.id))
       : j.kind === 'stories' ? repv.storyResults(fideaux.storyCounts(store, j), JSON.parse(j.spec))
-      : j.kind === 'code' ? rv.codingResults(p.path, j, coding.setOf(store, JSON.parse(j.spec).set), store.codingAnswers(JSON.parse(j.spec).set)) : null }))
+      : j.kind === 'code' ? rv.codingResults(p.path, j, coding.setOf(store, JSON.parse(j.spec).set), store.codingAnswers(JSON.parse(j.spec).set), coding.comparisonsOf(store, JSON.parse(j.spec).set)) : null }))
 }, { signedIn: true })
 route('GET', `${B}/jobs/:n/results.csv`, ctx => {
   const p = projectOf(ctx)

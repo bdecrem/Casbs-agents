@@ -373,6 +373,16 @@ for (const width of [1440, 390]) {
   await a.goto(ORIGIN + cbase)
   await settled()
   await shot(a, `99-coding-in-conversation${w}`)
+  // the comparison with codes people made: statute-2's court and statute-5's area differ, statute-3 has no human fine
+  const hc = path.join(dir, 'human-codes.csv')
+  fs.writeFileSync(hc, 'statute,court,fine,area\n' + Array.from({ length: 5 }, (_, i) => `statute-${i + 1},${i === 1 ? 'yes' : i % 2 ? 'no' : 'Yes'},${i === 2 ? '' : (i + 1) * 20},${i === 4 ? 'trade' : AREAS[i % 3]}`).join('\n') + '\n')
+  await Promise.all([a.waitForEvent('load'), a.setInputFiles('#f-files', [hc])])
+  await settled()
+  await say(`do compare_with_human_codes ${JSON.stringify({ coding_set: 1, human_codes: 7, document_column: 'statute', columns: { court: 'court', fine: 'fine', area: 'area' } })}`)
+  await shot(a, `99b-comparison-in-conversation${w}`)
+  // documents 1 to 5 are the statutes, 6 the coded set as a sheet, 7 the human codes
+  const cmp = await a.getAttribute('.made h3 a:has-text("machine and human codes")', 'href')
+  await shot(a, `99c-comparison${w}`, cmp)
 
   // a signed-in person opens an invitation
   await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
