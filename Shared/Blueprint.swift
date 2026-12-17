@@ -6,7 +6,8 @@ import SwiftUI
 extension Look {
   static let blueprint = Look(key: "blueprint", top: Color(hex: 0x10233b), bottom: Color(hex: 0x10233b), pane: Color(hex: 0x152b47), raise: Color(hex: 0x1f3a5c), rule: Color(hex: 0x2a4668),
                               ink: Color(hex: 0xeaf1f8), soft: Color(hex: 0xa3b7cd), faint: Color(hex: 0x7089a4), accent: Color(hex: 0xff8a78), onAccent: Color(hex: 0x33100a),
-                              field: Color(hex: 0x1f3a5c), fieldLine: Color(hex: 0x33527a), error: Color(hex: 0xffd27a), dark: true)
+                              field: Color(hex: 0x1f3a5c), fieldLine: Color(hex: 0x7089a4), error: Color(hex: 0xffd27a), dark: true,
+                              composeBg: Color(hex: 0x1b3454), composeLine: Color(hex: 0x33527a), composeFocus: Color(hex: 0x7089a4), composeShade: 0.16, barSolid: Color(hex: 0x1a3352), solid: Color(hex: 0x152b47))
 
   /// a lamp, a pencil, a balance and a megaphone in white line; the mark is the stroke in the red pencil:
   /// the lamp's light, the line the pencil drew, the balance's beam, the megaphone's sound

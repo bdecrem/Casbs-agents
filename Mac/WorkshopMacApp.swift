@@ -89,12 +89,12 @@ struct MacRoot: View {
     if app.projects.count > 12 {
       row(on: false, { pick = .home }) { Text("All \(app.projects.count) projects") }
     }
-    row(on: pick == .new, { pick = .new }) { HStack(spacing: 10) { Image(systemName: "plus").font(.system(size: 13, weight: .light)).frame(width: 18); Text("New project") } }
+    row(on: pick == .new, { pick = .new }) { HStack(spacing: 10) { WIcon(kind: .plus, size: 16).frame(width: 18); Text("New project") } }
   }
 
   func projectLabel(_ p: ProjectRow) -> some View {
     HStack(spacing: 10) {
-      TypeIcon(type: p.type, size: 13).frame(width: 18)
+      WIcon(kind: .type(p.type), size: 16).opacity(0.8).frame(width: 18)
       Text(p.name).lineLimit(1).truncationMode(.tail)
       Spacer(minLength: 4)
       if !p.mine { Text(p.owner).font(WFont.sans(Size.small)).foregroundStyle(look.faint).lineLimit(1) }
@@ -114,10 +114,10 @@ struct MacRoot: View {
       Button("New project") { pick = .new }
     } label: {
       HStack(spacing: 10) {
-        TypeIcon(type: p.type, size: 13).frame(width: 18).foregroundStyle(look.soft)
+        WIcon(kind: .type(p.type), size: 16).opacity(0.8).frame(width: 18).foregroundStyle(look.soft)
         Text(p.name).font(WFont.sans(Size.body, .medium)).foregroundStyle(look.ink).lineLimit(1)
         Spacer(minLength: 4)
-        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .medium)).foregroundStyle(look.soft)
+        WIcon(kind: .updown, size: 16).foregroundStyle(look.soft)
       }
       .padding(.horizontal, 12).padding(.vertical, 7).contentShape(Rectangle())
     }
@@ -154,9 +154,9 @@ struct MacRoot: View {
   @ViewBuilder var detail: some View {
     switch pick {
     case .home:
-      ProjectsHome(openProject: { pick = .project($0, "") }, newProject: { pick = .new })
+      ProjectsHome(openProject: { pick = .project($0, "") }, newProject: { pick = .new }, open: { pick = .web($0) })
     case .new:
-      NewProjectView(started: { pick = .project($0, "") })
+      NewProjectView(started: { pick = .project($0, "") }, open: { pick = .web($0) })
     case .project(let p, ""):
       NavigationStack { ProjectScreen(path: p).background(look.background) }.id(p)
     case .project(let p, let sub):

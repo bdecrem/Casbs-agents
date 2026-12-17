@@ -2,15 +2,25 @@
 
 The Workshop (casbs.ola.cx, repo `bdecrem/Casbs-agents`) as native apps, forked from Ola's apps
 (`apps/activist-ai/apple`) on 2026-12-17. "Workshop" on the iPhone's home screen (`cx.ola.workshop`), and on the
-Mac (`cx.ola.workshop.mac`). No voice.
+Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
 
 - **Sign-in** is the site's own account: the app posts the site's sign-in form and keeps its session cookie.
   "Create an account" opens the site's sign-up page in the app and takes the session over when it is done.
 - **Native**: projects, a new project of any type (Researcher, Reviewer, Fact Checker, Reporter), the
   conversation with the project's assistant (the same agent loop as the site: send, the answer read as it is
-  written, steps, errors), approving proposed sources, paper searches and the plan, adding files (PDF, CSV,
-  XLSX, sent in parts as the site does), the overview (question, plan, jobs), the look (House, Light, Dark, Blueprint),
-  conversations and new ones.
+  written, steps, errors), the sources table (Select all, Approve, Collect, each source's state), paper and story
+  searches with Approve and Decline, a key typed in and saved, the plan card, adding files (PDF, CSV, XLSX, sent
+  in parts as the site does), Reporter's designs to choose from (a picture of each email, drawn in a web view
+  nobody sees; Mac: as many 300-point columns as fit with Previous and Next; phone: one at a time), and the look
+  (House, Light, Dark, Blueprint). The small drawings (type icons, up-down, plus, check, send, attach, the panel) are the
+  site's own SVG paths, drawn by `Shared/Icons.swift`.
+- **The conversation's top bar and the overview** as on the site: title, "What is this?", and for types with an
+  overview (Researcher) the Overview button with the step the work is at. Mac and iPad: a 360-point panel on the
+  right, open or shut as it was left; an opened source or output takes its place at half the width. Phone: the
+  overview covers the conversation from the right, and the project's pages are a row of names under the project's
+  name (Conversation, Library, Outputs, Notebook, Settings; Editions, Stories, Brief for Reporter). The overview
+  has the question and the plan (each folding, with "Talk about this", the plan's steps marked), jobs, the
+  conversations and "Start a new conversation". Reporter has no overview and opens its latest conversation.
 - **The site's own pages, inside the app** (signed in, without the site's sidebar): Library, Outputs, Lab
   Notebook, Settings, jobs, Reporter's editions, stories and brief, the Reviewer's paper, Account, Teams,
   Site admin. On a Mac and an iPad they open beside the conversation; on a phone they are pushed.
@@ -25,11 +35,11 @@ picking it in an app or on the site shows it everywhere. To add one: a `Look` va
 `Look.names`, and on the site the same key in `LOOKS` (`lib/look.mjs`) with its colours in `site.css`.
 
 A look may bring its own icons for the types of project, shown only while that look is on (Bart, Dec 17: a theme
-covers the colours and the icons, the icons only in that theme). A screen draws a type with `TypeIcon(type:size:)`
-(`Shared/LookIcons.swift`), never `Image(systemName: typeSymbol(...))`: it shows the look's drawing when
-`LookIcons.sets` has one for the look's key, else the SF Symbol. A drawing is the `d` of an SVG path in a 16 × 16 box,
-the same text as the site's `LOOK_ICONS` (`lib/views.mjs`), as a line and a `mark` (the stroke in the look's accent);
-`IconShape` reads M L H V C Q Z and no arcs, so write a drawing without them.
+covers the colours and the icons, the icons only in that theme). A screen draws a type with
+`WIcon(kind: .type(...))` (`Shared/Icons.swift`): it shows the look's drawing when `LookIcons.sets`
+(`Shared/LookIcons.swift`) has one for the look's key, else the site's own. A drawing is the `d` of an SVG path in a
+16 × 16 box, the same text as the site's `LOOK_ICONS` (`lib/views.mjs`), as a line and a `mark` (the stroke in the
+look's accent).
 
 **Blueprint** (`Shared/Blueprint.swift`, built by Strays, Dec 17): drafting blue, white line, the engineer's red
 pencil, from ola.cx/design/casbs-agents/workshop. Its icons: Researcher a lamp, Reviewer a pencil, Fact Checker a
@@ -46,6 +56,21 @@ sidebar white in every look; that is the picture, not the app.
 
 A check without anyone's real account: run a local Workshop with its stand-in Claude (in the Workshop repo,
 `check/fake-claude.mjs`; the server on port 4811 with `CASBS_AGENTS_ORIGIN=http://localhost:4811`), sign up a
-made-up account, then `WORKSHOP_EMAIL=… WORKSHOP_PASSWORD=… tools/build.sh mac shots`: the app signs in, sends a
-message, waits for the answer and draws every screen off screen (never on the screen). The pictures are in the
-app's own folder, `~/Library/Containers/cx.ola.workshop.mac/Data/tmp/shots`.
+made-up account, then `WORKSHOP_EMAIL=… WORKSHOP_PASSWORD=… tools/build.sh mac shots`: the app signs in, goes
+through every screen (needs a Researcher and a Reporter project with designs and searches waiting; with
+`WORKSHOP_SAY` it also sends a message), approves and declines a search with the app's own code, and draws each
+screen off screen (never on the screen). Opened site pages draw blank there: a web view does not paint off screen. The pictures are in the
+app's own folder, `~/Library/Containers/cx.ola.workshop/Data/tmp/shots`.
+
+On the iPhone simulator (never Simulator.app; `xcrun simctl launch`), against a local Workshop only: launch with
+`-WorkshopBase http://localhost:<port> -WorkshopEmail … -WorkshopPassword …` and `-WorkshopOpen /<person>/<project>`,
+`-WorkshopOverview 1`, `-WorkshopSub /library` or `-WorkshopAt designs` to open a given screen; then
+`xcrun simctl io <udid> screenshot`. These arguments do nothing against any other address.
+
+## TestFlight
+
+Both apps ship to one record, "CASBS Workshop", with the groups Internal (every build) and Public beta
+(https://testflight.apple.com/join/Mm2GzvRe). `testflight/asc-setup.mjs` once per Mac (profiles, groups, test
+information), then for each release: raise `CURRENT_PROJECT_VERSION`, commit, `testflight/ship.sh ios` and
+`testflight/ship.sh mac` (archived on the mini, signed here, submitted for Apple's beta review).
+The icon's masters are in `brand/`.

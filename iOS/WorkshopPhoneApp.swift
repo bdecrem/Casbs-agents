@@ -16,6 +16,14 @@ struct WorkshopPhoneApp: App {
   }
 }
 
+/// For pictures in the simulator, and only against a Workshop on this computer (localhost): -WorkshopEmail and
+/// -WorkshopPassword sign in, -WorkshopOpen <project path> opens a project, -WorkshopOverview 1 opens its overview,
+/// -WorkshopSub </library> one of its pages, -WorkshopHelp 1 the "What is this?" page
+enum DebugStart {
+  static var local: Bool { ["localhost", "127.0.0.1"].contains(WorkshopAPI.shared.base.host ?? "") }
+  static func arg(_ k: String) -> String? { local ? UserDefaults.standard.string(forKey: k) : nil }
+}
+
 enum Route: Hashable {
   case project(String)
   case web(WebRef)
@@ -36,20 +44,31 @@ struct PhoneRoot: View {
       case .unreachable(let why): Unreachable(why: why)
       case .signedIn:
         NavigationStack(path: $path) {
-          ProjectsHome(openProject: { path.append(.project($0)) }, newProject: { path.append(.new) })
-            .background(look.background)
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-              ToolbarItem(placement: .topBarLeading) { Text("The Workshop").font(WFont.sans(Size.body, .semibold)).foregroundStyle(look.ink) }
-              ToolbarItem(placement: .topBarTrailing) { AccountMenu(open: { path.append(.web($0)) }) }
+          // the site's top bar on a phone: the word, and the person's menu
+          VStack(spacing: 0) {
+            HStack {
+              Text("The Workshop").font(WFont.sans(17, .semibold)).foregroundStyle(look.ink)
+              Spacer()
+              AccountMenu(open: { path.append(.web($0)) })
             }
+            .padding(.horizontal, 16).frame(height: 52)
+            .overlay(alignment: .bottom) { Rectangle().fill(look.rule).frame(height: 1) }
+            ProjectsHome(openProject: { path.append(.project($0)) }, newProject: { path.append(.new) }, open: { path.append(.web($0)) })
+          }
+            .background(look.background)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { r in
               Group {
                 switch r {
-                case .project(let p): ProjectScreen(path: p, push: { path.append(.web($0)) })
+                case .project(let p):
+                  ProjectScreen(path: p, push: { path.append(.web($0)) },
+                                switchProject: { q in path.removeLast(); path.append(.project(q)) },
+                                newProject: { path.removeLast(); path.append(.new) },
+                                overview: DebugStart.arg("WorkshopOverview") != nil ? true : nil,
+                                sub: DebugStart.arg("WorkshopSub") ?? "")
+                  .id(p)
                 case .web(let ref): WebScreen(ref: ref)
-                case .new: NewProjectView(started: { p in path.removeLast(); path.append(.project(p)) })
+                case .new: NewProjectView(started: { p in path.removeLast(); path.append(.project(p)) }, open: { path.append(.web($0)) })
                 }
               }
               .background(look.background)
@@ -59,6 +78,13 @@ struct PhoneRoot: View {
       }
     }
     .onChange(of: scene) { if scene == .active { Task { await app.load() } } }
+    .task {
+      guard let email = DebugStart.arg("WorkshopEmail"), let pw = DebugStart.arg("WorkshopPassword") else { return }
+      await app.load()
+      if app.phase != .signedIn { _ = await app.signIn(email: email, password: pw) }
+      if let p = DebugStart.arg("WorkshopOpen") { path = [.project(p)] }
+      if DebugStart.arg("WorkshopNew") != nil { path = [.new] }
+    }
   }
 }
 

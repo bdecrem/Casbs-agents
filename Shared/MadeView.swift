@@ -40,9 +40,10 @@ struct MadeView: View {
         MarkdownView(text: made.text ?? "", size: Size.body, paper: true)
       }
     }
-    .padding(20)
+    .padding(.vertical, 20).padding(.horizontal, 24)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Look.paper, in: RoundedRectangle(cornerRadius: 4))
+    .background(Look.paper, in: RoundedRectangle(cornerRadius: 12))
+    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Look.paperRule, lineWidth: 1))
     .environment(\.look, .light)
   }
 }

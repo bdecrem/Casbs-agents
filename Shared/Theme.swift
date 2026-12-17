@@ -20,23 +20,38 @@ struct Look: Equatable {
   var fieldLine: Color
   var error: Color
   var dark: Bool
+  // what the conversation's box to write in is drawn with, the bar over a table of sources, a menu, a solid pane
+  var composeBg: Color = .clear
+  var composeLine: Color = .clear
+  var composeFocus: Color = .clear
+  var composeShade: Double = 0
+  var barSolid: Color = .clear
+  var solid: Color = .clear
 
   static let paper = Color(hex: 0xf5f2ec), paperInk = Color(hex: 0x1d1b18), paperRule = Color(hex: 0xe3ded4), paperSoft = Color(hex: 0x7a756c)
 
   static let house = Look(key: "house", top: Color(hex: 0x2e2f33), bottom: Color(hex: 0x151618), pane: .white.opacity(0.035), raise: .white.opacity(0.08), rule: .white.opacity(0.09),
                           ink: Color(hex: 0xefeeec), soft: Color(hex: 0xa5a4a0), faint: Color(hex: 0x74736f), accent: Color(hex: 0xee9459), onAccent: Color(hex: 0x22140a),
-                          field: .white.opacity(0.06), fieldLine: .white.opacity(0.13), error: Color(hex: 0xffa08f), dark: true)
+                          field: .white.opacity(0.06), fieldLine: Color(hex: 0x74736f), error: Color(hex: 0xffa08f), dark: true,
+                          composeBg: .white.opacity(0.06), composeLine: .white.opacity(0.13), composeFocus: .white.opacity(0.34), composeShade: 0.16, barSolid: Color(hex: 0x2a2b2f), solid: Color(hex: 0x1c1d20))
   static let light = Look(key: "light", top: Color(hex: 0xf4f4f2), bottom: Color(hex: 0xf4f4f2), pane: .white, raise: Color(hex: 0xefefec), rule: Color(hex: 0xe3e3df),
                           ink: Color(hex: 0x18181a), soft: Color(hex: 0x6c6c70), faint: Color(hex: 0x9a9a9e), accent: Color(hex: 0x18181a), onAccent: .white,
-                          field: .white, fieldLine: Color(hex: 0xd8d8d3), error: Color(hex: 0xb3261e), dark: false)
+                          field: .white, fieldLine: Color(hex: 0x9a9a9e), error: Color(hex: 0xb3261e), dark: false,
+                          composeBg: .white, composeLine: Color(hex: 0xd8d8d3), composeFocus: Color(hex: 0x9a9a9e), composeShade: 0.06, barSolid: Color(hex: 0xf7f7f5), solid: .white)
   static let darkLook = Look(key: "dark", top: Color(hex: 0x1b1c1e), bottom: Color(hex: 0x1b1c1e), pane: Color(hex: 0x222326), raise: Color(hex: 0x2d2e32), rule: Color(hex: 0x35363b),
                              ink: Color(hex: 0xececed), soft: Color(hex: 0x9c9da3), faint: Color(hex: 0x6b6c72), accent: Color(hex: 0x7fb0ff), onAccent: Color(hex: 0x0f1a2e),
-                             field: Color(hex: 0x2d2e32), fieldLine: Color(hex: 0x3e3f45), error: Color(hex: 0xff9b8f), dark: true)
+                             field: Color(hex: 0x2d2e32), fieldLine: Color(hex: 0x6b6c72), error: Color(hex: 0xff9b8f), dark: true,
+                             composeBg: Color(hex: 0x2a2b2f), composeLine: Color(hex: 0x3e3f45), composeFocus: Color(hex: 0x6b6c72), composeShade: 0.18, barSolid: Color(hex: 0x26272b), solid: Color(hex: 0x222326))
 
   static func named(_ key: String) -> Look { key == "light" ? .light : key == "dark" ? .darkLook : key == "blueprint" ? .blueprint : .house }
   static let names: [(String, String)] = [("house", "House"), ("light", "Light"), ("dark", "Dark"), ("blueprint", "Blueprint")]
 
-  var background: some View { LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
+  /// the page: House falls #2e2f33, #1d1e21 at 55%, #151618 (site.css --body); Light and Dark are flat
+  var background: some View {
+    LinearGradient(stops: key == "house" ? [.init(color: top, location: 0), .init(color: Color(hex: 0x1d1e21), location: 0.55), .init(color: bottom, location: 1)]
+                   : [.init(color: top, location: 0), .init(color: bottom, location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+  }
+  static let paperAccent = Color(hex: 0x9a4a17)
 }
 
 private struct LookKey: EnvironmentKey { static let defaultValue = Look.house }
@@ -61,12 +76,13 @@ enum WFont {
   }
 }
 
-/// sizes as the site sets them: 17 px text in the conversation, 15 for steps and notes, 13 for small print
+/// sizes as the site sets them (public/site.css): 15 px text, 14 for steps, the overview and the bars, 13 for small
+/// print, 36 for a page's title (28 on a phone); on a phone 16, since a field under 16 makes an iPhone zoom
 enum Size {
   #if os(macOS)
-  static let body: CGFloat = 15, small: CGFloat = 13, tiny: CGFloat = 12, title: CGFloat = 22, heading: CGFloat = 17
+  static let body: CGFloat = 15, small: CGFloat = 14, tiny: CGFloat = 13, title: CGFloat = 36, heading: CGFloat = 17, side: CGFloat = 14
   #else
-  static let body: CGFloat = 17, small: CGFloat = 15, tiny: CGFloat = 13, title: CGFloat = 28, heading: CGFloat = 19
+  static let body: CGFloat = 16, small: CGFloat = 15, tiny: CGFloat = 13, title: CGFloat = 28, heading: CGFloat = 17, side: CGFloat = 15
   #endif
 }
 
@@ -76,7 +92,8 @@ extension Color {
   }
 }
 
-/// the site's button: solid in the accent, or quiet with a line around it
+/// the site's button (.button): solid in the accent, 8 round, 44 high (36 small), 16 semibold (15 small); "quiet" is
+/// .button.secondary, the field's colour with a faint line
 struct WButton: ButtonStyle {
   @Environment(\.look) var look
   @Environment(\.isEnabled) var enabled
@@ -84,39 +101,29 @@ struct WButton: ButtonStyle {
   var small = false
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .font(WFont.sans(small ? Size.small : Size.body, .medium))
-      .padding(.horizontal, small ? 12 : 16).padding(.vertical, small ? 6 : 9)
+      .font(WFont.sans(small ? 15 : 16, .semibold))
+      .padding(.horizontal, small ? 14 : 20)
+      .frame(minHeight: small ? 36 : 44)
       .foregroundStyle(quiet ? look.ink : look.onAccent)
-      .background(quiet ? Color.clear : look.accent, in: RoundedRectangle(cornerRadius: 6))
-      .overlay(RoundedRectangle(cornerRadius: 6).stroke(quiet ? look.fieldLine : .clear, lineWidth: 1))
-      .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
+      .background(quiet ? look.field : look.accent, in: RoundedRectangle(cornerRadius: 8))
+      .overlay(RoundedRectangle(cornerRadius: 8).stroke(quiet ? look.faint : look.accent, lineWidth: 1))
+      .opacity(!enabled ? 0.5 : configuration.isPressed ? 0.8 : 1)
       .contentShape(Rectangle())
   }
 }
 
-/// a text field as the site draws one: a quiet box with a line, 16 px or more so an iPhone does not zoom
+/// a text field as the site draws one: 46 high, a faint line, 3 round, 17 px
 struct WField: TextFieldStyle {
   @Environment(\.look) var look
   func _body(configuration: TextField<Self._Label>) -> some View {
     configuration
       .textFieldStyle(.plain)
-      .font(WFont.sans(Size.body))
+      .font(WFont.sans(17))
       .foregroundStyle(look.ink)
-      .padding(.horizontal, 12).padding(.vertical, 10)
-      .background(look.field, in: RoundedRectangle(cornerRadius: 6))
-      .overlay(RoundedRectangle(cornerRadius: 6).stroke(look.fieldLine, lineWidth: 1))
-  }
-}
-
-/// the four types of project, drawn from one icon set (SF Symbols); a look with its own drawings shows those instead
-/// (TypeIcon in LookIcons.swift, which is what a screen draws)
-func typeSymbol(_ type: String) -> String {
-  switch type {
-  case "researcher": return "book"
-  case "reviewer": return "doc.text.magnifyingglass"
-  case "factchecker": return "checkmark.circle"
-  case "reporter": return "newspaper"
-  default: return "folder"
+      .padding(.horizontal, 12)
+      .frame(minHeight: 46)
+      .background(look.field, in: RoundedRectangle(cornerRadius: 3))
+      .overlay(RoundedRectangle(cornerRadius: 3).stroke(look.fieldLine, lineWidth: 1))
   }
 }
 

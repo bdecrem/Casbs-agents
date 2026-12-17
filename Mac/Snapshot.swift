@@ -43,33 +43,79 @@ enum Snapshot {
       guard let p = app.projects.first(where: { $0.type == "researcher" }) else { print("no researcher project"); exit(1) }
       let project = ProjectModel(path: p.path)
       await project.load()
-      let conv = ConversationModel(project: p.path, cid: project.info?.conversations.first?.id)
-      await conv.load()
-      print("conversation \(conv.cid ?? 0): \(conv.thread?.items.count ?? 0) items")
-      // the app's own send: the message, then the answer read as it grows, until it is done
-      let sent = await conv.send(say)
-      print("sent: \(sent) \(conv.problem ?? "")")
-      for _ in 0..<60 where conv.live != nil { try? await Task.sleep(for: .milliseconds(500)) }
-      await conv.load(); await project.load()
-      print("after the answer: \(conv.thread?.items.count ?? 0) items; last: \(String(describing: conv.thread?.items.last).prefix(160))")
-      shot(ConversationView(model: conv, project: project, open: { _ in }).background(Look.house.background), app, "conversation", dir, size: CGSize(width: 900, height: 1100))
+      if let say = env["WORKSHOP_SAY"] {
+        // the app's own send: the message, then the answer read as it grows, until it is done
+        let conv = ConversationModel(project: p.path, cid: project.info?.conversations.first?.id)
+        let sent = await conv.send(say)
+        print("sent: \(sent) \(conv.problem ?? "")")
+        for _ in 0..<60 where conv.live != nil { try? await Task.sleep(for: .milliseconds(500)) }
+      }
+      let big = CGSize(width: 1180, height: 900)
+      await project.load()
+      let latest = ConversationModel(project: p.path, cid: project.info?.conversations.first?.id)
+      await latest.load()
+      // the screen as the app opens it, with what it would load already there (an off-screen window runs no tasks)
+      let screen = { (overview: Bool, pane: WebRef?) in ProjectScreen(path: p.path, overview: overview, pane: pane, loaded: project, conversation: latest) }
+      // the conversation with the overview shut, then open (step marks, jobs, conversations), then a page beside it
+      shot(screen(false, nil), app, "researcher-overview-closed", dir, size: big, wait: 30)
+      shot(screen(true, nil), app, "researcher-overview-open", dir, size: big, wait: 30)
+      shot(screen(true, WebRef(path: "\(p.path)/outputs/1", title: "Output")), app, "researcher-source-beside", dir, size: big, wait: 40)
       app.look = .light
-      shot(ConversationView(model: conv, project: project, open: { _ in }).background(Look.light.background), app, "conversation-light", dir, size: CGSize(width: 900, height: 1100))
+      shot(screen(true, nil), app, "researcher-light", dir, size: big, wait: 30)
+      app.look = .named("dark")
+      shot(screen(false, nil), app, "researcher-dark", dir, size: big, wait: 30)
       app.look = .blueprint
-      shot(ConversationView(model: conv, project: project, open: { _ in }).background(Look.blueprint.background), app, "conversation-blueprint", dir, size: CGSize(width: 900, height: 1100))
+      shot(screen(true, nil), app, "conversation-blueprint", dir, size: big, wait: 30)
       shot(MacRoot(start: .project(p.path, "")), app, "project-rail-blueprint", dir)
-      // the same screens at a phone's width, where the app's phone layout cannot be drawn on a Mac
-      shot(ProjectsHome(openProject: { _ in }, newProject: {}), app, "projects-narrow-blueprint", dir, size: CGSize(width: 390, height: 700))
       app.look = .house
+      // the sources table and the plan card, from the first conversation's items
+      let first = ConversationModel(project: p.path, cid: project.info?.conversations.last?.id)
+      // the oldest conversation, with the overview open on it
+      await first.load()
+      shot(ProjectScreen(path: p.path, overview: true, loaded: project, conversation: first), app, "researcher-first-conversation", dir, size: big, wait: 30)
+      await first.load()
+      let tables = (first.thread?.items ?? []).compactMap { i -> AnyView? in
+        if case .proposals(let list, let bar) = i { return AnyView(ProposalsView(list: list, bar: bar, model: first, open: { _ in })) }
+        return nil
+      }
+      shot(ScrollView { VStack(alignment: .leading, spacing: 24) { ForEach(tables.indices, id: \.self) { tables[$0] } }.padding(24) }, app, "researcher-sources", dir, size: CGSize(width: 820, height: 560))
       shot(MacRoot(start: .project(p.path, "/library")), app, "project-rail", dir)
-      shot(OverviewSheet(model: project, open: { _ in }), app, "overview", dir, size: CGSize(width: 520, height: 800))
+
+      // Reporter: the designs where they were made, the searches to approve, then Approve and Decline from the app
+      guard let r = app.projects.first(where: { $0.type == "reporter" }) else { print("no reporter project"); exit(1) }
+      let rp = ProjectModel(path: r.path)
+      await rp.load()
+      let rc = ConversationModel(project: r.path, cid: rp.info?.conversations.first?.id)
+      await rc.load()
+      var designs: [Design] = []
+      var searches: [Proposal] = []
+      for i in rc.thread?.items ?? [] {
+        if case .designs(_, let list) = i { designs += list }
+        if case .proposals(let list, _) = i { searches += list }
+      }
+      print("reporter: \(designs.count) designs (in force: \(designs.first { $0.chosen }?.name ?? "none")), \(searches.count) searches")
+      for d in designs { _ = await DesignShots.shared.image(d.email, width: 600, height: 880) }
+      shot(ProjectScreen(path: r.path, loaded: rp, conversation: rc), app, "reporter-conversation", dir, size: big, wait: 30)
+      shot(VStack(alignment: .leading) { DesignsView(list: designs, choose: { _ in }, open: { _ in }) }.frame(width: 720).padding(24), app, "reporter-designs", dir, size: CGSize(width: 768, height: 720))
+      shot(VStack(alignment: .leading) { DesignsView(list: designs, choose: { _ in }, open: { _ in }) }.frame(width: 420).padding(24), app, "reporter-designs-narrow", dir, size: CGSize(width: 468, height: 720))
+      let searchView = { (list: [Proposal]) in VStack(alignment: .leading) { ProposalsView(list: list, bar: SourcesBar(ready: 0), model: rc, open: { _ in }) }.frame(width: 640).padding(24) }
+      shot(searchView(searches), app, "reporter-searches", dir, size: CGSize(width: 688, height: 560))
+      let waiting = searches.filter { $0.status == "proposed" }
+      if waiting.count >= 2 {
+        await rc.decide(waiting[0], approve: true)
+        await rc.decide(waiting[1], approve: false)
+        var after: [Proposal] = []
+        for i in rc.thread?.items ?? [] { if case .proposals(let list, _) = i { after += list } }
+        for x in after { print("search \(x.id) \(x.label ?? x.title): \(x.status); \(x.decided ?? "")") }
+        shot(searchView(after), app, "reporter-searches-decided", dir, size: CGSize(width: 688, height: 560))
+      }
       print("done: \(dir.path)")
       exit(0)
     }
     RunLoop.main.run()
   }
 
-  static func shot<V: View>(_ view: V, _ app: Workshop, _ name: String, _ dir: URL, size: CGSize = CGSize(width: 1180, height: 780)) {
+  static func shot<V: View>(_ view: V, _ app: Workshop, _ name: String, _ dir: URL, size: CGSize = CGSize(width: 1180, height: 780), wait: Int = 15) {
     let root = view.environment(app).environment(\.look, app.look).background(app.look.background)
     let host = NSHostingView(rootView: root)
     let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -77,7 +123,7 @@ enum Snapshot {
     window.contentView = host
     window.isReleasedWhenClosed = false
     window.setFrame(NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), display: false)
-    for _ in 0..<15 {
+    for _ in 0..<wait {
       host.layoutSubtreeIfNeeded()
       RunLoop.main.run(until: Date().addingTimeInterval(0.1))
     }

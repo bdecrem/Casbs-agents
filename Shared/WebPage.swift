@@ -135,7 +135,7 @@ struct WebViewRep: NSViewRepresentable {
   var onTitle: ((String) -> Void)?
   func makeCoordinator() -> WebCoordinator { WebCoordinator() }
   func makeNSView(context: Context) -> WKWebView {
-    let v = WKWebView(frame: .zero, configuration: config())
+    let v = WKWebView(frame: .zero, configuration: webConfig())
     v.navigationDelegate = context.coordinator
     v.uiDelegate = context.coordinator
     v.setValue(false, forKey: "drawsBackground")
@@ -155,7 +155,7 @@ struct WebViewRep: UIViewRepresentable {
   var onTitle: ((String) -> Void)?
   func makeCoordinator() -> WebCoordinator { WebCoordinator() }
   func makeUIView(context: Context) -> WKWebView {
-    let v = WKWebView(frame: .zero, configuration: config())
+    let v = WKWebView(frame: .zero, configuration: webConfig())
     v.navigationDelegate = context.coordinator
     v.uiDelegate = context.coordinator
     v.isOpaque = false
@@ -172,7 +172,7 @@ struct WebViewRep: UIViewRepresentable {
 }
 #endif
 
-@MainActor private func config() -> WKWebViewConfiguration {
+@MainActor func webConfig() -> WKWebViewConfiguration {
   let c = WKWebViewConfiguration()
   c.websiteDataStore = WebStore.store
   c.applicationNameForUserAgent = WorkshopAPI.appWord

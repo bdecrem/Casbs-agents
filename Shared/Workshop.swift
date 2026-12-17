@@ -128,6 +128,10 @@ final class ConversationModel {
   var sending = false
   var problem: String?
   var notice: String?
+  /// what is in the box to write in: kept here, so the overview's "Talk about this" can put words in it
+  var draft = ""
+  /// counts up when something asks for the box to be focused
+  var focusAsked = 0
   private var polling = false
 
   init(project: String, cid: Int?) { self.project = project; self.cid = cid }
@@ -224,11 +228,47 @@ final class ConversationModel {
     } catch { problem = error.localizedDescription }
   }
 
-  func decide(_ id: Int, approve: Bool) async {
+  /// approve or decline one proposal where the page posts it: a source or paper search under /sources/<id>, a story
+  /// search (Reporter) under /searches/<id>; older servers send no address, so the source route is used
+  func decide(_ p: Proposal, approve: Bool) async {
+    let at = p.decide ?? "\(project)/sources/\(p.id)"
     do {
-      try await WorkshopAPI.shared.post("\(project)/sources/\(id)/\(approve ? "approve" : "decline")", [], json: false)
+      try await WorkshopAPI.shared.post("\(at)/\(approve ? "approve" : "decline")", [], json: false)
       await load()
     } catch { problem = error.localizedDescription }
+  }
+
+  /// the ticked sites of a list of addresses, approved together
+  func approveSites(_ p: Proposal, _ sites: [Proposal.Site]) async {
+    guard let at = p.decideSites, !sites.isEmpty else { return }
+    do {
+      try await WorkshopAPI.shared.post(at, sites.map { ($0.field, $0.origin) }, json: false)
+      await load()
+    } catch { problem = error.localizedDescription }
+  }
+
+  /// a key for a service, typed in the app and saved on the site's form (/keys/<id>); the page never shows it again
+  func saveKey(_ p: Proposal, _ key: String) async {
+    do {
+      try await WorkshopAPI.shared.post("\(project)/keys/\(p.id)", [("key", key)], json: false)
+      await load()
+    } catch { problem = error.localizedDescription }
+  }
+
+  /// "Start from this one": the design the newsletter starts from (Reporter)
+  func choose(_ d: Design) async {
+    do {
+      try await WorkshopAPI.shared.post(d.choose, [], json: false)
+      await load()
+    } catch { problem = error.localizedDescription }
+  }
+
+  /// words for the box (the overview's "Talk about this", "Ask for a change"): what is there stays, the words go after
+  /// it on a new line, as the site's script does
+  func say(_ words: String) {
+    let had = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    draft = had.isEmpty ? words + " " : had + "\n" + words + " "
+    focusAsked += 1
   }
 
   /// approve the plan; the work goes on by itself from here, so the answer starts

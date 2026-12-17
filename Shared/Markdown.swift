@@ -136,6 +136,8 @@ struct MarkdownView: View {
   var text: String
   var size: CGFloat = Size.body
   var paper = false
+  /// the plan's steps, by their text (normalized, see `PlanMarks.key`), and their state: done, here or todo
+  var marks: [String: String] = [:]
   @Environment(\.look) var look
 
   var ink: Color { paper ? Look.paperInk : look.ink }
@@ -156,9 +158,13 @@ struct MarkdownView: View {
   @ViewBuilder func block(_ b: MDBlock) -> some View {
     switch b {
     case .paragraph(let s):
-      Text(inline(s)).font(font(size)).lineSpacing(size * 0.3).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
+      marked(s) { Text(inline(s)).font(font(size)).lineSpacing(size * 0.3).foregroundStyle(mark(s) == "done" ? soft : ink).fixedSize(horizontal: false, vertical: true) }
     case .heading(let level, let s):
-      Text(inline(s, level <= 2 ? size * 1.2 : size)).font(WFont.sans(level <= 2 ? size * 1.2 : size, .semibold)).foregroundStyle(ink).padding(.top, 4)
+      marked(s) { Text(inline(s, level <= 2 ? size * 1.2 : size)).font(WFont.sans(level <= 2 ? size * 1.2 : size, .semibold)).foregroundStyle(mark(s) == "done" ? soft : ink).padding(.top, 4) }
+    case .bullets(let items) where items.contains { mark($0) != nil }:
+      steps(items)
+    case .numbered(_, let items) where items.contains { mark($0) != nil }:
+      steps(items)
     case .bullets(let items):
       VStack(alignment: .leading, spacing: size * 0.3) {
         ForEach(Array(items.enumerated()), id: \.offset) { _, it in
@@ -190,6 +196,42 @@ struct MarkdownView: View {
     case .rule:
       Rectangle().fill(rule).frame(height: 1)
     }
+  }
+
+  // ---- the plan's step marks (site.css .plan .step): the line moves over 28 for its mark; "Now" on the right
+  func mark(_ s: String) -> String? { marks.isEmpty ? nil : marks[PlanMarks.key(s)] }
+
+  @ViewBuilder func marked<C: View>(_ s: String, @ViewBuilder _ c: () -> C) -> some View {
+    if let m = mark(s) {
+      HStack(alignment: .top, spacing: 12) {
+        StepMark(state: m).padding(.top, 2)
+        c().frame(maxWidth: .infinity, alignment: .leading)
+        if m == "here" { Text("Now").font(WFont.sans(12, .semibold)).foregroundStyle(look.accent).padding(.top, 2) }
+      }
+    } else { c() }
+  }
+
+  /// a list whose items are steps: each item with its mark in place of its number or bullet, 12 apart
+  func steps(_ items: [String]) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+        marked(it) { Text(inline(it)).font(font(size)).lineSpacing(size * 0.3).foregroundStyle(mark(it) == "done" ? soft : ink).fixedSize(horizontal: false, vertical: true) }
+      }
+    }
+  }
+}
+
+/// matching the server's plan blocks (lib/research/markdown.mjs planBlocks) to the blocks drawn here, by their words
+enum PlanMarks {
+  static func key(_ s: String) -> String {
+    var t = s.lowercased().filter { !"*_`#".contains($0) }
+    t = t.replacingOccurrences(of: #"^\s*([-+•]|\d+[.)])\s+"#, with: "", options: .regularExpression)
+    return t.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  }
+  static func of(_ steps: [ProjectInfo.PlanStep]?) -> [String: String] {
+    var out: [String: String] = [:]
+    for s in steps ?? [] { out[key(s.text)] = s.state }
+    return out
   }
 }
 
