@@ -1522,6 +1522,52 @@ await step('Reviewer: fetching the cited papers through Fideaux, then the citing
   db.close()
   expect((await N.post(`${rv}/fetch`, {})).status === 404 && (await N.post(`${rv}/cites`, {})).status === 404, 'an outsider started a step')
 })
+await step('Reviewer: verdicts, each with a quote found in the cited paper; a paper not fetched is not sent; a long one is read in part', async () => {
+  const before = fake.calls.length
+  await M.get(rv)
+  const go = await M.submit(`${rv}/checks`, {})
+  expect(go.status === 200 && has(go, 'Checking each citation'), `checks not started: ${go.status}`)
+  await waitFor(M, rv, /Check the citations again/)
+  const idOf = slug => {
+    const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+    try { return main.prepare('SELECT public_id FROM projects WHERE slug = ?').get(slug).public_id } finally { main.close() }
+  }
+  const checksOf = slug => {
+    const id = idOf(slug)
+    const db = new DatabaseSync(path.join(DATA, 'projects', id, 'project.db'), { readOnly: true })
+    const rows = db.prepare('SELECT c.sentence, k.* FROM review_checks k JOIN review_cites c ON c.id = k.cite_id').all()
+    db.close()
+    return rows
+  }
+  const rows = checksOf('quay-review')
+  const dawn = rows.find(r => r.sentence === 'Ships sail at dawn [1].'), wages = rows.find(r => r.sentence === 'Wages rose (Hope, 1901).')
+  expect(rows.length === 2 && !rows.some(r => /Smith/.test(r.sentence)), `unmatched links were checked: ${JSON.stringify(rows)}`)
+  expect(dawn?.verdict === 'supported' && dawn.quote === 'Ships left the harbour at dawn in summer.' && dawn.quote_status === 'found', `dawn: ${JSON.stringify(dawn)}`)
+  expect(wages?.verdict === 'could_not_check' && wages.note === 'The quote given was not found in the cited paper.', `wages: ${JSON.stringify(wages)}`)
+  const sent = fake.calls.slice(before).filter(c => /^You check whether a cited paper/.test(String(c.body?.system?.[1]?.text || '')))
+  expect(sent.length === 2 && JSON.stringify(sent[0].body).includes('judged per work'), `checks calls: ${sent.length}`)
+  // a second Reviewer project: its reference is never fetched, so nothing is sent for it
+  await M.get('/new')
+  const two = await M.submit('/new', { type: 'reviewer', name: 'Quay review two' })
+  await M.upload(`${two.at}/paper`, [{ name: 'quay.pdf', data: tinyPdf(REVIEW_PAPER) }])
+  await M.get(two.at); await M.submit(`${two.at}/refs`, {}); await waitFor(M, two.at, /List the references again/)
+  await M.get(two.at); await M.submit(`${two.at}/cites`, {}); await waitFor(M, two.at, /Find the citing sentences again/)
+  const mid = fake.calls.length
+  await M.get(two.at); await M.submit(`${two.at}/checks`, {}); await waitFor(M, two.at, /Check the citations again/)
+  const rows2 = checksOf(two.at.split('/').pop())
+  expect(rows2.length === 2 && rows2.every(r => r.verdict === 'could_not_check' && r.note === 'The cited paper was not fetched.') && fake.calls.length === mid, `not fetched: ${JSON.stringify(rows2)}`)
+  await M.get(`${two.at}/settings`); await M.submit(`${two.at}/delete`, { confirm: 'Quay review two' })
+  // a cited paper longer than the limit: its pages that share the most words with the sentences, the note says so
+  const { citedText } = await import('../lib/reviewer/citations.mjs')
+  const { storeFor, closeStore } = await import('../lib/research/store.mjs')
+  const s = storeFor('reviewlong1')
+  const d = s.addDocument({ kind: 'pdf', title: 'Long', filename: 'long.pdf', pages: 3, status: 'ok' })
+  s.addPage(d, 1, 'Rope and sails. '.repeat(30)); s.addPage(d, 2, 'Ships left the harbour at dawn. '.repeat(10)); s.addPage(d, 3, 'Rope again. '.repeat(30))
+  const t = citedText(s, s.document(d), ['Ships sail at dawn from the harbour.'], 600)
+  expect(t.cut && t.text.includes('[page 2]') && !t.text.includes('[page 1]') && t.note === 'Only part of the cited paper was read: it is long.', `long: ${JSON.stringify(t).slice(0, 300)}`)
+  closeStore('reviewlong1')
+  expect((await N.post(`${rv}/checks`, {})).status === 404, 'an outsider started the checks')
+})
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
   const wrong = await O.post(`${proj}/delete`, { confirm: 'harbour' })

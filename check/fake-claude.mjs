@@ -213,11 +213,12 @@ export function fakeReview(system, text, retry) {
   }
   // checking: every sentence given is "supported" by the cited paper's opening words; the first answer quotes
   // something the paper does not say for the second sentence
+  // (the retry too: the quote then stays unfound)
   const ids = [...text.matchAll(/^\[sentence (\d+)\]/gm)].map(m => Number(m[1]))
-  const body = (text.split('[page 1]')[1] || '').split('[page ')[0].replace(/\s+/g, ' ').trim()
-  const quote = body.split('. ').find(x => /dawn/.test(x)) || body.split(' ').slice(0, 8).join(' ')
+  const lines = (text.split('[page 1]')[1] || '').split('[page ')[0].split('\n').map(l => l.trim()).filter(Boolean)
+  const quote = lines.find(l => /dawn/.test(l)) || lines.slice(0, 2).join(' ')
   return { name: 'submit', input: { checks: ids.map((id, i) => ({ cite_id: id, verdict: 'supported', page: 1, note: '',
-    quote: !retry && i === 1 ? 'The harbour was closed all winter long that year.' : quote })) } }
+    quote: i === 1 ? 'The harbour was closed all winter long that year.' : quote })) } }
 }
 
 // A stand-in for Inkling 2 Mini (OpenAI-style chat completions): answers every request with a call to the tool it

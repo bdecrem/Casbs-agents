@@ -20,7 +20,7 @@ import * as ov from './lib/views/owner.mjs'
 import * as outv from './lib/views/outputs.mjs'
 import * as reviewerv from './lib/views/reviewer.mjs'
 import { BIB_TYPE, bibFilename } from './lib/bib.mjs'
-import { reviewState as reviewStateOf, takePaper, setPaperDoi, startRefs, startFetch, startCites, refsBib, register as registerReviewer } from './lib/reviewer/citations.mjs'
+import { reviewState as reviewStateOf, takePaper, setPaperDoi, startRefs, startFetch, startCites, startChecks, refsBib, register as registerReviewer } from './lib/reviewer/citations.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
@@ -628,6 +628,11 @@ route('POST', `${B}/cites`, ctx => {
   const p = reviewerOf(ctx)
   const j = startCites({ store: storeFor(p.public_id), project: p, user: ctx.user })
   finish(ctx, p.path, j.refused || 'Finding the citing sentences.')
+}, { signedIn: true })
+route('POST', `${B}/checks`, ctx => {
+  const p = reviewerOf(ctx)
+  const j = startChecks({ store: storeFor(p.public_id), project: p, user: ctx.user })
+  finish(ctx, p.path, j.refused || 'Checking each citation against the cited paper.')
 }, { signedIn: true })
 route('GET', `${B}/refs.bib`, ctx => {
   const p = reviewerOf(ctx)
