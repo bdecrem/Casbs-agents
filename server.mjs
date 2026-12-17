@@ -76,7 +76,7 @@ const STATUS_OK = 'active'
 
 route('GET', '/', ctx => ctx.user ? redirect(ctx.res, `/${ctx.user.handle}`) : page(ctx, 200, views.landing({ csrf: ctx.csrf })))
 
-// the look (House, Light, Dark): on the account when signed in, else in a cookie. The page's script sends it with
+// the look (one of LOOK_LIST in lib/look.mjs): on the account when signed in, else in a cookie. The page's script sends it with
 // fetch and switches at once; without it the form is sent and the page it was on comes back in the new look.
 route('POST', '/look', ctx => {
   const v = String(ctx.form.look || '')

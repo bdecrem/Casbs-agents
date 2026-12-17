@@ -1068,7 +1068,7 @@ await step('the sidebar: in a project only that project and its parts, other pro
   const parts = [...rail.match(/<nav class="rail-nav"[\s\S]*?<\/nav>/)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1])
   expect(parts.length === 5 && parts.every(h => h === proj || h.startsWith(`${proj}/`)), `not only this project: ${parts}`)
   const you = rail.slice(rail.indexOf('class="menu you"'))
-  expect(['href="/account"', 'href="/teams"', 'data-look', 'action="/signout"'].every(x => you.includes(x) && rail.split(x).length === 2), 'something of the person is outside their menu')
+  expect(['href="/account"', 'href="/account#look"', 'href="/teams"', 'action="/signout"'].every(x => you.includes(x) && rail.split(x).length === 2), 'something of the person is outside their menu')
   expect(!/<h\d/.test(rail), 'a heading label is back in the sidebar')
   const css = fs.readFileSync(new URL('../public/site.css', import.meta.url), 'utf8')
   expect(!/inset -?[1-9]px 0 0|border-left: [2-9]px solid var\(--accent/.test(css), 'a coloured edge bar is back')
@@ -1093,7 +1093,7 @@ await step('three types of project: the one picked is kept and has its icon; a t
 await step('the look: House by default, kept on the account across browsers, in a cookie when signed out; a source opens beside the conversation', async () => {
   const cv = proj + conv.slice(conv.indexOf('/chat/'))
   const first = await M.get(cv)
-  expect(has(first, '<html lang="en" data-theme="house">') && has(first, 'value="house" aria-pressed="true"'), `House is not the default: ${first.status} ${first.html.slice(0, 120)}`)
+  expect(has(first, '<html lang="en" data-theme="house">') && has(await M.get('/account'), 'value="house" aria-pressed="true"'), `House is not the default: ${first.status} ${first.html.slice(0, 120)}`)
   const r = await M.submit('/look', { look: 'light' })
   expect(has(r, 'data-theme="light"'), 'the look was not changed')
   const other = browser('member-elsewhere')
@@ -1116,6 +1116,63 @@ await step('the look: House by default, kept on the account across browsers, in 
   const none = await M.get(`${cv}?open=doc:999:1`)
   expect(has(none, 'class="side info"'), 'a document that is not there opened')
   await M.submit('/look', { look: 'house' })
+})
+await step('the look chooser: a tile per look in the list on the Account page and nowhere else, saved to the account and kept across signing out and in, an unknown look refused, the sky for signed-out pages, /api/me with the looks', async () => {
+  const L = await import('../lib/look.mjs')
+  const acc = await M.get('/account')
+  const section = acc.html.slice(acc.html.indexOf('id="look"'), acc.html.indexOf('</section>', acc.html.indexOf('id="look"')))
+  const tiles = [...section.matchAll(/<button class="look-tile" type="submit" name="look" value="([^"]+)" aria-pressed="(true|false)"/g)]
+  expect(tiles.length === L.LOOK_LIST.length && L.LOOK_LIST.every((l, i) => tiles[i][1] === l.key && section.includes(`data-theme="${l.key}"`) && section.includes(`>${l.name}<svg`)),
+    `the tiles are not the list: ${tiles.map(t => t[1])}`)
+  expect(tiles.filter(t => t[2] === 'true').length === 1 && section.includes('role="group" aria-labelledby="look-h"') && section.includes('<h2 id="look-h">Look</h2>'), 'not one look marked, or the group has no name')
+  expect(!/class="muted"|<p\b/.test(section), 'words besides the heading and the names in the chooser')
+  for (const page of [acc, await M.get(proj), await M.get('/mo-member')]) expect(!/<form class="look"/.test(page.html) && (page.html.match(/data-look\b/g) || []).length === (page === acc ? 1 : 0), 'the old row of look buttons is still on a page')
+  const r = await M.submit('/look', { look: 'dark' })
+  expect(has(r, 'data-theme="dark"'), 'choosing a look without the script did not change it')
+  await M.submit('/signout', {})
+  await M.get('/signin'); await M.submit('/signin', { email: 'mo@example.org', password: 'long enough password' })
+  const back = await M.get('/account')
+  expect(has(back, '<html lang="en" data-theme="dark">') && has(back, 'value="dark" aria-pressed="true"') && has(back, '<meta name="theme-color" content="#1b1c1e">'), 'the look was not kept across signing out and in')
+  const bad = await M.post('/look', { look: 'test' })
+  expect(bad.status === 400 && has(await M.get('/account'), 'value="dark" aria-pressed="true"'), 'a look not in the list was taken')
+  const me = JSON.parse((await M.get('/api/me')).html)
+  expect(me.user.look === 'dark' && JSON.stringify(me.lookList) === JSON.stringify(L.lookOptions()) && me.lookList.every(l => l.key && l.name && /^#[0-9a-f]{6}$/.test(l.themeColor)
+    && ['rail', 'main', 'line', 'ink', 'soft', 'accent', 'onAccent'].every(k => /^#[0-9a-f]{6}$/.test(l.colors[k]))) && me.looks.house === 'House', `/api/me has no looks: ${JSON.stringify(me.lookList)}`)
+  const anon = browser('sky')
+  const out = await anon.get('/signin')
+  expect(has(out, 'data-sky') && !/data-look\b/.test(out.html) && has(out, 'aria-label="Dusk. Switch to night."'), 'a signed-out page has no sky')
+  await M.submit('/look', { look: 'house' })
+})
+await step('a look is one entry: its tile, its tokens in site.css, and its own icons, with the three looks keeping theirs (a made-up fourth look, only in this check)', async () => {
+  // every look's colours for the apps are its tokens in public/site.css (see-through ones as they show over the rail)
+  const css = fs.readFileSync(new URL('../public/site.css', import.meta.url), 'utf8')
+  const L = await import('../lib/look.mjs'), I = await import('../lib/icons.mjs'), V = await import('../lib/views/look.mjs')
+  const hex = v => '#' + v.map(n => Math.round(n).toString(16).padStart(2, '0')).join('')
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+  for (const l of L.LOOK_LIST) {
+    const tok = {}
+    for (const m of css.matchAll(new RegExp(`\\[data-theme="${l.key}"\\]\\s*\\{([^}]*)\\}`, 'g'))) for (const t of m[1].matchAll(/--([\w-]+):\s*([^;]+);/g)) tok[t[1]] = t[2].trim()
+    const rail = tok.bg === 'transparent' ? tok.body.match(/#[0-9a-f]{6}/)[0] : tok.bg
+    const over = v => { const m = v.match(/^rgba\(255,\s*255,\s*255,\s*([\d.]+)\)$/); return m ? hex(rgb(rail).map(c => c + (255 - c) * Number(m[1]))) : v }
+    const want = { rail, main: over(tok.pane), line: over(tok.rule), ink: tok.ink, soft: tok.soft, accent: tok.accent, onAccent: tok['on-accent'] }
+    const off = Object.keys(want).filter(k => want[k] !== l.colors[k])
+    expect(!off.length, `${l.key}: colors ${off.map(k => `${k} is ${l.colors[k]}, site.css says ${want[k]}`).join('; ')}`)
+    expect(l.themeColor === rail, `${l.key}: themeColor ${l.themeColor}, the top of the page is ${rail}`)
+  }
+  const before = String(I.icon('researcher', { cls: 'type-icon', look: 'house' }))
+  const circle = '<circle cx="8" cy="8" r="5.5"/>'
+  L.LOOK_LIST.push({ key: 'test', name: 'Test', themeColor: '#102030', colors: { ...L.LOOK_LIST[0].colors }, icons: { researcher: circle, send: { box: 24, draw: '<path d="M12 20V4"/>' } } })
+  try {
+    expect(L.isLook('test') && L.lookOptions().some(l => l.key === 'test'), 'the fourth look is not a look')
+    const c = String(V.lookChooser({ csrf: 't', look: 'test', labelledBy: 'look-h' }))
+    const tile = c.slice(c.indexOf('value="test"'))
+    expect((c.match(/class="look-tile"/g) || []).length === 4 && /value="test" aria-pressed="true" data-theme-color="#102030" data-icons/.test(c) && tile.includes('data-theme="test"') && tile.includes('>Test<svg'), 'the fourth look has no tile')
+    expect(tile.includes(`<svg class="type-icon own" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${circle}</svg>`), 'the fourth look\'s tile does not show its own icon')
+    expect(String(I.icon('send', { look: 'test' })) === '<svg class="own" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 20V4"/></svg>', 'a look\'s icon on its own box is wrong')
+    expect(String(I.icon('reporter', { look: 'test' })) === String(I.icon('reporter', { look: 'house' })), 'an icon the look leaves out is not the shared one')
+    expect(['house', 'light', 'dark'].every(k => String(I.icon('researcher', { cls: 'type-icon', look: k })) === before) && !before.includes('own'), 'a look of the three lost its icons')
+    expect(!c.slice(0, c.indexOf('value="test"')).includes('data-icons') && !c.slice(0, c.indexOf('value="test"')).includes(circle), 'the fourth look\'s icon shows in another look\'s tile')
+  } finally { L.LOOK_LIST.pop() }
 })
 // ---- finding the papers for a list of studies (made-up studies and DOIs; the lookup services are the test site)
 let paperJob = 0, paperDoc = 0

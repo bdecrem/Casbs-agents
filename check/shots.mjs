@@ -2,6 +2,7 @@
 //   node check/shots.mjs <dir>
 // Needs Playwright. It is not a dependency of this repo: set PLAYWRIGHT to a folder holding node_modules/playwright
 // (default: the hilma checkout next to this repo).
+import { LOOK_LIST } from '../lib/look.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
@@ -244,18 +245,34 @@ for (const width of [1440, 390]) {
 
   // the three looks: the conversation, with a source open beside it, the reader, an output and the settings, as the
   // window shows them (not the whole page)
-  const look = async v => a.evaluate(async v => { const f = document.querySelector('form[data-look]'); const d = new URLSearchParams(new FormData(f)); d.set('look', v)
+  const look = async v => a.evaluate(async v => { const d = new URLSearchParams({ csrf: document.querySelector('input[name="csrf"]').value, look: v })
     await fetch('/look', { method: 'POST', body: d, headers: { Accept: 'application/json' } }) }, v)
   const view = async (name, url) => { await a.goto(ORIGIN + url); await a.evaluate(() => document.fonts.ready); await locked(a, name); const file = path.join(OUT, `${name}.png`); await a.screenshot({ path: file }); shots.push(file) }
   await a.goto(ORIGIN + proj)
   const paneUrl = await a.getAttribute('a.cite[data-pane]', 'data-pane')
-  for (const v of width === 1440 ? ['house', 'light', 'dark'] : ['house']) {
+  for (const v of width === 1440 ? LOOK_LIST.map(l => l.key) : ['house']) {
     await look(v)
     await view(`60-${v}-chat${w}`, proj)
     await view(`61-${v}-chat-source${w}`, paneUrl)
     await view(`62-${v}-reader${w}`, cite)
     await view(`63-${v}-output-chart${w}`, `${base}/outputs/3`)
     await view(`64-${v}-settings${w}`, `${base}/settings`)
+  }
+  await look('house')
+  // the look chooser on the Account page, in every look (on a phone also 320 wide)
+  for (const v of LOOK_LIST.map(l => l.key)) {
+    await look(v)
+    await a.goto(`${ORIGIN}/account#look`)
+    await a.reload()   // from /account#look to the same address the browser does not load the page again
+    await a.evaluate(() => document.fonts.ready)
+    await locked(a, `65-${v}-looks${w}`)
+    for (const at of width === 1440 ? [1440] : [390, 320]) {
+      await a.setViewportSize({ width: at, height: width === 1440 ? 900 : 844 })
+      const file = path.join(OUT, `65-${v}-looks-${at}.png`)
+      await a.locator('#look').screenshot({ path: file })
+      shots.push(file)
+    }
+    if (width !== 1440) await a.setViewportSize({ width: 390, height: 844 })
   }
   await look('house')
 
