@@ -124,6 +124,12 @@ for (const width of [1440, 390]) {
   await shot(out, `01-landing${w}`, '/')
   await shot(out, `02-signup${w}`, '/signup')
   await shot(out, `03-signin${w}`, '/signin')
+  // the landing page in a look the sky does not turn through: its own example, and the plain switch in the footer
+  const outLook = v => out.evaluate(async v => { const f = document.querySelector('form[data-sky], form[data-look]'); const d = new URLSearchParams(new FormData(f)); d.set('look', v)
+    await fetch('/look', { method: 'POST', body: d, headers: { Accept: 'application/json' } }) }, v)
+  await out.goto(ORIGIN + '/'); await outLook('blueprint')
+  await shot(out, `03-landing-blueprint${w}`, '/')
+  await outLook('house')
   await fill(out, '/signin', { email: 'nobody@example.org', password: 'wrong password' }, 'Sign in')
   await shot(out, `04-signin-error${w}`)
   await fill(out, '/signup', { name: '', email: 'not-an-email', password: 'short' }, 'Create account')
@@ -242,15 +248,17 @@ for (const width of [1440, 390]) {
   await shot(a, `52-output-chart${w}`, `${base}/outputs/3`)
   await shot(a, `53-output-page${w}`, `${base}/outputs/4`)
 
-  // the three looks: the conversation, with a source open beside it, the reader, an output and the settings, as the
+  // the looks: the conversation, with a source open beside it, the reader, an output and the settings, as the
   // window shows them (not the whole page)
   const look = async v => a.evaluate(async v => { const f = document.querySelector('form[data-look]'); const d = new URLSearchParams(new FormData(f)); d.set('look', v)
     await fetch('/look', { method: 'POST', body: d, headers: { Accept: 'application/json' } }) }, v)
   const view = async (name, url) => { await a.goto(ORIGIN + url); await a.evaluate(() => document.fonts.ready); await locked(a, name); const file = path.join(OUT, `${name}.png`); await a.screenshot({ path: file }); shots.push(file) }
   await a.goto(ORIGIN + proj)
   const paneUrl = await a.getAttribute('a.cite[data-pane]', 'data-pane')
-  for (const v of width === 1440 ? ['house', 'light', 'dark'] : ['house']) {
+  for (const v of width === 1440 ? ['house', 'light', 'dark', 'blueprint'] : ['house', 'blueprint']) {
     await look(v)
+    // a look with its own icons: where the types of project are drawn
+    if (v === 'blueprint') { await view(`65-${v}-projects${w}`, '/home'); await view(`66-${v}-new-project${w}`, '/new') }
     await view(`60-${v}-chat${w}`, proj)
     await view(`61-${v}-chat-source${w}`, paneUrl)
     await view(`62-${v}-reader${w}`, cite)
