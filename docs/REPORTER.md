@@ -18,6 +18,10 @@ Later the same day, on the design:
 
 > Use an opus subagent to make 4 visual design concepts and then the user can pick one of those as a starting point. These should for the most part be fun and bright with a custom name and logo. And the app will need to show them in an inline carousel or some such convenient way to compare them from within the app
 
+After the first real designs (Dec 17, on four loud, primary-coloured ones):
+
+> These are a little amateur for my taste. Too loud, too much primary color vibes. Tell them to go for more artistic / sophisticated - like something an Apple designer would do after hours - not stiff like Apple but excellent taste line a wwdc award winning app
+
 His rules for any newsletter:
 
 - Test supply and source access with real searches before agreeing to a volume.
@@ -36,7 +40,7 @@ No wizard and no fixed steps: the person can come back to the topic, the sources
 4. Before a volume is agreed it **tests the supply** over a recent window and reports in numbers, per search and per day, and what failed.
 5. For an **edition** it runs the approved searches over the window, reads what came in, picks by the brief, and writes from kept text only, with an account of what was found and left out. A thin edition runs short.
 6. People read the draft on the Editions page and ask for changes in the conversation; it is written again for the same day.
-7. **Design**, first round: once there is an edition, the agent makes **four designs to choose from** (`propose_designs`). An art director call sets four directions that differ in layout, type, colour and logo idea, at least three fun and bright; four designer calls, side by side, build one each: a name (the brief's, when it has one), a logo, an email template, and one plain line for the people choosing. Each is drawn on the newest edition with its real stories and shown in the conversation where it was made, side by side; any one opens at full size. **Start from this one** (any member) makes it the design, gives the brief its name when there was none, redraws the draft, and tells the agent who chose which. The designs stay in the conversation with the chosen one marked, so a person can take another.
+7. **Design**, first round: once there is an edition, the agent makes **four designs to choose from** (`propose_designs`). An art director call sets four directions that differ in their idea, how a story is set, type, palette and mark, held to his standard of taste (craft and restraint with play; body text dark on a light ground; a logo like an app icon); four designer calls, side by side, build one each: a name (the brief's, when it has one), a logo, an email template, and one plain line for the people choosing. Each is drawn on the newest edition with its real stories and shown in the conversation where it was made, side by side; any one opens at full size. **Start from this one** (any member) makes it the design, gives the brief its name when there was none, redraws the draft, and tells the agent who chose which. The designs stay in the conversation with the chosen one marked, so a person can take another.
 8. **Design**, after that: the agent writes a design brief in words from their notes; a designer call changes the design in force (it keeps the logo unless someone asks for a new one); the server tries it on the newest edition and redraws the draft.
 9. **Mark as final** (no undo) makes the edition's stories used. **Email it to me** sends the edition to the signed-in person's own address, at most 20 an hour.
 10. The **calendar** is kept in the brief; the agent says plainly that Reporter does not send on its own yet.
