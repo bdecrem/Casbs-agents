@@ -22,6 +22,10 @@ After the first real designs (Dec 17, on four loud, primary-coloured ones):
 
 > These are a little amateur for my taste. Too loud, too much primary color vibes. Tell them to go for more artistic / sophisticated - like something an Apple designer would do after hours - not stiff like Apple but excellent taste line a wwdc award winning app
 
+And on the restrained four that followed:
+
+> One of those is fine but that's way too boring now. We need fun and sparkly but sophisticated
+
 His rules for any newsletter:
 
 - Test supply and source access with real searches before agreeing to a volume.
@@ -61,7 +65,7 @@ Project file, migrations 12, 13 and 14; accounts file, migration 11.
 - `editions`, `edition_versions`: one edition per date, numbered per project; each write is a version; the page shows the newest.
 - `designs`: the template, its colours, picture addresses, the design brief, its logo and the concept it started from; the newest is in force.
 - `design_rounds`, `concepts`: each ask for four designs (what the agent handed over, the edition they are drawn on) and each design made: name, line, the art director's direction, template, colours, logo, the email drawn, and who last started from it.
-- `logos`: the PNG of each logo (at twice its shown size) and the SVG as the server rebuilt it after the check, under a 32-character random token.
+- `logos`: the PNG of each of a design's pictures (its logo, a masthead picture, an ornament; at twice its shown size) and the SVG as the server rebuilt it after the check, under a 32-character random token. `concepts.pictures` and `designs.pictures` (migration 15) list the pictures besides the logo as `[{ role, id }]`.
 - `mail_sent` (accounts file): the hourly limit on emails to oneself.
 
 ## What the server checks, not the model
@@ -69,7 +73,7 @@ Project file, migrations 12, 13 and 14; accounts file, migration 11.
 - A search is checked by Fideaux before it shows.
 - An edition's items: the story exists, is not used, has kept text, and came from an approved search or a kept page. The source, date, authors and link of every item come from the story's row, never from the agent.
 - A template: no scripts, style blocks, web fonts, forms, frames, event attributes, pictures at addresses no person gave (the design's own logo excepted); it must show every headline and link of the edition it is tried on; every text colour it sets must have a contrast of 4.5 to 1 with the background it stands on (3 to 1 for large text); a design with a logo must show it at its address, its size, with the name as its alt text.
-- A logo: one SVG of at most 12,000 characters, 40 to 560 pixels wide and 24 to 200 high; only svg, g, rect, circle, ellipse, line, polyline, polygon, path, text and tspan, and a fixed list of attributes, each with the values it may have; no style, class, links, pictures, use, defs, scripts, comments, declarations, entities, nothing that points outside the drawing. The server rebuilds the SVG from what it allows and turns it into a PNG with macOS's `sips` (text is drawn with the machine's fonts), and checks the PNG's size. A design whose logo or template fails is not shown, and the agent is told why.
+- A picture: one SVG; a logo at most 12,000 characters, 40 to 560 pixels wide and 24 to 200 high; a masthead picture at most 30,000, 120 to 600 wide and 40 to 260 high; an ornament at most 6,000, 8 to 600 wide and 4 to 80 high; at most these three per design. Only svg, g, rect, circle, ellipse, line, polyline, polygon, path, text and tspan, and gradients (defs, linearGradient, radialGradient, stop) used only as `url(#id)` to an id in the same drawing, and a fixed list of attributes, each with the values it may have; no style, class, links, pictures, use, defs, scripts, comments, declarations, entities, nothing that points outside the drawing. The server rebuilds the SVG from what it allows and turns it into a PNG with macOS's `sips` (text is drawn with the machine's fonts), and checks the PNG's size. A design whose picture or template fails goes back to its designer once with the reason; if it fails again it is not shown, and the agent is told why.
 - Logos are served at `/logo/<project id>.<token>.png` with no sign-in (email programs fetch them) and a year's cache; nothing else is behind that route, and SVG is never served. The designs' previews (`/designs/:id/email`) are the email route with the same policy as an edition's, for members only.
 - All designer calls run on Opus 5.5 (`DESIGN_MODEL`), whatever the conversation uses, metered as `design`; the allowance is checked before the first.
 - The email is served on its own address with a policy that allows inline styles and images only, and shown in a sandboxed frame.
