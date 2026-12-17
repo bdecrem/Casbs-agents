@@ -36,7 +36,7 @@ A row whose paper is already in the library (the row is already linked, the DOI 
 
 - **Each project has its own SQLite file** (`projects/<id>/project.db`). The PDF's bytes go in its `files` table and the text page by page in `documents` and `pages`, alongside the study list and the search results, so downloading the project gives you everything, papers included.
 - **Every row keeps a record** (`paper_finds`): the row, title, DOI, where the DOI came from, source, address, reason, time, and the outcome: got it (and from which source), got it through the institution's access, already in the library, no DOI found, no free copy, no access (only an abstract), needs a key, stopped at a robot check (needs a person), refused by the site, wrong file, or could not get it.
-- **The rows download as a bibliography** ("Download as BibTeX" on the job's page, beside the CSV): one reference per paper, with the title, authors and year from the sheet and the DOI Fideaux found. Journal, volume and pages are not in it, because Fideaux does not keep them.
+- **The rows download as a bibliography** ("Download as BibTeX" on the job's page, beside the CSV): one reference per paper. Fideaux keeps each row's full reference (authors, year, journal, volume, issue, pages) from what Crossref or OpenAlex say when it looks up the DOI, in the `ref` column of `paper_finds`; the CSV has the same fields in its last columns. Where no service knew the paper, and for searches run before Dec 17, 2026, the entry has the sheet's title, authors and year.
 - **Each paper is linked to its study row** (`study_papers`), so you can go from a row in the sheet to its PDF and back.
 - The job saves after every row, so if the server restarts it carries on where it stopped.
 
