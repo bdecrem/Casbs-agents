@@ -84,7 +84,7 @@ export async function startFakeClaude() {
     if (isReporter(system2)) out.push(...fakeReporter(msgs, result))
     else if (isDesigner(system2)) out.push(...fakeDesigner(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
     else if (isDirector(system2)) out.push(...fakeDirector(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
-    else if (isConcept(system2)) out.push(...fakeConcept(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
+    else if (isConcept(system2)) out.push(...fakeConcept(msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).filter(b => b.type === 'text').map(b => b.text).join('\n')))   // a second try carries the first ask
     else if (system2.startsWith('You read one source') || system2.startsWith('You fix quotes')) {
       const userText = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')
       out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeReading(system2, userText) })

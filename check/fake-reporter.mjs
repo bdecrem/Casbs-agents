@@ -81,10 +81,11 @@ const GOOD = `<table role="presentation" width="100%" cellpadding="0" cellspacin
 export function fakeDesigner(t) {
   const brief = (/The design brief:\n([\s\S]*?)\n\n/.exec(t) || [])[1] || ''
   const keep = (/The newsletter's logo, to keep as it is: (<img[^>]*>)/.exec(t) || [])[1] || ''
-  const fresh = (/Its address will be (\S+?)\.\n/.exec(t) || [])[1]
+  const keepArt = (/The masthead picture, to keep as it is unless the brief asks to drop it: (<img[^>]*>)/.exec(t) || [])[1] || ''
+  const fresh = (/Its address will be (\S+?)\.\s/.exec(t) || [])[1]
   const logo = fresh ? `LOGO:\n${logoSvg('#0b5d3b', '#ffd23f', 200, 60)}\n` : ''
   const img = fresh ? `<img src="${fresh}" width="200" height="60" alt="{{newsletter}}" style="display:block;border:0;outline:none;">` : keep
-  const good = GOOD.replace('<p style="margin:0;font-size:30px', `${img}<p style="margin:0;font-size:30px`)
+  const good = GOOD.replace('<p style="margin:0;font-size:30px', `${img}${keepArt}<p style="margin:0;font-size:30px`)
   return text(/\bbad\b/i.test(brief) ? `PALETTE: #0b6e4f\nTEMPLATE:\n<script>alert(1)</script>${good}` : `PALETTE: #0b5d3b, #7a2e1f\n${logo}TEMPLATE:\n${good}`)
 }
 
@@ -105,13 +106,16 @@ export function fakeConcept(t) {
   const name = (/Your direction, "([^"]+)"/.exec(t) || [])[1] || ''
   const i = Math.max(0, Number((/Direction (\d)/.exec(t) || [])[1] || 1) - 1)
   const l = LOOKS[i]
-  const addr = (/The logo's address: (\S+)/.exec(t) || [])[1]
+  const addr = (/the logo (\S+?);/.exec(t) || [])[1]
+  const artAddr = (/the masthead picture, if you draw one, (\S+?);/.exec(t) || [])[1]
+  const withArt = i <= 1     // the first two draw a masthead picture with gradients
+  const art = withArt ? `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14324a"/><stop offset="1" stop-color="#ff9a6b"/></linearGradient><radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0"/></radialGradient></defs><rect width="600" height="200" fill="url(#sky)"/><circle cx="460" cy="80" r="70" fill="url(#glow)"/><path d="M0 160 Q150 130 300 155 T600 150 V200 H0Z" fill="#0b2233" fill-opacity="0.9"/></svg>` : ''
   const bad = i === 3 && /one bad logo/i.test(t)
   const svg = logoSvg(l.bg, l.ink, 240, 72, bad ? '<script>alert(1)</script>' : '')
   const tpl = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;"><tr><td align="center" style="padding:0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
 <tr><td style="background-color:${l.bg};padding:28px 24px;"><img src="${addr}" width="240" height="72" alt="{{newsletter}}" style="display:block;border:0;outline:none;">
-<p style="margin:12px 0 0;font-family:${l.body};font-size:15px;line-height:22px;color:${l.ink};">Edition {{number}} &middot; {{date}}</p></td></tr>
+<p style="margin:12px 0 0;font-family:${l.body};font-size:15px;line-height:22px;color:${l.ink};">Edition {{number}} &middot; {{date}}</p></td></tr>${withArt ? `<tr><td><img src="${artAddr}" width="600" height="200" alt="" style="display:block;border:0;outline:none;width:100%;max-width:600px;height:auto;"></td></tr>` : ''}
 {{#each sections}}<tr><td style="padding:24px 24px 0;font-family:${l.head};font-size:26px;line-height:32px;color:#111111;">{{title}}</td></tr>
 {{#each items}}<tr><td style="padding:16px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td width="56" valign="top" style="font-family:${l.head};font-size:36px;line-height:40px;color:#111111;">{{number}}</td>
@@ -124,5 +128,5 @@ export function fakeConcept(t) {
 </td></tr></table></td></tr>{{/each}}{{/each}}
 <tr><td style="background-color:${l.bg};padding:20px 24px;font-family:${l.body};font-size:14px;line-height:20px;color:${l.ink};">{{newsletter}} &middot; {{date}}. Drawn by the stand-in for ${name}.</td></tr>
 </table></td></tr></table>`
-  return text(`PALETTE: ${l.bg}, ${l.accent}\nLOGO:\n${svg}\nTEMPLATE:\n${tpl}`)
+  return text(`PALETTE: ${l.bg}, ${l.accent}\nLOGO:\n${svg}\n${withArt ? `ART:\n${art}\n` : ''}TEMPLATE:\n${tpl}`)
 }
