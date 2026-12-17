@@ -587,7 +587,7 @@ await step('an answer can be read while it is being written, by the sender, on a
   await O.post(`${conv}/send`, { text: 'Please write slowly.' }, { Accept: 'application/json' })
   M.noWait = true; const twice = await M.submit(`${conv}/send`, { text: 'Me too.' }); M.noWait = false
   await O.open(conv)
-  expect(has(twice, 'The assistant is still answering Olga Owner.'), 'a second message was not refused')
+  expect(has(twice, 'I am still answering Olga Owner.'), 'a second message was not refused')
   const x = await N.get(`${conv}/live`); expect(x.status === 404, `outsider live: ${x.status}`)
 })
 await step('search through the assistant: quotes link to the page; a quote not on it is marked', async () => {

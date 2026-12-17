@@ -513,7 +513,7 @@ function finish(ctx, url, message) {
 // starts an answer in the background; returns a reason when one is already being written
 function startTurn(p, user, cid, text) {
   const key = `${p.public_id}:${cid}`
-  if (busy.has(key)) return `The assistant is still answering ${busy.get(key)}. Wait for that answer, then send yours.`
+  if (busy.has(key)) return `I am still answering ${busy.get(key)}. Wait for that answer, then send yours.`
   const emit = startAnswer(key, user.name)
   turn({ store: storeFor(p.public_id), project: p, user, cid, text, emit })
     .catch(e => { log('turn failed', p.public_id, cid, e?.stack || e); storeFor(p.public_id).addMessage(cid, { role: 'assistant', kind: 'error', shown: 'Something went wrong while Claude was answering. Try again.', api: 0 }) })
@@ -527,7 +527,7 @@ async function sendHandler(ctx) {
   const cid = ensureConversation(ctx, p)
   const back = `${p.path}/chat/${cid}`
   if (!text) return finish(ctx, back, 'Write a message first.')
-  if (!connected()) return finish(ctx, back, 'The assistant is not connected on this server yet.')
+  if (!connected()) return finish(ctx, back, 'I am not connected on this server yet.')
   const refused = startTurn(p, ctx.user, cid, text)
   finish(ctx, `${back}#end`, refused)
 }
@@ -944,4 +944,4 @@ setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3
 parts.sweep()
 jobs.registerRunner('read', runReading)
 jobs.registerRunner('make', runMaking)
-server.listen(PORT, () => { log(`CASBS Agents on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs() })
+server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs() })

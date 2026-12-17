@@ -28,6 +28,10 @@ No secrets, keys, passwords, real people's data or database files in it. Setting
 - Headers on every answer: a CSP with no inline script or style, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'` (`lib/http.mjs`). Do not loosen the CSP; put scripts and styles in files.
 - Affiliation is not checked yet. `admissionFor()` in `lib/auth.mjs` is the one place that will decide a new account's `status`; any status but `active` is already kept out by the server.
 
+## The name and the voice
+
+Luke, Dec 16, 2026: the site is called **The Workshop**, a suite of assistants that do work for you. The name people see is `SITE` in `lib/views.mjs` (also `public/site.webmanifest` and `public/og/og.html`). The repo, the `CASBS_AGENTS_*` settings, cookie names and file names keep CASBS Agents; do not rename them. Inside a chatbot-style tool (the conversation page, its notices, its placeholder, the errors it shows) the assistant speaks for itself in the first person: "I am still answering Olga", "I will propose one once I understand the project", "Write to me". Pages outside the conversation (Outputs, the Lab Notebook, Settings, the help pages) still call it "the assistant". SYSTEM tells the model it is one of the assistants in The Workshop and to speak in the first person.
+
 ## Design rules
 
 Bart's standing instruction, from `../hilma/docs/no-ai-slop-design.md` (read it before changing anything a person looks at, and run its section 4 checklist before showing the result). Every visual choice and every word must help the person understand what this is, where they are, or what to do next.
