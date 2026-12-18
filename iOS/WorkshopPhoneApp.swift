@@ -13,7 +13,12 @@ struct WorkshopPhoneApp: App {
         .tint(app.look.accent)
         // Night's text is set a touch tight, as the mockup's body (-0.005em of 17)
         .tracking(app.look.key == "night" ? -0.085 : 0)
-        .task { await app.load() }
+        .task {
+          // one turn of the main loop after the first frame, then the remembered list, then the site's answer
+          try? await Task.sleep(for: .milliseconds(50))
+          app.remember()
+          await app.load()
+        }
     }
   }
 }

@@ -26,12 +26,17 @@ final class Workshop {
 
   init() {
     WFont.use(look)
-    if Demo.on { apply(Demo.me); return }
-    // what the device remembers of the last answer from /api/me, so the list is there on the first frame (the opening
-    // lands on it); the answer that comes next replaces it
-    if let data = UserDefaults.standard.data(forKey: Self.meCache), let m = try? JSONDecoder().decode(Me.self, from: data), m.signedIn {
-      apply(m, cached: true)
-    }
+    if Demo.on { apply(Demo.me) }
+  }
+
+  /// What the device remembers of the last answer from /api/me, so the list is there before the site has answered; the
+  /// answer that comes next replaces it. Called once the app's first frame is up, never from init: a list that exists
+  /// from the very first frame, before the window is on the screen, opened every project as a blank page with no way
+  /// back (builds 6 to 8 on a restart; Bart, Dec 18: "the app freezes on startup"; tools/launch-check.sh, case 4).
+  func remember() {
+    guard !Demo.on, me == nil, let data = UserDefaults.standard.data(forKey: Self.meCache),
+          let m = try? JSONDecoder().decode(Me.self, from: data), m.signedIn else { return }
+    apply(m, cached: true)
   }
   static let meCache = "me.cache"
 

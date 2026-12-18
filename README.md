@@ -138,17 +138,19 @@ Build 6 went to TestFlight after being looked at only in pictures drawn off scre
 on launch on Bart's phone (Dec 18, 2026: "App freezes on launch for me"). `tools/launch-check.sh [dir]` launches the
 Release build in its own simulator (no window) against a throwaway Workshop on this computer, three ways: from the
 state the build before leaves on a phone (signed in, a stored look, a last project, nothing remembered), with a site
-that never answers, and with a site that never answers but the list remembered. It fails if the app is not running,
+that never answers, with a site that never answers but the list remembered, and used with a finger on the mini
+(sign in, open a project, type, go back, quit, start again, open a project). It fails if the app is not running,
 is busy when it should sit still, or the opening or a blank page is on the screen where the list should be; it writes
 `sheet.png` to look at. No upload without "launch check passed" on the commit being uploaded, and a look at the sheet.
 When a build changes what a phone stores (a new key, a moved default), add that state to the check's first case.
 
-Builds 6 and 7 froze on Bart's phone on a restart (Dec 18) and never right after a fresh install and sign-in; no
-simulator showed it, with his own data or TestFlight's compiler, and the cause was not found. What a restart had and a
-sign-in did not was taken out in build 9: the list drawn frame by frame in step with the opening, the opening waiting
-for the list and reading where its mark was, and the last project loaded beside the list from the first frame. Do not
-bring any of those back without his phone at hand. Nothing that runs at launch may wait on the site without a time
-limit, and no `TimelineView` may wrap any of the app's content.
+**What froze builds 6 to 8** (Bart, Dec 18): from build 6 the list was rebuilt from `me.cache` in `Workshop.init`, so
+it existed from the app's very first frame, before the window was on the screen. A project opened from a list made
+that early laid out at zero size: a blank page with no way back. Never after a fresh sign-in (the list is made
+later), always on a restart. The cache is now applied by `Workshop.remember()` a moment after the first frame; keep
+it out of `init`. The pictures-only check missed it three times: case 4 (`tools/taps-on-mini.sh`, `UITests/Taps.swift`)
+uses the app with a finger on the mini and failed on builds 6 to 8's code. No `TimelineView` may wrap any of the
+app's content, and nothing that runs at launch may wait on the site without a time limit.
 
 ## The TestFlight archive is compiled by an older Xcode
 

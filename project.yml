@@ -14,7 +14,7 @@ settings:
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: 274T5WCVD2
     MARKETING_VERSION: "0.1"
-    CURRENT_PROJECT_VERSION: "9"
+    CURRENT_PROJECT_VERSION: "10"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
 targets:
@@ -82,7 +82,25 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"
+  # uses the installed iPhone app with a finger in a simulator (tools/launch-check.sh); never part of an archive
+  WorkshopTaps:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: cx.ola.workshop.taps
+        CODE_SIGN_STYLE: Automatic
 schemes:
+  WorkshopTaps:
+    build:
+      targets:
+        WorkshopTaps: [test]
+    test:
+      targets:
+        - WorkshopTaps
   WorkshopMac:
     build:
       targets:

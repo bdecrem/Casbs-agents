@@ -11,6 +11,7 @@
 #   2  silent      the site never answers and nothing is remembered: the opening must be gone within 10 seconds
 #   3  remembered  the site never answers but the list is remembered: the list must be there
 # After each launch the app must still be running and idle (under 50% of a core).
+#   4  touched     tools/taps-on-mini.sh: signed in, used, quit, started again, and a tap must open a project
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:-$(mktemp -d "${TMPDIR:-/tmp}/workshop-launch.XXXXXX")}"; mkdir -p "$OUT"
@@ -114,6 +115,11 @@ stop
 xcrun simctl launch "$U" $B -WorkshopBase http://10.255.255.1 >/dev/null; sleep 8; shot 3-remembered; alive "remembered"
 opening_gone 3-remembered && list_there 3-remembered || fail "remembered: the list is not on the screen after 8 seconds (see 3-remembered.png)"
 stop
+
+echo "4 used, quit, restarted, touched (on the mini)…"
+kill "$(cat "$OUT/server.pid")" 2>/dev/null || true; rm -f "$OUT/server.pid"
+tools/taps-on-mini.sh "$OUT" | grep -E "TAPS|taps passed|FAILED|error:" | cut -c1-240
+[ "${PIPESTATUS[0]}" = 0 ] || fail "used, quit, restarted: the app did not answer a finger"
 
 ffmpeg -loglevel error -y -i "$OUT/1-updated.png" -i "$OUT/2-silent.png" -i "$OUT/3-remembered.png" \
   -filter_complex "[0]scale=400:-1[a];[1]scale=400:-1[b];[2]scale=400:-1[c];[a][b][c]hstack=inputs=3" "$OUT/sheet.png"

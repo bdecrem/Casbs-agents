@@ -20,7 +20,11 @@ struct WorkshopMacApp: App {
         // Night's text is set a touch tight, as the mockup's body (-0.005em of 17)
         .tracking(app.look.key == "night" ? -0.085 : 0)
         .frame(minWidth: 760, minHeight: 520)
-        .task { await app.load() }
+        .task {
+          try? await Task.sleep(for: .milliseconds(50))
+          app.remember()
+          await app.load()
+        }
     }
     .defaultSize(width: 1180, height: 780)
     .commands { CommandGroup(replacing: .newItem) {} }
