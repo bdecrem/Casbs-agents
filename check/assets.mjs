@@ -1,6 +1,6 @@
 // Makes the image files under public/ that are drawn from a source, with Playwright (see check/shots.mjs for where it
 // comes from):
-//   public/og.png       1200x630, the share image, from public/og/og.html and og.css (concept B's, House look)
+//   public/og.png       1200x630, the share image, from public/og/og.html and og.css (the landing page's look)
 //   public/favicon.ico  the 32 px PNG (public/favicon-32.png) inside an ICO, for browsers that ask for /favicon.ico
 // The icons themselves (favicon.svg, favicon-32.png, apple-touch-icon.png, icons/icon-*.png) come from the design.
 // Run after changing the share image or the icon:  node check/assets.mjs
