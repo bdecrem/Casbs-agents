@@ -448,7 +448,7 @@ const REVIEWER_PATHS = /^(|settings(\/[\w-]+)?|members|members\/remove|leave|ren
 const PARTS = Object.keys(projects.TYPES).filter(k => projects.TYPES[k].part)
 const RESEARCH = ['researcher', 'builder']     // the types with Researcher's library, outputs, notebook and steps
 const ONLY = { library: [...RESEARCH, 'reviewer', ...PARTS], decisions: RESEARCH, outputs: [...RESEARCH, ...PARTS], uploads: [...RESEARCH, 'reviewer', ...PARTS], upload: [...RESEARCH, ...PARTS], keys: [...RESEARCH, 'reviewer', 'fideaux'],
-  plan: RESEARCH, sources: [...RESEARCH, ...PARTS], editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: 'reporter', schedule: 'reporter', schedules: 'reporter', formats: 'reporter',
+  plan: RESEARCH, sources: [...RESEARCH, ...PARTS], editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: ['reporter', 'designer'], schedule: 'reporter', schedules: 'reporter', formats: 'reporter',
   paper: 'reviewer', refs: 'reviewer', 'refs.bib': 'reviewer', fetch: 'reviewer', cites: 'reviewer', checks: 'reviewer', 'result.csv': 'reviewer',
   files: 'builder', runs: 'builder' }
 const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && rest[2] === 'sources' ? RESEARCH : rest[0] === 'chat' && ['upload', 'uploads'].includes(rest[2]) ? [...RESEARCH, ...PARTS] : rest.join('/') === 'settings/steps' ? RESEARCH : null)
@@ -509,7 +509,7 @@ function projectPage(ctx, p, conv, status = 200, extra = {}) {
     return page(ctx, status, repv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], ...reporterRoutes.designsIn(store, conv),
       connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, running: jobsView(p).some(j => ['waiting', 'queued', 'running'].includes(j.status)), help, ...extra }))
   }
-  if (conv) extra = { open: openOf(ctx, p, store), ...extra }
+  if (conv) extra = { open: openOf(ctx, p, store), ...(p.type === 'designer' ? reporterRoutes.designsIn(store, conv) : {}), ...extra }
   // the overview beside the conversation is closed until the person opens it; the page's script keeps that in a cookie
   const panel = ctx.url.searchParams.get('open') === 'info' || readCookies(ctx.req)[PANEL_COOKIE] === 'open'
   page(ctx, status, rv.project({ ...view(ctx), project: p, setup: store.setup(), counts: store.counts(), conversations: store.conversations(), conv,
