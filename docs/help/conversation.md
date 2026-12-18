@@ -10,6 +10,6 @@ This is where you work with the assistant. Say what you want to find out, and it
 
 **Checking a quote.** Click a quote or a page number to open that page beside the conversation, with the words marked.
 
-**Overview** (top right) shows the question, the plan and where it stands, the jobs that are running, and the other conversations. "Talk about this" next to the question or the plan starts a message about it.
+**Overview** (in the sidebar, above Library) shows the question, the plan and where it stands, the jobs that are running, and the other conversations. "Talk about this" next to the question or the plan starts a message about it.
 
 **Writing.** Enter sends; Shift+Enter starts a new line. You can leave while the assistant works on a job: it reports back here when the job ends.

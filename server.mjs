@@ -524,7 +524,8 @@ route('GET', B, ctx => {
   if (!projects.TYPES[p.type].ready) return page(ctx, 200, rv.notReady({ ...view(ctx), project: p }))
   if (p.type === 'reviewer') return page(ctx, 200, reviewerv.reviewerPage({ ...view(ctx), project: p, state: reviewState(p) }))
   const last = storeFor(p.public_id).conversations()[0]
-  if (last) return redirect(ctx.res, `${p.path}/chat/${last.id}`)
+  // the rail's Overview from another page (?open=info) opens it on the last conversation
+  if (last) return redirect(ctx.res, `${p.path}/chat/${last.id}${ctx.url.searchParams.get('open') === 'info' ? '?open=info' : ''}`)
   projectPage(ctx, p, null)
 }, { signedIn: true })
 route('GET', `${B}/chat/:cid`, ctx => {

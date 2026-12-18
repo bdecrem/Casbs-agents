@@ -1091,7 +1091,7 @@ await step('the sidebar: every project listed, no switcher; the open one with it
   const rail = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
   expect(!rail.includes('class="menu switch"') && rail.includes(`<a class="p open" href="${proj}"`), 'a switcher, or the open project is not marked')
   const parts = [...rail.match(/<div class="archives"[\s\S]*?<\/div>/)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1])
-  expect(parts.join() === ['/library', '/outputs', '/decisions', '/settings'].map(x => proj + x).join() && rail.includes(`data-pane="${proj}/library?pane=1" aria-current="page" href="${proj}/library">Library</a>`), `not this project's archives: ${parts}`)
+  expect(parts.join() === ['?open=info', '/library', '/outputs', '/decisions', '/settings'].map(x => proj + x).join() && rail.includes(`<a class="a" href="${proj}?open=info" data-panel data-overview aria-controls="overview">Overview</a>`) && rail.includes(`data-pane="${proj}/library?pane=1" aria-current="page" href="${proj}/library">Library</a>`), `not this project's archives: ${parts}`)
   // an archive page asked for as the pane is only the pane
   const pane = await O.get(`${proj}/outputs?pane=1`)
   expect(pane.status === 200 && /<div class="desk"><aside class="side archive"/.test(pane.html) && !pane.html.includes('class="rail') && has(pane, `href="${proj}/outputs">Open as a page</a>`), 'the pane of an archive page')
@@ -1515,7 +1515,7 @@ await step('"What is this?": every page a person works on links its help, which 
   }
   for (const [url, key] of [['/teams', 'teams'], ['/account', 'account'], ['/new', 'new'], [`${now}/library`, 'library'], [`${now}/outputs`, 'outputs'], [`${now}/decisions`, 'notebook'], [`${now}/settings`, 'settings']]) {
     const r = await O.get(url)
-    expect(r.status === 200 && has(r, `class="help-link" href="/help/${key}?from=`), `${url} has no "What is this?" link to ${key}`)
+    expect(r.status === 200 && has(r, `class="help-link icon-button" href="/help/${key}?from=`), `${url} has no "What is this?" link to ${key}`)
   }
   const c = await O.get(here)
   expect(has(c, `data-pane="${here}?open=help:conversation" aria-label="What is this?">`), 'the conversation has no "What is this?" link for the pane')
@@ -1530,7 +1530,7 @@ await step('a Reviewer project: its page asks for the paper; its rail has the pa
   const r = await M.submit('/new', { type: 'reviewer', name: 'Quay review' })
   rv = r.at
   expect(r.at === '/mo-member/quay-review' && has(r, '<h1 class="page-title">The paper</h1>') && has(r, `action="${rv}/paper"`) && has(r, 'name="files" type="file"') && has(r, 'name="csrf"'), `reviewer page: ${r.at}`)
-  expect(has(r, 'class="help-link" href="/help/reviewer?from='), 'no "What is this?" link')
+  expect(has(r, 'class="help-link icon-button" href="/help/reviewer?from='), 'no "What is this?" link')
   const side = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
   expect(side.includes(`<a class="p open" href="${rv}"`) && side.includes('>Library<') && side.includes('>Settings<') && !side.includes('>Conversation<') && !side.includes('>Outputs<'), 'the rail of a Reviewer project')
   expect((await M.post(`${rv}/send`, { text: 'hello' })).status === 404 && (await M.get(`${rv}/outputs`)).status === 404, 'a Reviewer project has a conversation or outputs')

@@ -323,28 +323,36 @@ const openPane = async (url, push) => {
   if (!desk) throw new Error('no desk')
   // the page has no pane yet (an archive page opened from the rail): it gets one; the answer has none (closing an
   // archive where the page had none): the pane goes
+  const ov = document.querySelector('.rail a[data-overview]')
+  if (ov) ov.removeAttribute('aria-current')
   if (!next) { if (now) now.remove(); desk.classList.remove('has-side'); markArchive(''); return }
   if (now) now.replaceWith(next); else { desk.append(next); desk.classList.add('has-side') }
   markArchive(next.matches('.archive') ? url.replace(/\?.*$/, '') : '')
+  // the overview came back in the pane, open: its entry in the rail is marked again
+  if (ov && next.matches('.info') && desk.classList.contains('panel-open')) ov.setAttribute('aria-current', 'page')
   next.scrollTop = 0
   const mark = next.querySelector('mark')
   if (mark) mark.scrollIntoView({ block: 'center' })
   if (push) history.pushState({ pane: true }, '', url.replace(/[?&]open=none$/, ''))
   if (matchMedia('(max-width: 900px)').matches) next.scrollIntoView({ block: 'start' })
 }
-// - the overview beside the conversation opens and closes; the choice is kept in a cookie so the next page comes that way
+// - the overview beside the conversation opens and closes from its entry in the rail (above Library, Bart, Dec 18) and
+//   its X; the choice is kept in a cookie so the next page comes that way. The rail's entry is marked while it is open.
+//   On a page without the overview (Library as a page, a job) the entry's link goes to the conversation with it open.
 document.addEventListener('click', async e => {
   const a = e.target.closest && e.target.closest('a[data-panel]')
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return
+  const desk = document.querySelector('.desk')
+  if (!desk || !desk.querySelector(':scope > main.convo') || !document.querySelector('.convo-top')) return
+  const entry = document.querySelector('.rail a[data-overview]')
   e.preventDefault()
-  const desk = document.querySelector('.desk'), button = document.querySelector('.panel-toggle')
-  const reading = desk.querySelector(':scope > .side.paper')      // a source is open there: the overview takes its place
-  if (reading && window.fetch) { try { await openPane(`${location.pathname}?open=none`, true) } catch { location.href = `${location.pathname}?open=info`; return } }
-  const open = reading ? true : !desk.classList.contains('panel-open')
+  const other = desk.querySelector(':scope > .side:not(.info)')      // a source, an output or a page is open there: the overview takes its place
+  if (other && window.fetch) { try { await openPane(`${location.pathname}?open=none`, true) } catch { location.href = `${location.pathname}?open=info`; return } }
+  const open = other ? true : a.matches('.side a') ? false : !desk.classList.contains('panel-open')
   desk.classList.toggle('panel-open', open)
-  button.setAttribute('aria-expanded', String(open))
+  if (entry) { if (open) entry.setAttribute('aria-current', 'page'); else entry.removeAttribute('aria-current') }
   document.cookie = `casbs_agents_overview=${open ? 'open' : 'closed'}; path=/; max-age=31536000; samesite=lax`
-  if (!open) button.focus({ preventScroll: true })
+  if (!open && entry && entry.offsetParent) entry.focus({ preventScroll: true })
 })
 // - the table of proposed sources: a click anywhere on a row ticks it, "Select all" ticks every row still open, and the
 //   button says how many it approves
@@ -521,11 +529,11 @@ addEventListener('resize', () => { keptWidths(); placeGrip() })
 //   next page comes (Bart, Dec 17: "a subtle motion effect when the user clicks on a different project"). The sets of
 //   pages are the server's archivesOf(), by kind (data-kind on the project's link).
 const ARCHIVES = {
-  research: [['/library', 'Library'], ['/outputs', 'Outputs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
-  builder: [['/library', 'Library'], ['/outputs', 'Outputs'], ['/files', 'Files'], ['/runs', 'Runs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
+  research: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
+  builder: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/files', 'Files'], ['/runs', 'Runs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
   reviewer: [['/library', 'Library'], ['/settings', 'Settings']],
   reporter: [['/editions', 'Editions'], ['/stories', 'Stories'], ['/brief', 'Brief'], ['/settings', 'Settings']],
-  part: [['/library', 'Library'], ['/outputs', 'Outputs'], ['/settings', 'Settings']],
+  part: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/settings', 'Settings']],
   later: [['/settings', 'Settings']],
 }
 document.addEventListener('click', e => {

@@ -88,7 +88,6 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .rail a.all:hover { color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
 /* the icon of a project's type: a thin drawing, quieter than the name beside it */
 .type-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
-.rail .type-icon { opacity: .8; }
 .rail .projects .p, .rail .pop .p { gap: 10px; }
 .rail .new .i { width: 17px; height: 17px; stroke-width: 1.2; }
 .rail .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -110,21 +109,22 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 /* the pages are drawers of the project, not rows like it (Bart, Dec 17: "because they are so big..."): smaller and
    quieter than the project names, on a hairline that hangs from the project's icon; the one open in the pane marks
    its stretch of the line */
-.rail .archives { position: relative; display: flex; flex-direction: column; margin: 1px 0 8px; padding-left: 39px; overflow: hidden; }
-.rail .archives::before { content: ""; position: absolute; left: 20px; top: 2px; bottom: 3px; border-left: 1px solid var(--rule); }
+.rail .archives { position: relative; display: flex; flex-direction: column; margin: 1px 0 8px; padding-left: 40px; overflow: hidden; }
+.rail .archives::before { content: ""; position: absolute; left: 21px; top: 2px; bottom: 3px; border-left: 1px solid var(--rule); }
 .rail .archives .a { display: block; padding: 3px 12px 3px 0; font-size: 13px; line-height: 18px; color: var(--soft); }
 .rail .archives .a:hover { color: var(--ink); text-decoration: none; }
 .rail .archives .a[aria-current="page"] { color: var(--ink); font-weight: 500; }
-.rail .archives .a[aria-current="page"]::before { content: ""; position: absolute; left: 20px; height: 18px; border-left: 1px solid var(--ink); }
+.rail .archives .a[aria-current="page"]::before { content: ""; position: absolute; left: 21px; height: 18px; border-left: 1px solid var(--ink); }
 /* an archive page in the pane beside the conversation (?pane=1): its name, the way to it as a page, Close */
 .side.archive { background: var(--pane); }
-.side.archive .archive-bar { position: sticky; top: 0; z-index: 2; justify-content: flex-end; margin: 0; padding: 16px 28px 12px; border-bottom: 0; background: var(--pane); }
-.side.archive .archive-bar > span { display: flex; gap: 20px; }
+.side.archive .archive-bar { position: sticky; top: 0; z-index: 2; justify-content: flex-end; margin: 0; padding: 10px 19px 4px 28px; border-bottom: 0; background: var(--pane); }
+.side.archive .archive-bar > span { display: flex; align-items: center; gap: 12px; }
 /* House's pane is see-through over the page's fixed gradient: the bar paints the same two layers, fixed to the window,
    so it reads as the pane itself and still covers what scrolls under it */
 [data-theme="house"] .side.archive .archive-bar { background: linear-gradient(var(--pane), var(--pane)) fixed, var(--body) fixed; }
 .side.archive .archive-bar a { color: var(--soft); }
 .side.archive .archive-bar a:hover { color: var(--ink); }
+.side.archive .archive-bar a.close:hover { background: var(--raise); }
 .archive-body { padding: 0 28px 64px; }
 .archive-body .page-title, .archive-body > h1:first-child { font-size: 22px; }
 /* the person: everything that is theirs and not the project's */
@@ -150,9 +150,9 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .side.info { background: var(--bg); padding: 18px 28px 40px; font-size: 14px; }
 .side.info section { padding-bottom: 32px; }
 .side.info h3 { font-size: 15px; margin-bottom: 8px; }
-.side-top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 24px; }
+/* the X stands in a 36 px target: the row gives back what it adds, and the glyph lines up with the text's right edge */
+.side-top { display: flex; align-items: center; justify-content: space-between; margin: -8px -9px 16px 0; }
 .side-top h2 { font-size: 15px; }
-.side-top a { font-size: 14px; color: var(--soft); }
 .side.info .plan { font-size: 14px; }
 .side.info .talk-line { margin: 12px 0 0; font-size: 13px; }
 /* the question and the plan fold shut with a small triangle (details/summary, open by default) */
@@ -178,8 +178,9 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 .plan .step-here > .box { border-color: var(--accent); }
 .plan .step-here > .box::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--accent); }
 .plan .here { float: right; margin-left: 12px; font-size: 12px; font-weight: 600; color: var(--accent); }
-.side.paper { padding: 24px 0 0; }
-.side.paper .bar { padding: 0 40px 16px; margin: 0; }
+.side.paper { padding: 16px 0 0; }
+.side.paper .bar { padding: 0 31px 8px 40px; margin: 0; }
+.bar > span:has(> .close) { display: inline-flex; align-items: center; gap: 12px; }
 .side .text { padding: 32px 40px; max-width: 38em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .side .pane-body { padding: 32px 40px; }
 .side .notice { margin: 24px 40px 0; }
@@ -717,10 +718,7 @@ body:has(> .desk.fill) { overflow: hidden; }
 .convo { display: flex; flex-direction: column; min-height: 0; }
 .convo-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 56px; padding: 0 16px 0 24px; border-bottom: 1px solid var(--rule); }
 .convo-top h1 { min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.panel-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; color: var(--soft); white-space: nowrap; text-decoration: none !important; }
-.panel-toggle:hover, .panel-toggle[aria-expanded="true"] { background: var(--raise); color: var(--ink); text-decoration: none; }
-.panel-toggle .at { color: var(--faint); margin-left: 4px; }
-.desk svg:is(.panel-toggle svg, .composer svg, .tick) { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.desk svg:is(.composer svg, .tick) { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .chat { --col: 720px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .thread { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 32px 24px 40px; scrollbar-color: var(--rule) transparent; scroll-padding: 24px 0 40px;
   -webkit-mask-image: linear-gradient(to top, transparent, #000 32px); mask-image: linear-gradient(to top, transparent, #000 32px); }
@@ -953,22 +951,26 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
 
 /* join and message pages: 40 px between the words and the buttons (16 paragraph margin + 24) */
 .form-page > p + .actions, .form-page > p + form > .actions { margin-top: 24px; }
-/* "What is this?" by a page's title, and in the conversation's top bar (lib/help.mjs) */
-.title-side { flex: none; display: inline-flex; align-items: center; gap: 20px; }
-.help-link { font-size: 14px; color: var(--soft); white-space: nowrap; }
-.help-link:hover { color: var(--ink); }
+/* "What is this?" by a page's title and in the conversation's top bar (lib/help.mjs), and Close on a pane or the
+   overview: an icon each, 18 px in a line of 1.3, in a 36 px target (44 on a phone); the help.mockup Bart approved, Dec 18 */
+.title-side { flex: none; display: inline-flex; align-items: center; gap: 12px; }
+.icon-button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; color: var(--soft); text-decoration: none !important; }
+.icon-button:hover { color: var(--ink); background: var(--raise); }
+.icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+/* the glyph, not its target, lines up with the edge of the title row */
+.title-side > .help-link:last-child { margin-right: -9px; }
 .convo-tools { flex: none; display: inline-flex; align-items: center; gap: 8px; }
 .help-doc p, .help-doc li { max-width: 640px; }
 @media (max-width: 600px) {
   .title-row { flex-wrap: wrap; row-gap: 8px; }
 }
-/* a phone shows the short form: "Notebook" in the project's row, "?" for "What is this?" */
-.short-form { display: none; }
+/* on a phone a thumb's target: 44 px each way */
 @media (max-width: 900px) {
-  .long-form { display: none; }
-  .short-form { display: inline; }
-  /* the "?" is a thumb's target: 44 px each way */
-  .help-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 16px; }
+  .icon-button { width: 44px; height: 44px; }
+  .title-side > .help-link:last-child { margin-right: -13px; }
+  .side-top { margin: -12px -13px 12px 0; }
+  .side.paper .bar { padding-right: 7px; }
+  .side.archive .archive-bar { padding-right: 7px; }
 }
 
 /* ---- Reporter: an edition as the reader gets it, the stories, the brief */
