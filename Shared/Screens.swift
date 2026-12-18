@@ -60,8 +60,8 @@ struct SignUpSheet: View {
   @Environment(\.look) var look
   var body: some View {
     VStack(spacing: 0) {
-      HStack { Text("Create an account").font(WFont.sans(Size.body, .semibold)).foregroundStyle(look.ink); Spacer(); Button("Close") { dismiss() }.buttonStyle(.plain).foregroundStyle(look.soft) }
-        .padding(16)
+      HStack { Text("Create an account").font(WFont.sans(Size.body, .semibold)).foregroundStyle(look.ink); Spacer(); IconButton(kind: .close, label: "Close") { dismiss() } }
+        .padding(.leading, 16).padding(.trailing, 7).padding(.vertical, 6)
       WebPage(path: "/signup", onPath: { path in
         guard path != "/signup", path != "/signin" else { return }
         Task { await WebStore.pull(); await app.load(); if app.phase == .signedIn { dismiss() } }
@@ -84,6 +84,9 @@ struct ProjectList: View {
   var open: (WebRef) -> Void
   #if os(iOS)
   var chooseLook: () -> Void = {}
+  #else
+  /// the open project's pages, under it (MacRoot)
+  var nav: SideNav? = nil
   #endif
   @State private var query = ""
 
@@ -213,20 +216,17 @@ struct ProjectList: View {
   #if os(macOS)
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 12) {
+      // the icon's mark and the name, as the site's rail (.rail .word: a 24 mark with a 6 corner, 7 apart, semibold) and
+      // the iPhone's list have them; under the window's buttons (the sidebar's content starts below the title bar). The
+      // mark's left edge on the rows' drawings, 22 from the edge (the rows' 10 and their own 12)
+      HStack(alignment: .center, spacing: 7) {
+        WorkshopMark(size: 24)
         Text("Workshop").font(WFont.sans(titleSize, .semibold)).foregroundStyle(look.head)
-          .accessibilityAddTraits(.isHeader)
         Spacer(minLength: 0)
-        #if os(iOS)
-        AccountMenu(open: open, chooseLook: chooseLook)
-        #endif
       }
-      // the title, the rows' drawings and the search's drawing on one line, 22 from the edge (the rows' 10 and their own 12)
-      #if os(iOS)
-      .padding(.leading, 22).padding(.trailing, 10).frame(minHeight: 52)
-      #else
-      .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 14)
-      #endif
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+      .padding(.horizontal, 22).padding(.top, 14).padding(.bottom, 14)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 2) {
           if app.projects.isEmpty { quiet("You have no projects yet.") }
@@ -235,6 +235,7 @@ struct ProjectList: View {
             Button { openProject(p.path) } label: { row(p) }
               .buttonStyle(.plain)
               .accessibilityAddTraits(p.path == current ? .isSelected : [])
+            if p.path == current, let nav, let info = nav.model?.info, info.project.path == p.path { pages(info, nav) }
           }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -301,10 +302,35 @@ struct ProjectList: View {
     .background(on ? look.raise : .clear, in: RoundedRectangle(cornerRadius: 8))
     .contentShape(Rectangle())
   }
+
+  /// the open project's pages under it, as the site's rail (.rail .archives): smaller and quieter than the projects, on
+  /// a hairline that hangs from the project's drawing (its middle, 22 in: the row's 12 and half its 20), the names
+  /// lined up with the project's name (44 in: 12, the drawing's 20, 12); 13 points on an 18 line with 3 above and
+  /// below; the open one in the ink, a touch heavier, with its stretch of the line in the ink. Overview first where
+  /// the project has one (Bart, Dec 18: "put it in the left sidebar, above Library").
+  func pages(_ info: ProjectInfo, _ nav: SideNav) -> some View {
+    let list = Array(info.pageList(overview: info.hasOverview).dropFirst())
+    return VStack(alignment: .leading, spacing: 0) {
+      ForEach(list, id: \.0) { s, label in
+        let on = nav.shown == s
+        Button { nav.ask(s) } label: {
+          Text(label).font(WFont.sans(13, on ? .medium : .regular)).foregroundStyle(on ? look.ink : look.soft)
+            .lineLimit(1).frame(height: 18).padding(.vertical, 3)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44)
+            .overlay(alignment: .leading) { if on { Rectangle().fill(look.ink).frame(width: 1, height: 18).padding(.leading, 22) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+      }
+    }
+    .background(alignment: .leading) { Rectangle().fill(look.rule).frame(width: 1).padding(.vertical, 2).padding(.leading, 22) }
+    .padding(.top, 1).padding(.bottom, 8)
+  }
   #endif
 }
 
-/// a page's title with "What is this?" (or "?" on a phone) and anything else at its right, as the site's .title-row
+/// a page's title with the help icon and anything else at its right, as the site's .title-row
 struct TitleRow<Extra: View>: View {
   var title: String
   var help: String
@@ -318,13 +344,10 @@ struct TitleRow<Extra: View>: View {
   let phone = false
   #endif
   var body: some View {
-    HStack(alignment: .center, spacing: 16) {
+    HStack(alignment: .center, spacing: 12) {
       Text(title).font(WFont.sans(Size.title, .semibold)).foregroundStyle(look.ink).frame(maxWidth: .infinity, alignment: .leading)
-      Button { open(WebRef(path: "/help/\(help)", title: "What is this?")) } label: {
-        Text(phone ? "?" : "What is this?").font(WFont.sans(phone ? 16 : 14)).foregroundStyle(look.soft)
-          .frame(minWidth: phone ? 44 : nil, minHeight: 44).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain).accessibilityLabel("What is this?")
+      IconButton(kind: .help, label: "What is this?", phone: phone) { open(WebRef(path: "/help/\(help)", title: "What is this?")) }
+        .padding(.trailing, Extra.self == EmptyView.self ? -IconButton.inset(phone: phone) : 0)
       extra()
     }
     .padding(.bottom, 32)

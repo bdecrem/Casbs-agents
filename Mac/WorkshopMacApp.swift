@@ -42,21 +42,28 @@ struct WorkshopMacApp: App {
 /// The iPhone's navigation with more room (Bart, Dec 17): a sidebar of projects that is always there (the same list:
 /// the title, the projects most recently opened first, a search and a new project at the bottom, the person's menu
 /// under it), and the open project beside it. No page to pick a project first: the app opens on the last project, or
-/// on the first in the list when none was opened on this Mac, or on a new project when there are none. The project's
-/// own pages are in its "..." menu, at the end of its bar.
+/// on the first in the list when none was opened on this Mac, or on a new project when there are none. The open
+/// project's pages (Overview first where it has one) hang under it in the sidebar, as on the site's rail (Bart, Dec 18),
+/// and open beside the conversation (`SideNav`).
 struct MacRoot: View {
   enum Pick: Hashable { case new, project(String), web(WebRef) }
   @Environment(Workshop.self) var app
   @Environment(\.look) var look
   /// nil until the person picks something: then the last project
   @State private var pick: Pick?
+  @State private var nav = SideNav()
   /// the snapshots: the project already loaded (an off-screen window runs no tasks)
   private var loaded: ProjectModel?
   private var conversation: ConversationModel?
-  init(start: Pick? = nil, loaded: ProjectModel? = nil, conversation: ConversationModel? = nil) {
+  /// the snapshots: the overview open or shut, a page beside the conversation
+  private var overview: Bool?
+  private var pane: WebRef?
+  init(start: Pick? = nil, loaded: ProjectModel? = nil, conversation: ConversationModel? = nil, overview: Bool? = nil, pane: WebRef? = nil) {
     _pick = State(initialValue: start)
     self.loaded = loaded
     self.conversation = conversation
+    self.overview = overview
+    self.pane = pane
   }
 
   var body: some View {
@@ -71,7 +78,8 @@ struct MacRoot: View {
     case .signedIn:
       NavigationSplitView {
         ProjectList(current: { if case .project(let p) = shown { return p }; return nil }(),
-                    openProject: { pick = .project($0) }, newProject: { pick = .new }, open: { pick = .web($0) })
+                    openProject: { p in if case .project(p) = shown { nav.ask("") } else { pick = .project(p) } },
+                    newProject: { pick = .new }, open: { pick = .web($0) }, nav: nav)
           .background(look.top)
           .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
       } detail: {
@@ -93,7 +101,8 @@ struct MacRoot: View {
       NewProjectView(started: { pick = .project($0) }, open: { pick = .web($0) })
     case .project(let p):
       NavigationStack {
-        ProjectScreen(path: p, loaded: loaded?.path == p ? loaded : nil, conversation: loaded?.path == p ? conversation : nil)
+        ProjectScreen(path: p, nav: nav, overview: loaded?.path == p ? overview : nil, pane: loaded?.path == p ? pane : nil,
+                      loaded: loaded?.path == p ? loaded : nil, conversation: loaded?.path == p ? conversation : nil)
           .background(look.background)
       }
       .id(p)

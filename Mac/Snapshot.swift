@@ -63,6 +63,17 @@ enum Snapshot {
       await latest.load()
       // the screen as the app opens it, with what it would load already there (an off-screen window runs no tasks)
       let screen = { (overview: Bool, pane: WebRef?) in ProjectScreen(path: p.path, overview: overview, pane: pane, loaded: project, conversation: latest) }
+      // the whole window (Dec 18): the mark, the project's pages under it in the sidebar, the help icon; the overview shut,
+      // then open from the sidebar (Overview marked), then Library beside the conversation (Library marked), in House and Night
+      for look in ["house", "night"] {
+        app.look = .named(look)
+        let root = { (overview: Bool, pane: WebRef?) in MacRoot(start: .project(p.path), loaded: project, conversation: latest, overview: overview, pane: pane) }
+        shot(root(false, nil), app, "window-\(look)-overview-closed", dir, size: big, wait: 30)
+        shot(root(true, nil), app, "window-\(look)-overview-open", dir, size: big, wait: 30)
+        shot(root(false, WebRef(path: "\(p.path)/library", title: "Library")), app, "window-\(look)-library-beside", dir, size: big, wait: 30)
+        shot(root(false, WebRef(path: "/help/conversation", title: "What is this?")), app, "window-\(look)-help-beside", dir, size: big, wait: 30)
+      }
+      app.look = .house
       // the conversation with the overview shut, then open (step marks, jobs, conversations), then a page beside it
       shot(screen(false, nil), app, "researcher-overview-closed", dir, size: big, wait: 30)
       shot(screen(true, nil), app, "researcher-overview-open", dir, size: big, wait: 30)

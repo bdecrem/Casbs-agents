@@ -3,7 +3,7 @@ import SwiftUI
 /// The site's own small drawings (lib/views.mjs TYPE_ICONS, UPDOWN, CHECK, PLUS; the conversation's PANEL_ICON, send and
 /// attach), drawn from the same SVG paths with the same line widths, so the apps and casbs.ola.cx share one hand.
 enum WIconKind: Hashable {
-  case type(String), updown, check, plus, panel, send, attach, tick, back, more, search
+  case type(String), updown, check, plus, panel, send, attach, tick, back, more, search, help, close
 }
 
 struct WIcon: View {
@@ -22,6 +22,9 @@ struct WIcon: View {
           draw(Spec(box: 16, width: 1.1, paths: [own.line]))
           draw(Spec(box: 16, width: 1.1, paths: [own.mark])).foregroundStyle(look.accent)
         }
+      } else if kind == .help {
+        // the dot of the question mark is a touch heavier than the line (the site's 1.7 against 1.3)
+        ZStack { draw(WIcon.spec(.help)); draw(Spec(box: 18, width: 1.7, paths: ["M9 12.75v.05"])) }
       } else { draw(WIcon.spec(kind)) }
     }
     .frame(width: size, height: size)
@@ -40,6 +43,11 @@ struct WIcon: View {
     case .type("reviewer"): return Spec(box: 16, width: 1.1, paths: ["M3.2 1.8h6.3l3.3 3.3v4.4M9.5 1.8v3.3h3.3M3.2 1.8v12.4h4.8M5.2 6.3h4.3M5.2 8.7h2.6", "m12.9 13.4 1.6 1.6"], circles: [(11.2, 11.7, 2.3)])
     case .type("factchecker"): return Spec(box: 16, width: 1.1, paths: ["m10.4 10.4 3.3 3.3M5 7.1l1.4 1.4 2.6-2.9"], circles: [(7, 7, 4.7)])
     case .type("reporter"): return Spec(box: 16, width: 1.1, paths: ["M2.3 3.2h9v8.3a1.4 1.4 0 0 0 1.4 1.4H3.7a1.4 1.4 0 0 1-1.4-1.4zM11.3 6h2.5v5.5a1.2 1.2 0 0 1-2.5 0M4.7 6.3h4.2M4.7 9h2.6"])
+    // the parts and Builder (owners only), as the site's lib/icons.mjs has them
+    case .type("fideaux"): return Spec(box: 16, width: 1.1, paths: ["M8 2.2v7.3M5.1 6.7 8 9.6l2.9-2.9M2.6 10.2v3.3h10.8v-3.3"])
+    case .type("coding"): return Spec(box: 16, width: 1.1, paths: ["M2.4 2.4h5.3l5.9 5.9-5.3 5.3-5.9-5.9z"], circles: [(5.3, 5.3, 1)])
+    case .type("validation"): return Spec(box: 16, width: 1.1, paths: ["M2.2 3h4.9v10H2.2zM8.9 3h4.9v10H8.9zM3.7 6.2h1.9M10.4 6.2h1.9M3.7 9h1.9M10.4 9h1.9"])
+    case .type("builder"): return Spec(box: 16, width: 1.1, paths: ["m5 6.4 2 1.8-2 1.8M8.6 10.2h2.6"], rects: [(CGRect(x: 2.3, y: 3, width: 11.4, height: 10), 1.4)])
     case .type: return Spec(box: 16, width: 1.1, paths: ["M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z"])
     case .updown: return Spec(box: 16, width: 1.5, paths: ["m5 6.2 3-3 3 3M5 9.8l3 3 3-3"])
     case .check: return Spec(box: 16, width: 1.5, paths: ["m3.5 8.4 3 3 6-6.4"])
@@ -52,6 +60,9 @@ struct WIcon: View {
     case .back: return Spec(box: 16, width: 1.5, paths: ["M10 3 5 8l5 5"])
     case .more: return Spec(box: 16, width: 1.6, paths: [], circles: [(3.2, 8, 0.45), (8, 8, 0.45), (12.8, 8, 0.45)])
     case .search: return Spec(box: 16, width: 1.3, paths: ["m10.4 10.4 3.3 3.3"], circles: [(7, 7, 4.7)])
+    // "What is this?" and Close (Bart, Dec 18), the site's `help` and `close` in lib/icons.mjs: 18 points, a 1.3 line
+    case .help: return Spec(box: 18, width: 1.3, paths: ["M6.9 7.1a2.15 2.15 0 1 1 3.3 1.8c-.75.5-1.2.9-1.2 1.75"], circles: [(9, 9, 7.35)])
+    case .close: return Spec(box: 18, width: 1.3, paths: ["M5 5l8 8M13 5l-8 8"])
     }
   }
 }
@@ -162,6 +173,31 @@ enum SVGPath {
       t += step
     }
   }
+}
+
+/// "What is this?" and Close as the site draws them (site.css .icon-button): the drawing, 18 points in the look's soft
+/// grey, in a 36-point target (44 on a phone); with the pointer on it, the ink on the raised background. The words are
+/// its accessibility label.
+struct IconButton: View {
+  var kind: WIconKind
+  var label: String
+  var phone = false
+  var action: () -> Void
+  @Environment(\.look) var look
+  @State private var hover = false
+  var body: some View {
+    Button(action: action) {
+      WIcon(kind: kind, size: 18).foregroundStyle(hover ? look.ink : look.soft)
+        .frame(width: phone ? 44 : 36, height: phone ? 44 : 36)
+        .background(hover ? look.raise : .clear, in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { hover = $0 }
+    .accessibilityLabel(label)
+  }
+  /// how far the drawing sits inside its target: a row lines the drawing, not the target, up with its edge
+  static func inset(phone: Bool) -> CGFloat { phone ? 13 : 9 }
 }
 
 /// the small triangle a fold opens with (site.css .fold > summary::before: 5 wide, 8 high, faint; turned down when open)

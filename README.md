@@ -12,8 +12,11 @@ Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
   searches with Approve and Decline, a key typed in and saved, the plan card, adding files (PDF, CSV, XLSX, sent
   in parts as the site does), Reporter's designs to choose from (a picture of each email, drawn in a web view
   nobody sees; Mac: as many 300-point columns as fit with Previous and Next; phone: one at a time), and the look
-  (House, Light, Dark, Blueprint). The small drawings (type icons, up-down, plus, check, send, attach, the panel) are the
-  site's own SVG paths, drawn by `Shared/Icons.swift`.
+  (House, Light, Dark, Blueprint). The small drawings (type icons, up-down, plus, check, send, attach, the help icon, the
+  X) are the site's own SVG paths, drawn by `Shared/Icons.swift`. "What is this?" and Close are icons (Bart, Dec 18:
+  "just the question mark, as an icon ... with a circle around it", "replace CLOSE with an X"): `IconButton`, 18
+  points in a 1.3 line in the look's soft grey, a 36-point target (44 on a phone), the ink on the raised background
+  under the pointer; the words are their accessibility labels.
 - **Moving around: the Claude app's navigation** (Bart, Dec 17: "Copy the Claude iPhone app's navigation"). No page
   to pick a project first. **iPhone and iPad** (`PhoneShell` in `iOS/WorkshopPhoneApp.swift`): two views side by side,
   the list of projects (`ProjectList` in `Shared/Screens.swift`: "The Workshop" and the person's menu at the top, the
@@ -24,16 +27,20 @@ Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
   the Claude app (Bart, Dec 17), the numbers in comments in `ProjectList` and `PhoneShell`. A tap on a project slides it in from the
   right while the list moves out to the left (a cross-fade with Reduce Motion); the back arrow at the top left, a
   drag from the left edge or along the top bar, slides back; a drag to the left on the list slides into the open
-  project again. Inside: back arrow, the project's name, a "..." menu (its pages, Overview, "What is this?"), the
-  conversation, the box to write in. One project at a time, no tabs. The app opens on the project the person was
+  project again. Inside: back arrow, the project's name, a "..." menu (Conversation, Overview above Library, the other
+  pages, "What is this?"), the conversation, the box to write in. One project at a time, no tabs. The app opens on the project the person was
   last in on this device (`Workshop.lastProject`, kept per person as `recent.<handle>` in the app's defaults: the
   site's `/api/me` does not say when a project was last used, so the list's order is this device's memory, then the
   site's order); with none, on the list. **Mac** (`MacRoot`): the same list as a sidebar that is always there
   (`NavigationSplitView`), the person's menu under it; the open project beside it, opened on the last project (or
-  the first in the list, or a new project when there are none). The project's pages are in the "..." menu at the end
-  of the conversation's bar (or of a page's bar).
-- **The conversation's top bar and the overview** as on the site: title, "What is this?", and for types with an
-  overview (Researcher) the Overview button with the step the work is at. Mac and iPad: a 360-point panel on the
+  the first in the list, or a new project when there are none). The sidebar has the app's mark and "Workshop" at its
+  top, as the iPhone list and the site's rail, and under the open project its pages, Overview first where it has one,
+  drawn as the site's rail draws them (Bart, Dec 18): 13 points, indented to the project's name, on a hairline from
+  its icon, the open one in the ink. A click opens the page in the pane beside the conversation (in place of it in a
+  project without one) and Overview opens or shuts the overview; a click on the open project's own row closes the
+  pane. `SideNav` (`Shared/Project.swift`) keeps the sidebar and the project in step. The Mac has no "..." menu.
+- **The conversation's top bar and the overview** as on the site: title and the help icon (the Overview moved to the
+  sidebar on the Mac and to the "..." menu on an iPhone and iPad, Dec 18). Mac and iPad: a 360-point panel on the
   right, open or shut as it was left; an opened source or output takes its place at half the width. Phone: the
   overview covers the conversation from the right. The overview
   has the question and the plan (each folding, with "Talk about this", the plan's steps marked), jobs, the
@@ -113,7 +120,8 @@ data (`Shared/Demo.swift`). On the simulator: `-WorkshopNoOpening 1`, `-Workshop
 A check without anyone's real account: run a local Workshop with its stand-in Claude (in the Workshop repo,
 `check/fake-claude.mjs`; the server on port 4811 with `CASBS_AGENTS_ORIGIN=http://localhost:4811`), sign up a
 made-up account, then `WORKSHOP_EMAIL=… WORKSHOP_PASSWORD=… tools/build.sh mac shots`: the app signs in, goes
-through every screen (needs a Researcher and a Reporter project with designs and searches waiting; with
+through every screen (`window-<look>-*`: the whole window with the sidebar's tree, the overview shut and open,
+Library and the help beside the conversation; needs a Researcher and a Reporter project with designs and searches waiting; with
 `WORKSHOP_SAY` it also sends a message), approves and declines a search with the app's own code, and draws each
 screen off screen (never on the screen). Opened site pages draw blank there: a web view does not paint off screen. The pictures are in the
 app's own folder, `~/Library/Containers/cx.ola.workshop/Data/tmp/shots`.

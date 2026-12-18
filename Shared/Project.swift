@@ -1,18 +1,22 @@
 import SwiftUI
 
-/// A project: its conversation under the conversation's own top bar (title, "What is this?", and for a Researcher the
-/// Overview button with the step the work is at), and beside it the overview or an opened page, as the site's page
-/// (lib/views/researcher.mjs project). On a Mac and an iPad the overview is a 360-point panel on the right that stays
-/// open or shut as it was left; a source or output takes its place, half the width. On an iPhone and an iPad the
-/// project has the Claude app's top bar instead (Bart, Dec 17): a back arrow to the list of projects, the project's
-/// name, and a "..." menu with its pages, the overview and "What is this?"; on a phone the overview covers the
-/// conversation from the right. On a Mac the "..." menu with the pages sits at the end of the conversation's bar.
+/// A project: its conversation under the conversation's own top bar (title and the help icon), and beside it the
+/// overview or an opened page, as the site's page (lib/views/researcher.mjs project). On a Mac and an iPad the overview
+/// is a 360-point panel on the right that stays open or shut as it was left; a source or output takes its place, half
+/// the width. On an iPhone and an iPad the project has the Claude app's top bar instead (Bart, Dec 17): a back arrow to
+/// the list of projects, the project's name, and a "..." menu with the conversation, the overview, its pages and "What
+/// is this?"; on a phone the overview covers the conversation from the right. On a Mac the project's pages, the
+/// overview first, are in the sidebar under the project, as the site's rail has them (Bart, Dec 18: Overview "is a PEER
+/// to Library/Outputs/Lab Notebook"; the Mac "needs the UI for showing the Library/Outputs/Settings in the left sidebar,
+/// like the web app has"): `SideNav` carries a click there to this screen and what is open back to the sidebar.
 struct ProjectScreen: View {
   let path: String
   /// on an iPhone, back to the list of projects
   var back: (() -> Void)? = nil
   /// on a phone, opened pages are pushed
   var push: ((WebRef) -> Void)? = nil
+  /// on a Mac, the sidebar's tree of the project's pages (MacRoot)
+  var nav: SideNav? = nil
   @Environment(Workshop.self) var app
   @Environment(\.look) var look
   #if os(iOS)
@@ -29,11 +33,12 @@ struct ProjectScreen: View {
   @State private var sub = ""
 
   /// `overview` and `pane` set where the screen starts (the snapshots); otherwise the overview is as it was left
-  init(path: String, back: (() -> Void)? = nil, push: ((WebRef) -> Void)? = nil,
+  init(path: String, back: (() -> Void)? = nil, push: ((WebRef) -> Void)? = nil, nav: SideNav? = nil,
        overview: Bool? = nil, pane: WebRef? = nil, sub: String = "", loaded: ProjectModel? = nil, conversation: ConversationModel? = nil) {
     self.path = path
     self.back = back
     self.push = push
+    self.nav = nav
     _model = State(initialValue: loaded ?? ProjectModel(path: path))
     _conv = State(initialValue: conversation)
     _overviewHere = State(initialValue: overview)
@@ -67,6 +72,10 @@ struct ProjectScreen: View {
     .navigationTitle(conv?.thread?.title ?? info?.project.name ?? "")
     .toolbar(.hidden)
     #endif
+    // the sidebar's tree: this project's pages, and which of them is open
+    .onAppear { nav?.model = model; nav?.shown = shownSide }
+    .onChange(of: shownSide) { _, v in nav?.shown = v }
+    .onChange(of: nav?.askCount) { _, _ in if let nav { take(nav.asked) } }
     .task {
       app.opened(path)
       await model.load()
@@ -77,39 +86,62 @@ struct ProjectScreen: View {
     }
   }
 
-  /// the "..." menu: the project's pages (the open one ticked); on an iPhone and an iPad also the overview and "What is this?",
-  /// which a Mac keeps on the conversation's bar
+  #if os(iOS)
+  /// the "..." menu on an iPhone and an iPad: the conversation, the overview (above Library, Bart, Dec 18), the project's
+  /// pages (the open one ticked), and "What is this?". A Mac has these in its sidebar.
   var more: some View {
     Menu {
       if let info {
-        Picker("Pages", selection: $sub) {
-          ForEach(info.pageList, id: \.0) { s, label in Text(label).tag(s) }
+        Picker("Pages", selection: Binding(get: { overviewOpen && sub.isEmpty && pane == nil ? Self.overviewTag : sub },
+                                           set: { v in
+                                             if v == Self.overviewTag { sub = ""; pane = nil; setOverview(true) }
+                                             else { if phone { setOverview(false) }; sub = v }
+                                           })) {
+          ForEach(info.pageList(overview: hasOverview), id: \.0) { s, label in Text(label).tag(s) }
         }
         .pickerStyle(.inline)
-        #if os(iOS)
         if info.project.conversation {
           Divider()
-          if hasOverview { Button("Overview") { sub = ""; pane = nil; setOverview(true) } }
           Button("What is this?") { open(helpRef) }
         }
-        #endif
       }
     } label: {
-      #if os(iOS)
       // the mockup's dots, their right end 20 from the screen's edge (the bar's 10 and 10 here)
       Dots().foregroundStyle(look.soft)
         .frame(width: 44, height: 56).contentShape(Rectangle())
-      #else
-      WIcon(kind: .more, size: 22).foregroundStyle(look.soft)
-        .frame(width: 44, height: 44).contentShape(Rectangle())
-      #endif
     }
     .menuStyle(.button).buttonStyle(.plain)
-    #if os(macOS)
-    .menuIndicator(.hidden).fixedSize()
-    #endif
     .accessibilityLabel("More")
     .accessibilityHint("The project's pages")
+  }
+  #endif
+  /// the overview's place in a list of the project's pages (a path under the project never starts with "#")
+  static let overviewTag = "#overview"
+
+  /// what is open beside the conversation (or instead of it), as the sidebar marks it: the overview, one of the pages,
+  /// or nothing it lists ("")
+  var shownSide: String {
+    if !sub.isEmpty { return sub }
+    if let pane, let info, pane.path.hasPrefix(info.project.path) {
+      let s = String(pane.path.dropFirst(info.project.path.count))
+      return info.pageList.contains { $0.0 == s && !s.isEmpty } ? s : ""
+    }
+    return overviewOpen ? Self.overviewTag : ""
+  }
+
+  /// a click in the sidebar's tree: the overview opens or shuts as the site's rail does it; a page opens in the pane
+  /// beside the conversation, or in its place in a project without one; the project's own row goes back to the
+  /// conversation alone (or the type's own page)
+  func take(_ s: String) {
+    guard let info else { return }
+    if s == Self.overviewTag {
+      if pane != nil || !sub.isEmpty { pane = nil; sub = ""; setOverview(true) } else { setOverview(!overviewOpen) }
+    } else if s.isEmpty {
+      sub = ""; pane = nil
+    } else if info.project.conversation {
+      sub = ""
+      pane = WebRef(path: info.project.path + s, title: info.pageList.first { $0.0 == s }?.1 ?? "")
+    } else { sub = s }
   }
 
   @ViewBuilder var content: some View {
@@ -117,7 +149,7 @@ struct ProjectScreen: View {
       if !sub.isEmpty {
         VStack(spacing: 0) {
           #if os(macOS)
-          MacBar(title: info.pageList.first { $0.0 == sub }?.1 ?? "") { more }
+          MacBar(title: info.pageList.first { $0.0 == sub }?.1 ?? "")
           #endif
           WebPage(path: info.project.path + sub).id(sub)
         }
@@ -125,10 +157,7 @@ struct ProjectScreen: View {
         HStack(spacing: 0) {
           VStack(spacing: 0) {
             #if os(macOS)
-            ConvoTop(title: conv.thread?.title ?? "New conversation", help: info.help ?? "conversation", hasOverview: hasOverview,
-                     open: overviewOpen && pane == nil, step: info.step, phone: phone,
-                     toggle: { if pane != nil && !phone { pane = nil; setOverview(true) } else { setOverview(!overviewOpen) } },
-                     openHelp: { open(helpRef) }) { more }
+            ConvoTop(title: conv.thread?.title ?? "New conversation", phone: phone, openHelp: { open(helpRef) })
             #endif
             ConversationView(model: conv, project: model, open: open)
           }
@@ -138,7 +167,7 @@ struct ProjectScreen: View {
       } else if !info.project.conversation {
         VStack(spacing: 0) {
           #if os(macOS)
-          MacBar(title: info.project.typeLabel) { more }
+          MacBar(title: info.project.typeLabel)
           #endif
           WebPage(path: info.project.path)
         }
@@ -181,53 +210,22 @@ struct ProjectScreen: View {
   }
 }
 
-/// the conversation's own top bar (site.css .convo-top): its title on the left; "What is this?" and the Overview button
-/// with the step the work is at on the right
-struct ConvoTop<More: View>: View {
+/// the conversation's own top bar (site.css .convo-top): its title on the left, the help icon on the right (the Overview
+/// is in the sidebar since Dec 18)
+struct ConvoTop: View {
   var title: String
-  var help: String
-  var hasOverview: Bool
-  var open: Bool
-  var step: ProjectInfo.StepAt?
   var phone: Bool
-  var toggle: () -> Void
   var openHelp: () -> Void
-  /// the project's "..." menu, at the end
-  @ViewBuilder var more: () -> More
   @Environment(\.look) var look
 
   var body: some View {
     HStack(spacing: 16) {
       Text(title).font(WFont.sans(15, .semibold)).foregroundStyle(look.ink).lineLimit(1).truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 8) {
-        Button(action: openHelp) {
-          Text(phone ? "?" : "What is this?").font(WFont.sans(phone ? 16 : 14)).foregroundStyle(look.soft)
-            .frame(minWidth: phone ? 44 : nil, minHeight: phone ? 44 : 36).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("What is this?")
-        if hasOverview {
-          Button(action: toggle) {
-            HStack(spacing: 8) {
-              WIcon(kind: .panel, size: 18)
-              (Text("Overview") + ((phone ? nil : step).map { Text(" step \($0.at) of \($0.of)").foregroundColor(look.faint) } ?? Text("")))
-                .font(WFont.sans(14)).lineLimit(1)
-            }
-            .foregroundStyle(open ? look.ink : look.soft)
-            .padding(.horizontal, 12).frame(minHeight: 36)
-            .background(open ? look.raise : .clear, in: RoundedRectangle(cornerRadius: 8))
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .accessibilityAddTraits(open ? .isSelected : [])
-        }
-        more()
-      }
-      .fixedSize()
+      IconButton(kind: .help, label: "What is this?", phone: phone, action: openHelp)
     }
     .frame(height: phone ? 48 : 56)
-    .padding(.leading, phone ? 16 : 24).padding(.trailing, phone ? 4 : 8)
+    .padding(.leading, phone ? 16 : 24).padding(.trailing, phone ? 4 : 16)
     .overlay(alignment: .bottom) { Rectangle().fill(look.rule).frame(height: 1) }
   }
 }
@@ -252,12 +250,16 @@ struct OverviewPanel: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        HStack(alignment: .firstTextBaseline) {
+        // the X's target is taller than the line: the row gives back what it adds above, and the drawing, not its target,
+        // lines up with the panel's right edge (site.css .side-top)
+        HStack {
           Text("Overview").font(WFont.sans(15, .semibold)).foregroundStyle(look.ink)
           Spacer()
-          Button("Close", action: close).buttonStyle(.plain).font(WFont.sans(14)).foregroundStyle(look.soft)
+          IconButton(kind: .close, label: "Close", phone: phone, action: close)
+            .padding(.trailing, -IconButton.inset(phone: phone))
         }
-        .padding(.bottom, 24)
+        .padding(.top, phone ? -12 : -8)
+        .padding(.bottom, phone ? 12 : 16)
         if let info = model.info {
           fold("Question", $questionOpen) {
             if info.question.isEmpty { muted("Not written yet. I will write it with you.") }
@@ -356,9 +358,9 @@ struct PaneView: View {
       HStack {
         Text(title.isEmpty ? ref.title : title).font(WFont.sans(15, .semibold)).foregroundStyle(look.ink).lineLimit(1)
         Spacer()
-        Button("Close", action: close).buttonStyle(.plain).font(WFont.sans(14)).foregroundStyle(look.soft)
+        IconButton(kind: .close, label: "Close", action: close)
       }
-      .padding(.horizontal, 24).frame(height: 56)
+      .padding(.leading, 24).padding(.trailing, 16).frame(height: 56)
       .overlay(alignment: .bottom) { Rectangle().fill(look.rule).frame(height: 1) }
       WebPage(path: ref.path, onTitle: { title = $0 }).id(ref.path)
     }
@@ -389,6 +391,25 @@ extension ProjectInfo {
     }
     return [first] + rest
   }
+
+  /// the same, with the overview after the conversation when the project has one
+  func pageList(overview: Bool) -> [(String, String)] {
+    let all = pageList
+    return overview ? [all[0], (ProjectScreen.overviewTag, "Overview")] + all.dropFirst() : all
+  }
+}
+
+/// The Mac's sidebar and the open project, in step (MacRoot): the project's model, so the sidebar can list its pages
+/// under it; which of them is open (`shown`: ProjectScreen.overviewTag, a path under the project, or ""); and a click
+/// in the sidebar for the project to take (`asked`, a path or the tag; `askCount` changes with every click, so the same
+/// page asked twice is asked twice).
+@MainActor @Observable
+final class SideNav {
+  var model: ProjectModel?
+  var shown = ""
+  private(set) var asked = ""
+  private(set) var askCount = 0
+  func ask(_ s: String) { asked = s; askCount += 1 }
 }
 
 #if os(iOS)
@@ -421,20 +442,16 @@ struct PhoneBar<More: View>: View {
   }
 }
 #else
-/// the bar over a project's page on a Mac: the page's name, and the project's "..." menu at the right
-struct MacBar<More: View>: View {
+/// the bar over a project's page on a Mac: the page's name (the project's pages are in the sidebar)
+struct MacBar: View {
   var title: String
-  @ViewBuilder var more: () -> More
   @Environment(\.look) var look
   var body: some View {
-    HStack(spacing: 16) {
-      Text(title).font(WFont.sans(15, .semibold)).foregroundStyle(look.ink).lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      more()
-    }
-    .frame(height: 56)
-    .padding(.leading, 24).padding(.trailing, 8)
-    .overlay(alignment: .bottom) { Rectangle().fill(look.rule).frame(height: 1) }
+    Text(title).font(WFont.sans(15, .semibold)).foregroundStyle(look.ink).lineLimit(1)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(height: 56)
+      .padding(.leading, 24).padding(.trailing, 16)
+      .overlay(alignment: .bottom) { Rectangle().fill(look.rule).frame(height: 1) }
   }
 }
 #endif
