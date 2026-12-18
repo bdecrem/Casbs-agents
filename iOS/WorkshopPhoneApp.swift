@@ -210,7 +210,7 @@ struct PhoneShell: View {
           .frame(width: w, height: g.size.height)
           .offset(x: reduceMotion ? 0 : -p * 0.3 * w)
           // (gone once the project is all the way over it, so nothing shows in the display's rounded corners)
-          .opacity(reduceMotion ? 1 - p : p >= 1 ? 0 : 1 - 0.65 * p)
+          .opacity(reduceMotion ? 1.0 - Double(p) : p >= 1 ? 0.0 : 1.0 - 0.65 * Double(p))
           .allowsHitTesting(p < 0.5)
           .accessibilityHidden(p >= 0.5)
           .simultaneousGesture(side == nil ? nil : DragGesture(minimumDistance: 12).onChanged { t in
