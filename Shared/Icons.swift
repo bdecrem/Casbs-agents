@@ -3,7 +3,7 @@ import SwiftUI
 /// The site's own small drawings (lib/views.mjs TYPE_ICONS, UPDOWN, CHECK, PLUS; the conversation's PANEL_ICON, send and
 /// attach), drawn from the same SVG paths with the same line widths, so the apps and casbs.ola.cx share one hand.
 enum WIconKind: Hashable {
-  case type(String), updown, check, plus, panel, send, attach, tick
+  case type(String), updown, check, plus, panel, send, attach, tick, back, more, search
 }
 
 struct WIcon: View {
@@ -48,6 +48,10 @@ struct WIcon: View {
     case .send: return Spec(box: 20, width: 2, paths: ["M10 16V4.5M4.75 9.5 10 4.25l5.25 5.25"])
     case .attach: return Spec(box: 20, width: 1.6, paths: ["M10 4v12M4 10h12"])
     case .tick: return Spec(box: 18, width: 2, paths: ["m4 9.5 3.4 3.4L14 6"])
+    // the way back to the list of projects, the project's own menu, and searching the list: drawn in the same hand
+    case .back: return Spec(box: 16, width: 1.5, paths: ["M10 3 5 8l5 5"])
+    case .more: return Spec(box: 16, width: 1.6, paths: [], circles: [(3.2, 8, 0.45), (8, 8, 0.45), (12.8, 8, 0.45)])
+    case .search: return Spec(box: 16, width: 1.3, paths: ["m10.4 10.4 3.3 3.3"], circles: [(7, 7, 4.7)])
     }
   }
 }

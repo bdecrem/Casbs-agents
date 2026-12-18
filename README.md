@@ -14,11 +14,25 @@ Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
   nobody sees; Mac: as many 300-point columns as fit with Previous and Next; phone: one at a time), and the look
   (House, Light, Dark, Blueprint). The small drawings (type icons, up-down, plus, check, send, attach, the panel) are the
   site's own SVG paths, drawn by `Shared/Icons.swift`.
+- **Moving around: the Claude app's navigation** (Bart, Dec 17: "Copy the Claude iPhone app's navigation"). No page
+  to pick a project first. **iPhone and iPad** (`PhoneShell` in `iOS/WorkshopPhoneApp.swift`): two views side by side,
+  the list of projects (`ProjectList` in `Shared/Screens.swift`: "The Workshop" and the person's menu at the top, the
+  projects most recently opened first, a search and the new-project button at the bottom) and the open project. On
+  the list only a 1-point line at the right edge shows the project is there. A tap on a project slides it in from the
+  right while the list moves out to the left (a cross-fade with Reduce Motion); the back arrow at the top left, a
+  drag from the left edge or along the top bar, slides back; a drag to the left on the list slides into the open
+  project again. Inside: back arrow, the project's name, a "..." menu (its pages, Overview, "What is this?"), the
+  conversation, the box to write in. One project at a time, no tabs. The app opens on the project the person was
+  last in on this device (`Workshop.lastProject`, kept per person as `recent.<handle>` in the app's defaults: the
+  site's `/api/me` does not say when a project was last used, so the list's order is this device's memory, then the
+  site's order); with none, on the list. **Mac** (`MacRoot`): the same list as a sidebar that is always there
+  (`NavigationSplitView`), the person's menu under it; the open project beside it, opened on the last project (or
+  the first in the list, or a new project when there are none). The project's pages are in the "..." menu at the end
+  of the conversation's bar (or of a page's bar).
 - **The conversation's top bar and the overview** as on the site: title, "What is this?", and for types with an
   overview (Researcher) the Overview button with the step the work is at. Mac and iPad: a 360-point panel on the
   right, open or shut as it was left; an opened source or output takes its place at half the width. Phone: the
-  overview covers the conversation from the right, and the project's pages are a row of names under the project's
-  name (Conversation, Library, Outputs, Notebook, Settings; Editions, Stories, Brief for Reporter). The overview
+  overview covers the conversation from the right. The overview
   has the question and the plan (each folding, with "Talk about this", the plan's steps marked), jobs, the
   conversations and "Start a new conversation". Reporter has no overview and opens its latest conversation.
 - **The site's own pages, inside the app** (signed in, without the site's sidebar): Library, Outputs, Lab
@@ -51,7 +65,7 @@ look's accent).
 **Blueprint** (`Shared/Blueprint.swift`, built by Strays, Dec 17): drafting blue, white line, the engineer's red
 pencil, from ola.cx/design/casbs-agents/workshop. Its icons: Researcher a lamp, Reviewer a pencil, Fact Checker a
 balance, Reporter a megaphone, one stroke of each in the red pencil. `tools/build.sh mac shots` draws it
-(`home-blueprint`, `new-blueprint`, `conversation-blueprint`). On the Mac mini the off-screen pictures leave the
+(`home-blueprint`, `new-blueprint`, `conversation-blueprint`, `sidebar-blueprint`). On the Mac mini the off-screen pictures leave the
 sidebar white in every look; that is the picture, not the app.
 
 ## Build
@@ -71,7 +85,8 @@ app's own folder, `~/Library/Containers/cx.ola.workshop/Data/tmp/shots`.
 
 On the iPhone simulator (never Simulator.app; `xcrun simctl launch`), against a local Workshop only: launch with
 `-WorkshopBase http://localhost:<port> -WorkshopEmail … -WorkshopPassword …` and `-WorkshopOpen /<person>/<project>`,
-`-WorkshopOverview 1`, `-WorkshopSub /library` or `-WorkshopAt designs` to open a given screen; then
+`-WorkshopOverview 1`, `-WorkshopSub /library` or `-WorkshopAt designs` to open a given screen, `-WorkshopList 1` to
+start on the list with that project beside it, `-WorkshopSlide 0.5` to hold the slide halfway; then
 `xcrun simctl io <udid> screenshot`. These arguments do nothing against any other address.
 
 ## TestFlight

@@ -72,34 +72,117 @@ struct SignUpSheet: View {
   }
 }
 
-// ---- a person's projects, as the site's /<handle> page lists them
-struct ProjectsHome: View {
+// ---- the list of projects (the left view on the iPhone, the sidebar on the Mac), as the Claude app lists its chats:
+// the title at the top, the projects most recently opened first, and at the bottom a search and a new project
+struct ProjectList: View {
   @Environment(Workshop.self) var app
   @Environment(\.look) var look
+  /// the project open on the other side, marked in the list
+  var current: String?
   var openProject: (String) -> Void
   var newProject: () -> Void
-  var open: (WebRef) -> Void = { _ in }
+  var open: (WebRef) -> Void
+  #if os(iOS)
+  var chooseLook: () -> Void = {}
+  #endif
+  @State private var query = ""
+
+  #if os(iOS)
+  // a phone: a 52-point bar and a 20-point title; rows at least 44 high; the search and the button 44 high
+  let titleSize: CGFloat = 20, rowFont: CGFloat = 17, rowPad: CGFloat = 11, control: CGFloat = 44
+  #else
+  let titleSize: CGFloat = Size.body, rowFont: CGFloat = Size.body, rowPad: CGFloat = 7, control: CGFloat = 32
+  #endif
+
+  var shown: [ProjectRow] {
+    let q = query.trimmingCharacters(in: .whitespaces)
+    let all = app.orderedProjects
+    return q.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(q) || (!$0.mine && $0.owner.localizedCaseInsensitiveContains(q)) }
+  }
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        TitleRow(title: "Projects", help: "projects", open: open) {
-          Button("New project", action: newProject).buttonStyle(WButton())
-        }
-        if app.projects.isEmpty {
-          Text("You have no projects yet.").font(WFont.sans(Size.body)).foregroundStyle(look.soft)
-        }
-        ForEach(app.projects) { p in
-          Rectangle().fill(look.rule).frame(height: 1)
-          Button { openProject(p.path) } label: { ProjectRowView(p: p) }.buttonStyle(.plain)
-        }
-        if !app.projects.isEmpty { Rectangle().fill(look.rule).frame(height: 1) }
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 12) {
+        Text("The Workshop").font(WFont.sans(titleSize, .semibold)).foregroundStyle(look.ink)
+          .accessibilityAddTraits(.isHeader)
+        Spacer(minLength: 0)
+        #if os(iOS)
+        AccountMenu(open: open, chooseLook: chooseLook)
+        #endif
       }
-      .frame(maxWidth: 800, alignment: .leading)
-      .padding(.horizontal, 24).padding(.vertical, 40)
-      .frame(maxWidth: .infinity)
+      // the title, the rows' drawings and the search's drawing on one line, 22 from the edge (the rows' 10 and their own 12)
+      #if os(iOS)
+      .padding(.leading, 22).padding(.trailing, 10).frame(minHeight: 52)
+      #else
+      .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 14)
+      #endif
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 2) {
+          if app.projects.isEmpty { quiet("You have no projects yet.") }
+          else if shown.isEmpty { quiet("No project has that in its name.") }
+          ForEach(shown) { p in
+            Button { openProject(p.path) } label: { row(p) }
+              .buttonStyle(.plain)
+              .accessibilityAddTraits(p.path == current ? .isSelected : [])
+          }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+      }
+      .scrollDismissesKeyboard(.immediately)
+      // the bottom: the search and a new project, as the Claude app has them
+      HStack(spacing: 10) {
+        HStack(spacing: 8) {
+          WIcon(kind: .search, size: 16).foregroundStyle(look.soft)
+          TextField("", text: $query, prompt: Text("Search").foregroundColor(look.soft))
+            .textFieldStyle(.plain).font(WFont.sans(rowFont)).foregroundStyle(look.ink)
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never).submitLabel(.search)
+            #endif
+          if !query.isEmpty {
+            Button { query = "" } label: { WIcon(kind: .plus, size: 14).rotationEffect(.degrees(45)).foregroundStyle(look.soft).frame(width: 28, height: control).contentShape(Rectangle()) }
+              .buttonStyle(.plain).accessibilityLabel("Clear the search")
+          }
+        }
+        .padding(.leading, 12).padding(.trailing, query.isEmpty ? 12 : 2)
+        .frame(minHeight: control)
+        .background(look.field, in: RoundedRectangle(cornerRadius: control * 0.35, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: control * 0.35, style: .continuous).strokeBorder(look.rule, lineWidth: 1))
+        Button(action: newProject) {
+          WIcon(kind: .plus, size: control * 0.45, weight: 1.6).foregroundStyle(look.onAccent)
+            .frame(width: control, height: control).background(look.accent, in: Circle()).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("New project")
+        #if os(macOS)
+        .help("New project")
+        #endif
+      }
+      .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
+      #if os(macOS)
+      Rectangle().fill(look.rule).frame(height: 1)
+      AccountMenu(open: open).padding(14)
+      #endif
     }
     .refreshable { await app.load() }
+  }
+
+  func quiet(_ s: String) -> some View {
+    Text(s).font(WFont.sans(Size.small)).foregroundStyle(look.soft).padding(.horizontal, 12).padding(.vertical, rowPad)
+  }
+
+  func row(_ p: ProjectRow) -> some View {
+    let on = p.path == current
+    return HStack(spacing: 12) {
+      WIcon(kind: .type(p.type), size: 18).foregroundStyle(on ? look.ink : look.soft).frame(width: 20)
+      Text(p.name).font(WFont.sans(rowFont, on ? .medium : .regular)).foregroundStyle(look.ink).lineLimit(1).truncationMode(.tail)
+      Spacer(minLength: 4)
+      if !p.mine { Text(p.owner).font(WFont.sans(Size.small)).foregroundStyle(look.soft).lineLimit(1) }
+    }
+    .padding(.horizontal, 12).padding(.vertical, rowPad)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(on ? look.raise : .clear, in: RoundedRectangle(cornerRadius: 8))
+    .contentShape(Rectangle())
   }
 }
 
@@ -127,31 +210,6 @@ struct TitleRow<Extra: View>: View {
       extra()
     }
     .padding(.bottom, 32)
-  }
-}
-
-struct ProjectRowView: View {
-  var p: ProjectRow
-  @Environment(Workshop.self) var app
-  @Environment(\.look) var look
-  var body: some View {
-    HStack(alignment: .center, spacing: 14) {
-      WIcon(kind: .type(p.type), size: 22, weight: 1).foregroundStyle(look.soft).frame(width: 22)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(p.name).font(WFont.sans(18, .semibold)).foregroundStyle(look.accent).multilineTextAlignment(.leading)
-        Text(detail).font(WFont.sans(14)).foregroundStyle(look.soft).multilineTextAlignment(.leading)
-      }
-      Spacer(minLength: 0)
-    }
-    .padding(.vertical, 16)
-    .contentShape(Rectangle())
-  }
-  var detail: String {
-    let label = app.types.first { $0.key == p.type }?.label ?? p.type.capitalized
-    var parts = [p.mine ? label : "\(label), \(p.owner)'s"]
-    if p.members > 1 { parts.append("\(p.members) members") }
-    parts.append("started \(dayOf(p.createdAt))")
-    return parts.joined(separator: " · ")
   }
 }
 

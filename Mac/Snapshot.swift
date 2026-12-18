@@ -69,7 +69,7 @@ enum Snapshot {
       shot(screen(false, nil), app, "researcher-dark", dir, size: big, wait: 30)
       app.look = .blueprint
       shot(screen(true, nil), app, "conversation-blueprint", dir, size: big, wait: 30)
-      shot(MacRoot(start: .project(p.path, "")), app, "project-rail-blueprint", dir)
+      shot(MacRoot(start: .project(p.path), loaded: project, conversation: latest), app, "sidebar-blueprint", dir)
       app.look = .house
       // the sources table and the plan card, from the first conversation's items
       let first = ConversationModel(project: p.path, cid: project.info?.conversations.last?.id)
@@ -82,7 +82,7 @@ enum Snapshot {
         return nil
       }
       shot(ScrollView { VStack(alignment: .leading, spacing: 24) { ForEach(tables.indices, id: \.self) { tables[$0] } }.padding(24) }, app, "researcher-sources", dir, size: CGSize(width: 820, height: 560))
-      shot(MacRoot(start: .project(p.path, "/library")), app, "project-rail", dir)
+      shot(MacRoot(start: .project(p.path), loaded: project, conversation: latest), app, "sidebar-house", dir)
 
       // Reporter: the designs where they were made, the searches to approve, then Approve and Decline from the app
       guard let r = app.projects.first(where: { $0.type == "reporter" }) else { print("no reporter project"); exit(1) }

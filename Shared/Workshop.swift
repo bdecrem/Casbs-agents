@@ -13,6 +13,36 @@ final class Workshop {
   let api = WorkshopAPI.shared
 
   var projects: [ProjectRow] { me?.projects ?? [] }
+  /// when this person last opened each project on this device (path: seconds), kept per person under "recent.<handle>".
+  /// /api/me says nothing about when a project was last used, so the list is ordered by this device's memory, and the
+  /// projects never opened here follow in the order the site gives them.
+  private(set) var recent: [String: Double] = [:]
+  private var recentFor = ""
+
+  /// the projects, the most recently opened on this device first
+  var orderedProjects: [ProjectRow] {
+    projects.enumerated().sorted { a, b in
+      switch (recent[a.element.path], recent[b.element.path]) {
+      case let (x?, y?): return x > y
+      case (.some, nil): return true
+      case (nil, .some): return false
+      default: return a.offset < b.offset
+      }
+    }.map(\.element)
+  }
+
+  /// the project this person was last in on this device, when it is still one of theirs
+  var lastProject: String? {
+    let have = Set(projects.map(\.path))
+    return recent.filter { have.contains($0.key) }.max { $0.value < $1.value }?.key
+  }
+
+  /// a project was opened: it goes to the top of the list, and the app opens it next time
+  func opened(_ path: String) {
+    guard let h = user?.handle else { return }
+    recent[path] = Date().timeIntervalSince1970
+    UserDefaults.standard.set(recent, forKey: "recent.\(h)")
+  }
   var types: [ProjectType] { me?.types ?? [] }
   var user: Me.User? { me?.user }
 
@@ -30,7 +60,10 @@ final class Workshop {
   private func apply(_ m: Me) {
     me = m
     api.csrf = m.csrf
-    if let u = m.user { setLookLocally(u.look) }
+    if let u = m.user {
+      setLookLocally(u.look)
+      if u.handle != recentFor { recentFor = u.handle; recent = UserDefaults.standard.dictionary(forKey: "recent.\(u.handle)") as? [String: Double] ?? [:] }
+    }
     phase = m.signedIn ? .signedIn : .signedOut
   }
 
