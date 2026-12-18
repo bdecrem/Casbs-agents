@@ -28,10 +28,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if [ -n "${WORKSHOP_APP:-}" ]; then APP="$WORKSHOP_APP"; else
 echo "building (Release, simulator)…"
 xcodebuild -project Workshop.xcodeproj -scheme WorkshopPhone -configuration Release -derivedDataPath "$DD" \
   -destination "platform=iOS Simulator,id=$U" CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | sort -u
 APP=$(find "$DD/Build/Products" -name Workshop.app -path "*iphonesimulator*" | head -1)
+fi
 [ -n "$APP" ] || fail "the app did not build"
 
 # a throwaway Workshop with a made-up account and three projects
