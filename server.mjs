@@ -67,8 +67,18 @@ if (cmd === 'users') {
   console.log(`${ORIGIN}/reset/${auth.createReset(user.id)}`)
   console.log(`For ${user.name} <${user.email}>. Works once, for an hour.`)
   process.exit(0)
+} else if (cmd === 'make-project') {
+  // a one-off project (TYPES with oneOff: never offered at New project), made in a person's account: it is theirs as if
+  // they had started it. Prints where it is, never the email.
+  const [type, email, name] = process.argv.slice(3)
+  const user = email && auth.userByEmail(email), clean = projects.cleanName(name || '')
+  if (!projects.TYPES[type]?.oneOff || !user || !clean) { console.error(!projects.TYPES[type]?.oneOff ? `Usage: node server.mjs make-project <type> <email> "<name>"; one-off types: ${Object.keys(projects.TYPES).filter(k => projects.TYPES[k].oneOff).join(', ')}` : !user ? 'No account with that email.' : 'Give the project a name.'); process.exit(1) }
+  const p = projects.createProject(user.id, clean, type)
+  storeFor(p.public_id)
+  console.log(`Made ${p.name} (${projects.TYPES[type].label}) at ${ORIGIN}${p.path}`)
+  process.exit(0)
 } else if (cmd) {
-  console.error(`Unknown command "${cmd}". Commands: users, reset-password <email>`)
+  console.error(`Unknown command "${cmd}". Commands: users, reset-password <email>, make-project <type> <email> "<name>"`)
   process.exit(1)
 }
 

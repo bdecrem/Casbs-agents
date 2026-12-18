@@ -1,6 +1,6 @@
 // Walks through the app with plain HTTP against a fresh server on a temporary data folder and a free port.
 //   node check/flow.mjs          one line per step; exit code 0 only when every step passed
-import { spawn, execFileSync } from 'node:child_process'
+import { spawn, execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import net from 'node:net'
@@ -2748,14 +2748,19 @@ const kdb = () => new DatabaseSync(path.join(DATA, 'projects', kpid, 'project.db
 const kapi = (method, sub, body, headers = {}) => fetch(`${ORIGIN}/newscheck/${kpid}${sub}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
 const kapiKeyed = (method, sub, body) => kapi(method, sub, body, { 'x-calm-key': kkey })
 const pollClaim = async uid => { let j; for (let i = 0; i < 100; i++) { j = await (await kapiKeyed('GET', `/check/${uid}`)).json(); if (j.status !== 'checking') break; await new Promise(x => setTimeout(x, 100)) } return j }
-await step('News Check: offered to owners; a new project has the conversation, Stories, Known knowledge and Settings', async () => {
-  const mine = await O.get('/new')
-  expect(has(mine, 'value="newscheck"') && has(mine, 'Rates claims in news and social posts'), 'the owner is not offered News Check')
-  expect(!has(await M.get('/new'), 'value="newscheck"') && (await M.post('/new', { type: 'newscheck', name: 'Sneaky' })).status === 404, 'a member was offered or started News Check')
-  expect(!JSON.parse((await M.get('/api/me')).html).types.some(t => t.key === 'newscheck'), 'the app lists News Check for a member')
-  const r = await O.submit('/new', { type: 'newscheck', name: 'Rumour desk' })
-  kproj = r.at
-  expect(/^\/olga[\w-]*\/rumour-desk$/.test(kproj), `ended at ${r.at}`)
+await step('News Check: a one-off, never offered at New project, refused there, made by the admin command in a person\'s account', async () => {
+  for (const [x, who] of [[O, 'the owner'], [M, 'a member']]) {
+    expect(!has(await x.get('/new'), 'value="newscheck"'), `${who} is offered News Check`)
+    expect((await x.post('/new', { type: 'newscheck', name: 'Sneaky' })).status === 404, `${who} started News Check at /new`)
+    expect(!JSON.parse((await x.get('/api/me')).html).types.some(t => t.key === 'newscheck'), `the app lists News Check for ${who}`)
+  }
+  const bad = spawnSync(process.execPath, ['--no-warnings', 'server.mjs', 'make-project', 'researcher', 'owner@example.org', 'Not a one-off'], { cwd: ROOT, env, encoding: 'utf8' })
+  expect(bad.status === 1, 'the command made a type that is not a one-off')
+  const out = execFileSync(process.execPath, ['--no-warnings', 'server.mjs', 'make-project', 'newscheck', 'owner@example.org', 'Rumour desk'], { cwd: ROOT, env, encoding: 'utf8' })
+  expect(!out.includes('owner@example.org'), 'the command printed the email')
+  kproj = new URL(out.match(/at (http\S+)/)[1]).pathname
+  const r = await O.get(kproj)
+  expect(/^\/olga[\w-]*\/rumour-desk$/.test(kproj) && r.status === 200, `made at ${kproj}: ${r.status}`)
   { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); kpid = main.prepare("SELECT public_id FROM projects WHERE slug = 'rumour-desk'").get().public_id; main.close() }
   for (const part of ['/claims">Stories', '/briefs">Known knowledge', '/settings">Settings']) expect(has(r, `${kproj}${part}`), `the sidebar has no ${part}`)
   expect(has(r, 'Paste a claim, the text of a post, or a link to one.') && has(r, 'name="text"') && !has(r, 'data-overview'), 'the empty conversation')
@@ -2816,7 +2821,6 @@ await step('News Check: the extension key is shown once, kept only as a hash; th
   expect(pre.status === 204 && pre.headers.get('access-control-allow-origin') === '*' && /x-calm-key/.test(pre.headers.get('access-control-allow-headers')), 'no CORS answer')
   // the site's own forms keep their rules
   expect((await O.post(`${kproj}/claims`, { claim: 'from elsewhere' }, { Origin: 'https://evil.example' })).status === 403, 'a form from another origin was taken')
-  expect((await M.get(`${kproj}/settings`)).status === 404, 'a member saw the settings')
 })
 await step('News Check: the extension\'s contract: check, the finished claim, repeats without a model, a reader\'s feedback', async () => {
   const r1 = await kapiKeyed('POST', '/check', { claim: 'The moon rises over the harbour at noon', post: { url: 'https://social.example.org/p/2', author: 'someone', text: 'The moon rises over the harbour at noon!', quoted: '', time: '2026-12-01T10:00:00Z' } })
@@ -2838,7 +2842,7 @@ await step('News Check: the extension\'s contract: check, the finished claim, re
   const story = await O.get(`${kproj}/claims/${id}`)
   expect(has(story, 'A reader, through the extension') && has(story, 'The almanac says it rises at noon in June.') && has(story, 'From the Chrome extension'), 'the reader\'s feedback is not on the story')
 })
-await step('News Check: the owner\'s rating stands over the AI\'s, in the page and in the extension\'s answer; reviews; members and outsiders get 404', async () => {
+await step('News Check: the owner\'s rating stands over the AI\'s, in the page and in the extension\'s answer; reviews; a member sees it and adds reviews and stories; an outsider gets 404', async () => {
   const db = kdb(), c = db.prepare("SELECT id, uid FROM nc_claims WHERE claim = 'The moon rises over the harbour at noon'").get(); db.close()
   const at = `${kproj}/claims/${c.id}`
   await O.get(at)
@@ -2852,11 +2856,22 @@ await step('News Check: the owner\'s rating stands over the AI\'s, in the page a
   const s = await O.get(`${kproj}/settings`)
   const uid = s.html.match(/<option value="(\d+)">Mo Member/)?.[1]
   await O.submit(`${kproj}/members`, { user: uid })
-  for (const sub of ['', '/claims', `/claims/${c.id}`, '/briefs', '/settings']) expect((await M.get(`${kproj}${sub}`)).status === 404, `a member opened ${sub || 'the project'}`)
-  await M.get('/mo-member')
-  expect((await M.post(`${at}/rating`, { verdict: 'contradicted', reason: 'no' })).status === 404 && (await M.post(`${at}/reviews`, { note: 'x' })).status === 404 && (await M.post(`${kproj}/settings/extension-key`, {})).status === 404, 'a member changed something')
-  expect((await N.get(`${kproj}/claims`)).status === 404, 'an outsider opened Stories')
-  expect(!has(await M.get('/mo-member'), 'Rumour desk'), 'a member\'s page lists the project')
+  const home = await M.get('/mo-member'), side = home.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
+  expect(side.includes('Rumour desk') && side.includes(', News Check'), 'the member does not see the project in the sidebar')
+  for (const sub of ['', '/claims', `/claims/${c.id}`, '/briefs', '/settings']) { const x = await M.get(`${kproj}${sub}`); expect([200, 303].includes(x.status), `a member could not open ${sub || 'the project'}: ${x.status} ${x.location}`) }
+  const mine = await M.get(at)
+  expect(!has(mine, 'Your rating') && !has(mine, `${at}/rating`), 'a member is offered the rating')
+  const mrv = await M.submit(`${at}/reviews`, { note: 'A member read it too.' })
+  expect(has(mrv, 'A member read it too.') && has(mrv, 'Mo Member'), 'a member could not add a review')
+  const added = await M.submit(`${kproj}/claims`, { claim: 'The quay clock runs five minutes fast' })
+  expect(/\/claims\/\d+$/.test(added.at), 'a member could not add a story')
+  await M.get(at)
+  expect((await M.post(`${at}/rating`, { verdict: 'contradicted', reason: 'no' })).status === 404 && (await M.post(`${kproj}/settings/extension-key`, {})).status === 404 && (await M.post(`${kproj}/briefs/daily`, { on: '1' })).status === 404, 'a member changed a rating, the key or the morning briefs')
+  const ms = await M.get(`${kproj}/settings`)
+  expect(has(ms, 'The Chrome extension') && !has(ms, 'Make a new key') && !has(ms, kkey), 'a member is offered the key')
+  for (const sub of ['', '/claims', `/claims/${c.id}`, '/briefs']) expect((await N.get(`${kproj}${sub}`)).status === 404, `an outsider opened ${sub || 'the project'}`)
+  await N.get('/nia')
+  expect((await N.post(`${at}/reviews`, { note: 'x' })).status === 404, 'an outsider added a review')
 })
 await step('News Check: the morning briefs run once a day as a job; a claim about a briefed story is answered from the brief', async () => {
   const b = await O.get(`${kproj}/briefs`)

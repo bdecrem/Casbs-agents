@@ -2,7 +2,7 @@
 
 The site's name is **The Workshop** (Luke, 2026-12-16). The repo, the settings (`CASBS_AGENTS_*`), cookies and file names keep the older name, CASBS Agents.
 
-A web app for fellows of the Center for Advanced Study in the Behavioral Sciences (CASBS) at Stanford: one account, several agent apps inside, each a type of project. **Researcher** sets up a research assistant over a fellow's sources (`docs/RESEARCHER.md`). **Reporter** makes an email newsletter in one conversation, up to a designed edition a person reads on the site and can email to themselves (`docs/REPORTER.md`). **Fact Checker** can be started but is not built yet.
+A web app for fellows of the Center for Advanced Study in the Behavioral Sciences (CASBS) at Stanford: one account, several agent apps inside, each a type of project. **Researcher** sets up a research assistant over a fellow's sources (`docs/RESEARCHER.md`). **Reporter** makes an email newsletter in one conversation, up to a designed edition a person reads on the site and can email to themselves (`docs/REPORTER.md`). **Fact Checker** can be started but is not built yet. **News Check**, one project made by an admin command rather than a type one picks, rates claims in news and social posts against the web (`docs/NEWS-CHECK.md`).
 
 Made by Bart Decrem and Luke Miratrix, CASBS fellows 2026-27. Not an official CASBS or Stanford service.
 
