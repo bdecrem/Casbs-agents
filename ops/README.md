@@ -19,3 +19,9 @@
   `~/.casbs-agents.env`; the file (chmod 600) holds the key alone. A new key works only after its owner clicks the
   link in OpenAlex's email; until then OpenAlex answers 403 `key_not_activated` and the server asks without the key.
 - Bringing it back on a new computer: `docs/recovery.md` in the hilma repo, also on the backup drive. Tried Dec 15, 2026.
+- The FDA study in a project (Dec 18, 2026): `ops/import-fda-study.mjs <copy of study.db> --owner <email> --name "FDA study"`
+  (or `--project <handle>/<slug>`, `--continue`), run with the server's settings. study.db lives on the Mac mini
+  (`~/fda-study/study.db`, read only; copy it over, never write it). Tried on a throwaway copy of the site: 24 s,
+  2,782 documents, 202,643 pages, 10 sheets; the project file is about 2.2 GB, which every nightly backup copies
+  and checks (6 kept copies on each drive, about 13 GB). Its Library page lists every document (900 KB of page) and
+  library_overview lists the newest 300 (the sheets come first); keyword search stays under 0.1 s.
