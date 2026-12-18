@@ -17,8 +17,11 @@ Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
 - **Moving around: the Claude app's navigation** (Bart, Dec 17: "Copy the Claude iPhone app's navigation"). No page
   to pick a project first. **iPhone and iPad** (`PhoneShell` in `iOS/WorkshopPhoneApp.swift`): two views side by side,
   the list of projects (`ProjectList` in `Shared/Screens.swift`: "The Workshop" and the person's menu at the top, the
-  projects most recently opened first, a search and the new-project button at the bottom) and the open project. On
-  the list only a 1-point line at the right edge shows the project is there. A tap on a project slides it in from the
+  projects most recently opened first, the person's initials, a search and the new-project button at the bottom) and
+  the open project. On the list the project rests 43 points in from the right edge, its content hidden: only its
+  surface and its edge, a one-pixel line that curves away at the top and bottom with the display's corner (55 on a
+  Face ID iPhone), show it is there; the list's content ends 22 to 27 points before that line. All of it measured from
+  the Claude app (Bart, Dec 17), the numbers in comments in `ProjectList` and `PhoneShell`. A tap on a project slides it in from the
   right while the list moves out to the left (a cross-fade with Reduce Motion); the back arrow at the top left, a
   drag from the left edge or along the top bar, slides back; a drag to the left on the list slides into the open
   project again. Inside: back arrow, the project's name, a "..." menu (its pages, Overview, "What is this?"), the

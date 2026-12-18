@@ -92,16 +92,31 @@ struct PhoneShell: View {
     _onRight = State(initialValue: start != nil && !onList)
   }
 
-  /// the line at the right edge of the list, which is the right view's own edge
-  static let line: CGFloat = 1
+  /// The Claude app's list, measured on a 393-point iPhone (Bart's screenshot, 921 px wide, 2.3435 px a point): the
+  /// open project rests to the right with its left edge, a one-pixel line, at 820 px = 350 pt, so 43 pt of it stay on
+  /// the screen. That strip is the project's own surface with its content hidden; the line is its edge, and at the top
+  /// and the bottom it curves away with the display's corner (the curve runs 190 px = 81 pt, a continuous corner of 55).
+  static let strip: CGFloat = 43
   /// how near the left edge a drag back to the list starts, as the system's own swipe back
   static let edge: CGFloat = 24
+  /// the display's corner, which the system does not give out: 55 on a Face ID iPhone (measured above), 18 on a Face
+  /// ID iPad, square on a phone with a home button
+  static var corner: CGFloat {
+    let w = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    guard (w?.safeAreaInsets.bottom ?? 0) > 0 else { return 0 }
+    return UIDevice.current.userInterfaceIdiom == .pad ? 18 : 55
+  }
+  @Environment(\.displayScale) var scale
+
+  /// the edge line: about as far from the surface as the Claude app's (24 → 64 of 255 in its dark look), in every look
+  var edgeLine: Color { look.ink.opacity(look.dark ? 0.24 : 0.2) }
+  var card: RoundedRectangle { RoundedRectangle(cornerRadius: Self.corner, style: .continuous) }
 
   var body: some View {
     GeometryReader { g in
       let w = g.size.width
-      // the right view travels w - 1: at rest beside the list only its 1-point edge is on the screen
-      let travel = w - Self.line
+      // the right view travels w - 43: at rest beside the list its first 43 points are on the screen
+      let travel = w - Self.strip
       let p = hold ?? max(0, min(1, (onRight ? 1 : 0) - drag / travel))
       ZStack(alignment: .topLeading) {
         list
@@ -112,14 +127,20 @@ struct PhoneShell: View {
           .accessibilityHidden(p >= 0.5)
           .simultaneousGesture(side == nil ? nil : DragGesture(minimumDistance: 12).onChanged { t in
             follow(t, toward: -1) }.onEnded { t in settle(t, width: travel) })
-          .overlay(alignment: .trailing) {
-            // with Reduce Motion the right view does not slide, so the list draws the line itself
-            if reduceMotion, side != nil { Rectangle().fill(look.soft).frame(width: Self.line).ignoresSafeArea() }
-          }
+        if reduceMotion, side != nil {
+          // with Reduce Motion the right view does not slide, so the strip is drawn on its own and fades with the list
+          look.background.frame(width: w, height: g.size.height)
+            .mask { card.ignoresSafeArea() }
+            .overlay { card.strokeBorder(edgeLine, lineWidth: 1 / scale).ignoresSafeArea() }
+            .offset(x: travel).opacity(1 - p).allowsHitTesting(false).accessibilityHidden(true)
+        }
         if let side {
           right(side)
             .frame(width: w, height: g.size.height)
-            .overlay(alignment: .leading) { Rectangle().fill(look.soft).frame(width: Self.line).ignoresSafeArea().opacity(reduceMotion || p == 1 ? 0 : 1) }
+            // in the strip only the surface shows: the project's content comes up over the first part of the slide
+            .overlay { look.background.opacity(reduceMotion ? 0 : max(0, 1 - p / 0.3)).allowsHitTesting(false) }
+            .mask { card.ignoresSafeArea() }
+            .overlay { card.strokeBorder(edgeLine, lineWidth: 1 / scale).ignoresSafeArea().opacity(reduceMotion || p == 1 ? 0 : 1) }
             .offset(x: reduceMotion ? 0 : travel * (1 - p))
             .opacity(reduceMotion ? p : 1)
             .allowsHitTesting(p >= 0.5)
@@ -138,6 +159,7 @@ struct PhoneShell: View {
   var list: some View {
     ProjectList(current: { if case .project(let p) = side { return p }; return nil }(),
                 openProject: { show(.project($0)) }, newProject: { show(.new) }, open: { show(.web($0)) }, chooseLook: chooseLook)
+      .padding(.trailing, side == nil ? 0 : Self.strip)
       .background(look.background)
   }
 

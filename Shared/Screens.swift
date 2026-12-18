@@ -88,8 +88,20 @@ struct ProjectList: View {
   @State private var query = ""
 
   #if os(iOS)
-  // a phone: a 52-point bar and a 20-point title; rows at least 44 high; the search and the button 44 high
-  let titleSize: CGFloat = 20, rowFont: CGFloat = 17, rowPad: CGFloat = 11, control: CGFloat = 44
+  // A phone, measured from the Claude app's list on a 393-point iPhone (Bart's screenshot, 921 × 2000 px, so
+  // 2.3435 px a point; the next view's edge at 820 px = 350 pt, the strip to its right 43 pt):
+  //   title       cap top 177 px, baseline 217 px: cap height 17.1 pt, its middle 84 pt down = the safe top (59) + 25,
+  //               so a 50-point bar; left edge 53 px = 22.6 pt. Instrument Sans's caps are 0.70 of the size: 24 pt.
+  //   rows        one every 105 px = 44.8 pt: 45 high, no gap. Cap height 26 px = 11.1 pt: 16 pt here.
+  //               Icons from 53 px (22.6 pt), names from 141 px (60 pt): icon 20 wide + 17.5 between.
+  //               The first row's middle 321 px = 137 pt: the bar ends at 109, 6 more, then 22.5.
+  //               Trailing marks end at 757 px = 323 pt: 27 before the edge.
+  //   bottom      three controls 1833-1938 px = 782-827 pt: 44 high (the circles 104 px = 44.4 pt), 25 pt above the
+  //               screen's bottom, which is 9 pt into the home indicator's 34; 22.6 pt from both sides of the 350,
+  //               12 pt between (157→185 px, 635→663 px). The rows fade out from about 40 pt above them.
+  let titleSize: CGFloat = 24, rowFont: CGFloat = 16, rowPad: CGFloat = 11, control: CGFloat = 44
+  static let rowHeight: CGFloat = 45, margin: CGFloat = 22, trailing: CGFloat = 27
+  @FocusState private var searching: Bool
   #else
   let titleSize: CGFloat = Size.body, rowFont: CGFloat = Size.body, rowPad: CGFloat = 7, control: CGFloat = 32
   #endif
@@ -100,6 +112,98 @@ struct ProjectList: View {
     return q.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(q) || (!$0.mine && $0.owner.localizedCaseInsensitiveContains(q)) }
   }
 
+  #if os(iOS)
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("The Workshop").font(WFont.sans(titleSize, .semibold)).foregroundStyle(look.ink)
+        .accessibilityAddTraits(.isHeader)
+        .padding(.leading, Self.margin)
+        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 0) {
+          if app.projects.isEmpty { quiet("You have no projects yet.") }
+          else if shown.isEmpty { quiet("No project has that in its name.") }
+          ForEach(shown) { p in
+            Button { openProject(p.path) } label: { phoneRow(p) }
+              .buttonStyle(.plain)
+              .accessibilityAddTraits(p.path == current ? .isSelected : [])
+          }
+        }
+        .padding(.top, 6).padding(.bottom, 12)
+      }
+      .scrollDismissesKeyboard(.immediately)
+      .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+    }
+    .refreshable { await app.load() }
+  }
+
+  /// the person, the search and a new project, sitting low as the Claude app's do, the rows fading out behind them
+  var bottomBar: some View {
+    // with no home indicator (iPhone SE) there is no inset to reach into: 12 above the screen's edge instead
+    let home = Self.homeIndicator && !searching
+    return HStack(spacing: 12) {
+      AccountMenu(open: open, chooseLook: chooseLook, round: control)
+      HStack(spacing: 8) {
+        WIcon(kind: .search, size: 16).foregroundStyle(look.soft)
+        TextField("", text: $query, prompt: Text("Search").foregroundColor(look.soft))
+          .textFieldStyle(.plain).font(WFont.sans(rowFont)).foregroundStyle(look.ink)
+          .autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
+          .focused($searching)
+        if !query.isEmpty {
+          Button { query = "" } label: { WIcon(kind: .plus, size: 14).rotationEffect(.degrees(45)).foregroundStyle(look.soft).frame(width: 28, height: control).contentShape(Rectangle()) }
+            .buttonStyle(.plain).accessibilityLabel("Clear the search")
+        }
+      }
+      .padding(.leading, 15).padding(.trailing, query.isEmpty ? 15 : 4)
+      .frame(height: control)
+      .background(look.field, in: Capsule())
+      .overlay(Capsule().strokeBorder(look.rule, lineWidth: 1))
+      Button(action: newProject) {
+        WIcon(kind: .plus, size: 20, weight: 1.6).foregroundStyle(look.onAccent)
+          .frame(width: control, height: control).background(look.accent, in: Circle()).contentShape(Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("New project")
+    }
+    .padding(.horizontal, Self.margin)
+    .padding(.top, 8)
+    .padding(.bottom, home ? 0 : 12)
+    .offset(y: home ? 9 : 0)
+    .background(alignment: .top) {
+      // the rows fade out over the 40 points above the controls; behind the controls the page is solid, so no name
+      // shows through the search field
+      VStack(spacing: 0) {
+        LinearGradient(colors: [look.bottom.opacity(0), look.bottom], startPoint: .top, endPoint: .bottom).frame(height: 40)
+        look.bottom
+      }
+        .padding(.top, -32)
+        .ignoresSafeArea(edges: .bottom)
+        .allowsHitTesting(false)
+    }
+  }
+
+  /// a Face ID iPhone (the home indicator takes the bottom 34 points); the window's own insets, without the keyboard
+  static var homeIndicator: Bool {
+    let w = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    return (w?.safeAreaInsets.bottom ?? 0) > 0
+  }
+
+  func phoneRow(_ p: ProjectRow) -> some View {
+    let on = p.path == current
+    return HStack(spacing: 17.5) {
+      WIcon(kind: .type(p.type), size: 18).foregroundStyle(on ? look.ink : look.soft).frame(width: 20)
+      Text(p.name).font(WFont.sans(rowFont, on ? .medium : .regular)).foregroundStyle(look.ink).lineLimit(1).truncationMode(.tail)
+      Spacer(minLength: 4)
+      if !p.mine { Text(p.owner).font(WFont.sans(Size.tiny)).foregroundStyle(look.soft).lineLimit(1) }
+    }
+    // the open project's mark is a rounded band 10 in from both sides; the drawings stay at 22, the marks at 27
+    .padding(.leading, Self.margin - 10).padding(.trailing, Self.trailing - 10)
+    .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+    .background(on ? look.raise : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .padding(.horizontal, 10)
+    .contentShape(Rectangle())
+  }
+  #else
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 12) {
@@ -166,9 +270,14 @@ struct ProjectList: View {
     }
     .refreshable { await app.load() }
   }
+  #endif
 
   func quiet(_ s: String) -> some View {
+    #if os(iOS)
+    Text(s).font(WFont.sans(Size.small)).foregroundStyle(look.soft).padding(.horizontal, Self.margin).padding(.vertical, rowPad)
+    #else
     Text(s).font(WFont.sans(Size.small)).foregroundStyle(look.soft).padding(.horizontal, 12).padding(.vertical, rowPad)
+    #endif
   }
 
   func row(_ p: ProjectRow) -> some View {
@@ -292,7 +401,14 @@ struct AccountMenu: View {
   @Environment(\.openSettings) var openSettings
   #else
   var chooseLook: () -> Void = {}
+  /// on the phone's list: a circle this wide with the person's initials, at the bottom left as the Claude app has it
+  var round: CGFloat? = nil
   #endif
+  var initials: String {
+    let words = (app.user?.name ?? "").split(separator: " ").prefix(2)
+    let s = words.compactMap { $0.first.map(String.init) }.joined().uppercased()
+    return s.isEmpty ? "?" : s
+  }
   var body: some View {
     Menu {
       Button("Account") { open(WebRef(path: "/account", title: "Account")) }
@@ -308,14 +424,30 @@ struct AccountMenu: View {
       Divider()
       Button("Sign out") { Task { await app.signOut() } }
     } label: {
-      HStack(spacing: 6) {
-        Text(app.user?.name ?? "You").font(WFont.sans(Size.small, .medium)).foregroundStyle(look.ink).lineLimit(1)
-        WIcon(kind: .updown, size: 16).foregroundStyle(look.soft)
-      }
+      #if os(iOS)
+      if let round {
+        Text(initials).font(WFont.sans(15, .semibold)).foregroundStyle(look.ink)
+          .frame(width: round, height: round).background(look.field, in: Circle())
+          .overlay(Circle().strokeBorder(look.rule, lineWidth: 1))
+          .contentShape(Circle())
+      } else { nameLabel }
+      #else
+      nameLabel
+      #endif
     }
+    #if os(iOS)
+    .accessibilityLabel(app.user?.name ?? "You")
+    #endif
     .menuStyle(.button)
     .buttonStyle(.plain)
     .fixedSize()
+  }
+
+  var nameLabel: some View {
+    HStack(spacing: 6) {
+      Text(app.user?.name ?? "You").font(WFont.sans(Size.small, .medium)).foregroundStyle(look.ink).lineLimit(1)
+      WIcon(kind: .updown, size: 16).foregroundStyle(look.soft)
+    }
   }
 }
 
