@@ -11,6 +11,8 @@ struct WorkshopPhoneApp: App {
         .environment(\.look, app.look)
         .preferredColorScheme(app.look.dark ? .dark : .light)
         .tint(app.look.accent)
+        // Night's text is set a touch tight, as the mockup's body (-0.005em of 17)
+        .tracking(app.look.key == "night" ? -0.085 : 0)
         .task { await app.load() }
     }
   }
@@ -29,17 +31,58 @@ struct PhoneRoot: View {
   @Environment(Workshop.self) var app
   @Environment(\.look) var look
   @Environment(\.scenePhase) var scene
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State private var choosingLook = DebugStart.arg("WorkshopLook") != nil
 
+  /// Launch lands on the list (Bart, Dec 17, the night look); the project last opened rests at its right edge, loaded,
+  /// one tap away. Set this to true to open that project at once again, as builds 4 and 5 did.
+  static let reopenLastProject = false
+
+  // the opening (Night.swift, Opening): only on a cold start, never coming back from the background; none with Reduce
+  // Motion. It runs to its hold, waits there only while the list is not there yet (no remembered list on this device:
+  // the first sign-in), then lands on the list's mark; signed out, it fades away instead.
+  @State private var started = Date()
+  @State private var resumed: Date?
+  @State private var gaveUp: Date?
+  @State private var openingDone = DebugStart.arg("WorkshopNoOpening") != nil
+  @State private var markFrame: CGRect = .zero
+  /// pictures: -WorkshopOpeningAt <seconds> holds the opening at that time; -WorkshopOpeningFrames 1 writes it frame by
+  /// frame, 60 a second, into the app's tmp/frames
+  @State private var frozen: Double? = DebugStart.arg("WorkshopOpeningAt").flatMap { Double($0) }
+
+  var openingOn: Bool { !openingDone && !reduceMotion }
+
+  func time(_ now: Date) -> Double {
+    if let frozen { return frozen }
+    if let resumed { return Opening.hold + now.timeIntervalSince(resumed) }
+    return min(now.timeIntervalSince(started), Opening.hold)
+  }
+
   var body: some View {
+    TimelineView(.animation(paused: !openingOn || frozen != nil)) { ctx in
+      let t = time(ctx.date)
+      content
+        .environment(\.openingTime, openingOn ? t : nil)
+        .overlay {
+          if openingOn {
+            GeometryReader { g in OpeningLayer(t: t, mark: markFrame, screen: g.size) }
+              .ignoresSafeArea()
+              .opacity(gaveUp.map { max(0.0, 1.0 - ctx.date.timeIntervalSince($0) / 0.3) } ?? 1.0)
+          }
+        }
+    }
+    .onPreferenceChange(MarkFrameKey.self) { markFrame = $0 }
+    .task { await runOpening() }
+  }
+
+  var content: some View {
     Group {
       switch app.phase {
-      case .loading: ZStack { look.background; ProgressView() }
+      case .loading: look.background
       case .signedOut: SignInView()
       case .unreachable(let why): Unreachable(why: why)
       case .signedIn:
-        // the last project opens at once, with no list first; with none (or one that is gone) the list shows
-        PhoneShell(start: start, onList: start == nil || DebugStart.arg("WorkshopList") != nil, chooseLook: { choosingLook = true })
+        PhoneShell(start: start, onList: startOnList, chooseLook: { choosingLook = true })
           .id(app.user?.handle)
       }
     }
@@ -58,10 +101,53 @@ struct PhoneRoot: View {
     }
   }
 
+  func runOpening() async {
+    if DebugStart.arg("WorkshopOpeningFrames") != nil { await writeFrames(); return }
+    guard frozen == nil, !openingDone else { return }
+    if reduceMotion { openingDone = true; return }
+    try? await Task.sleep(for: .seconds(Opening.hold))
+    while true {
+      if app.phase == .signedIn && markFrame != .zero { break }
+      if app.phase == .signedOut { break }
+      if case .unreachable = app.phase { break }
+      try? await Task.sleep(for: .milliseconds(16))
+    }
+    if app.phase != .signedIn {
+      gaveUp = Date()
+      try? await Task.sleep(for: .seconds(0.3))
+      openingDone = true
+      return
+    }
+    resumed = Date()
+    try? await Task.sleep(for: .seconds(Opening.end - Opening.hold + 0.05))
+    openingDone = true
+  }
+
+  /// the opening as pictures, one per 60th of a second, for judging it frame by frame
+  func writeFrames() async {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("frames")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try? await Task.sleep(for: .milliseconds(800))
+    guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+    for i in 0...Int((Opening.end + 0.1) * 60) {
+      frozen = Double(i) / 60.0
+      try? await Task.sleep(for: .milliseconds(60))
+      let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+      try? image.pngData()?.write(to: dir.appendingPathComponent(String(format: "f%03d.png", i)))
+    }
+    print("frames: \(dir.path)")
+  }
+
   var start: PhoneShell.Side? {
     if let p = DebugStart.arg("WorkshopOpen") { return .project(p) }
     if DebugStart.arg("WorkshopNew") != nil { return .new }
     return app.lastProject.map { .project($0) }
+  }
+
+  var startOnList: Bool {
+    if DebugStart.arg("WorkshopList") != nil { return true }
+    if DebugStart.arg("WorkshopOpen") != nil || DebugStart.arg("WorkshopNew") != nil { return false }
+    return !(Self.reopenLastProject && app.lastProject != nil)
   }
 }
 
@@ -119,10 +205,12 @@ struct PhoneShell: View {
       let travel = w - Self.strip
       let p = hold ?? max(0, min(1, (onRight ? 1 : 0) - drag / travel))
       ZStack(alignment: .topLeading) {
+        // the mockup's slide: the list shifts left by 30% of its width and dims to 35% while the project comes over it
         list
           .frame(width: w, height: g.size.height)
-          .offset(x: reduceMotion ? 0 : -p * travel)
-          .opacity(reduceMotion ? 1 - p : 1)
+          .offset(x: reduceMotion ? 0 : -p * 0.3 * w)
+          // (gone once the project is all the way over it, so nothing shows in the display's rounded corners)
+          .opacity(reduceMotion ? 1 - p : p >= 1 ? 0 : 1 - 0.65 * p)
           .allowsHitTesting(p < 0.5)
           .accessibilityHidden(p >= 0.5)
           .simultaneousGesture(side == nil ? nil : DragGesture(minimumDistance: 12).onChanged { t in
@@ -199,7 +287,7 @@ struct PhoneShell: View {
   }
 
   func slide(_ toRight: Bool) {
-    withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.38, dampingFraction: 0.92)) {
+    withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : Motion.slide) {
       onRight = toRight; drag = 0
     }
   }

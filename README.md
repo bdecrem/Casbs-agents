@@ -71,6 +71,36 @@ balance, Reporter a megaphone, one stroke of each in the red pencil. `tools/buil
 (`home-blueprint`, `new-blueprint`, `conversation-blueprint`, `sidebar-blueprint`). On the Mac mini the off-screen pictures leave the
 sidebar white in every look; that is the picture, not the app.
 
+**Night** (`Shared/Night.swift`, Dec 17, from the approved mockup at claude.ai/artifact/DCc4k3TLRPpwNUrvaQXLfx) is
+the apps' default and the first tile. Page #0b0a09, pane #171513, ink #f3e9df, cream heads #fdebdb, copper #f39a5c.
+Fonts belong to the look: Night sets Public Sans 400/500/600 (`Shared/Fonts/PublicSans-*.ttf`, instanced from the
+site's woff2) with body 17; the other looks keep Instrument Sans (`WFont.use(look)` switches it). Layout and motion
+are the same in every look. The first launch of a build with Night moves the device to it once (`look.movedToNight`
+in UserDefaults); after that the person's pick holds. If the server refuses `night` (a site without it), the key is
+kept on the device only (`look.localOnly`) and the account's look is not applied over it. The site's default stays
+House.
+
+**The opening** (iPhone, cold start only, about 1.15 s): the icon's scene full size on #3a1806, the glass lights,
+the book lights, "Workshop" fades in, a 0.16 s hold, then the scene shrinks onto the header mark while the rows rise
+0.06 s apart (first 6) and the bottom bar slides up. Every time is in `Opening` in `Night.swift`; the scene is
+vectors (`WorkshopScene`), a pure function of time, so any frame can be drawn. The hold waits for the list (the
+last `/api/me` is cached as `me.cache`, so the list is there at once). The launch screen is the opening's first
+frame: `Workshop -WorkshopLaunchImages <dir>` on the Mac renders `iOS/Assets.xcassets/LaunchScene.imageset`, rerun
+it after changing the scene. Reduce Motion: no opening, sway, breathing or rise; cross-fades instead of slides.
+All curves are `Motion.curve` (cubic-bezier .3,.7,.2,1).
+
+**The lamp**: an empty Researcher conversation shows the desk lamp (`DeskLamp`) at 44% of the screen height,
+swaying over 7 s, its beam and book breathing over 5.2 s; it lifts away on the first message. In other looks it
+takes that look's colours.
+
+Launch lands on the list. Reopening the last project is kept behind `PhoneRoot.reopenLastProject` (false).
+
+**Checking it without a server**: `-WorkshopDemo 1 -WorkshopBase http://localhost:1` answers `/api/*` from made-up
+data (`Shared/Demo.swift`). On the simulator: `-WorkshopNoOpening 1`, `-WorkshopOpeningAt <s>` (freeze one frame),
+`-WorkshopOpeningFrames 1` (writes every frame at 60/s to the app's `tmp/frames`), `-WorkshopOpen /bea/birds`
+(the lamp), `-WorkshopOpen /bea/sleep` (designs), `-WorkshopSlide 0.5`. On the Mac, the same demo arguments with
+`-WorkshopSnapshot <dir>` draw every look.
+
 ## Build
 
     tools/build.sh mac            # the Mac app, signed with this Mac's Apple Development identity

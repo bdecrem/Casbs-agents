@@ -30,7 +30,7 @@ targets:
         CFBundleDisplayName: Workshop
         CFBundleName: Workshop
         LSApplicationCategoryType: public.app-category.productivity
-        NSHumanReadableCopyright: The Workshop, for CASBS fellows, 2026.
+        NSHumanReadableCopyright: Workshop, for CASBS fellows, 2026.
         ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -64,8 +64,11 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # the opening's first frame (Night.swift, LaunchPicture), so there is no flash before it
         UILaunchScreen:
           UIColorName: LaunchColor
+          UIImageName: LaunchScene
+          UIImageRespectsSafeAreaInsets: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIApplicationSceneManifest:

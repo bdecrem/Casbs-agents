@@ -95,8 +95,14 @@ struct ProjectScreen: View {
         #endif
       }
     } label: {
+      #if os(iOS)
+      // the mockup's dots, their right end 20 from the screen's edge (the bar's 10 and 10 here)
+      Dots().foregroundStyle(look.soft)
+        .frame(width: 44, height: 56).contentShape(Rectangle())
+      #else
       WIcon(kind: .more, size: 22).foregroundStyle(look.soft)
         .frame(width: 44, height: 44).contentShape(Rectangle())
+      #endif
     }
     .menuStyle(.button).buttonStyle(.plain)
     #if os(macOS)
@@ -386,28 +392,31 @@ extension ProjectInfo {
 }
 
 #if os(iOS)
-/// the top of a view beside the list on an iPhone, as in the Claude app: a back arrow to the list of projects, the title
-/// beside it, and the view's own menu at the right
+/// the top of a view beside the list on an iPhone, as the night-look mockup's .ch: 56 high under the status bar, the back
+/// arrow (14 x 22, a 2.4 line in the ink) 16 from the left, the title 16 after it (20 semibold, -0.01em, the head colour),
+/// the three dots (24 x 6) 20 from the right, a rule under it. The arrow and the dots keep 44-point targets.
 struct PhoneBar<More: View>: View {
   var title: String
   var back: () -> Void
   @ViewBuilder var more: () -> More
   @Environment(\.look) var look
   var body: some View {
-    HStack(spacing: 2) {
+    HStack(spacing: 0) {
       Button(action: back) {
-        WIcon(kind: .back, size: 22).foregroundStyle(look.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+        LineIcon.back.foregroundStyle(look.ink)
+          .padding(.leading, 16).padding(.trailing, 16)
+          .frame(height: 56).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Projects")
       .accessibilityHint("Back to the list of projects")
-      Text(title).font(WFont.sans(17, .semibold)).foregroundStyle(look.ink).lineLimit(1).truncationMode(.tail)
+      Text(title).font(WFont.sans(20, .semibold)).tracking(-0.2).foregroundStyle(look.head).lineLimit(1).truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityAddTraits(.isHeader)
       more()
     }
-    .padding(.horizontal, 4)
-    .frame(minHeight: 52)
+    .padding(.trailing, 10)
+    .frame(height: 56)
     .overlay(alignment: .bottom) { Rectangle().fill(look.rule).frame(height: 1) }
   }
 }

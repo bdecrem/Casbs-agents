@@ -21,6 +21,10 @@ enum Snapshot {
     WFont.register()
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let env = ProcessInfo.processInfo.environment
+    // the system's launch picture for the iPhone (the opening's first frame), drawn from the same code as the opening
+    if CommandLine.arguments.contains("-WorkshopLaunchImages") { launchImages(dir); print("done: \(dir.path)"); exit(0) }
+    // made-up data (-WorkshopDemo 1 -WorkshopBase http://localhost:1): the Mac window in each look, an empty conversation
+    if Demo.on { Task { @MainActor in await demo(dir); print("done: \(dir.path)"); exit(0) }; RunLoop.main.run() }
     // the looks to choose from, in each look: needs no Workshop (-WorkshopLooksOnly stops after them)
     shootLooks(Workshop(), dir)
     if CommandLine.arguments.contains("-WorkshopLooksOnly") { print("done: \(dir.path)"); exit(0) }
@@ -116,6 +120,37 @@ enum Snapshot {
       exit(0)
     }
     RunLoop.main.run()
+  }
+
+  /// LaunchScene in iOS/Assets.xcassets: a phone's (440 x 960 points, more than the largest iPhone, at 2x and 3x) and an
+  /// iPad's (1100 x 1400 at 2x); the system shows it centred, unscaled, so its middle is the screen's, as the opening's
+  static func launchImages(_ dir: URL) {
+    for (name, size, scale) in [("launch-phone@2x", CGSize(width: 440, height: 960), 2.0), ("launch-phone@3x", CGSize(width: 440, height: 960), 3.0),
+                                ("launch-pad@2x", CGSize(width: 1100, height: 1400), 2.0)] {
+      let r = ImageRenderer(content: LaunchPicture(size: size))
+      r.scale = scale
+      guard let cg = r.cgImage else { continue }
+      let rep = NSBitmapImageRep(cgImage: cg)
+      try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+    }
+  }
+
+  static func demo(_ dir: URL) async {
+    let app = Workshop()
+    let p = ProjectModel(path: "/bea/birds")
+    await p.load()
+    let c = ConversationModel(project: "/bea/birds", cid: nil)
+    for key in Look.names.map(\.0) {
+      app.look = .named(key)
+      shot(MacRoot(start: .project("/bea/birds"), loaded: p, conversation: c), app, "mac-\(key)", dir, wait: 20)
+    }
+    let r = ProjectModel(path: "/bea/sleep")
+    await r.load()
+    let rc = ConversationModel(project: "/bea/sleep", cid: 1)
+    await rc.load()
+    app.look = .night
+    shot(MacRoot(start: .project("/bea/sleep"), loaded: r, conversation: rc), app, "mac-chat-night", dir, wait: 40)
+    shootLooks(app, dir)
   }
 
   /// the Settings window's Look section with each look on (the Mac's width: four across), then the tiles at an

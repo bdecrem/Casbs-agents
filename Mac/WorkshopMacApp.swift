@@ -11,12 +11,14 @@ struct WorkshopMacApp: App {
   @State private var app = Workshop()
   init() { WFont.register() }
   var body: some Scene {
-    WindowGroup("The Workshop") {
+    WindowGroup("Workshop") {
       MacRoot()
         .environment(app)
         .environment(\.look, app.look)
         .preferredColorScheme(app.look.dark ? .dark : .light)
         .tint(app.look.accent)
+        // Night's text is set a touch tight, as the mockup's body (-0.005em of 17)
+        .tracking(app.look.key == "night" ? -0.085 : 0)
         .frame(minWidth: 760, minHeight: 520)
         .task { await app.load() }
     }

@@ -7,10 +7,33 @@ final class Workshop {
   enum Phase: Equatable { case loading, signedOut, signedIn, unreachable(String) }
   var phase: Phase = .loading
   var me: Me?
-  var look: Look = .named(UserDefaults.standard.string(forKey: "look") ?? "house")
+  var look: Look = .named(Workshop.startLook) { didSet { WFont.use(look) } }
   var problem: String?
 
   let api = WorkshopAPI.shared
+
+  /// Night became the apps' look (Bart, Dec 17, 2026). Once, on the first launch of a build that has it, the device is
+  /// moved to Night whatever it had (and the account with it, once signed in); after that the person's own choice holds.
+  static let nightMoveKey = "look.movedToNight"
+  /// a look this server does not know yet (an older server refuses "night"): kept on the device, and the account's look
+  /// is not taken over it until a look the server knows is chosen
+  static let localLookKey = "look.localOnly"
+  static var startLook: String {
+    let d = UserDefaults.standard
+    if !d.bool(forKey: nightMoveKey) { return Look.defaultKey }
+    return d.string(forKey: "look") ?? Look.defaultKey
+  }
+
+  init() {
+    WFont.use(look)
+    if Demo.on { apply(Demo.me); return }
+    // what the device remembers of the last answer from /api/me, so the list is there on the first frame (the opening
+    // lands on it); the answer that comes next replaces it
+    if let data = UserDefaults.standard.data(forKey: Self.meCache), let m = try? JSONDecoder().decode(Me.self, from: data), m.signedIn {
+      apply(m, cached: true)
+    }
+  }
+  static let meCache = "me.cache"
 
   var projects: [ProjectRow] { me?.projects ?? [] }
   /// when this person last opened each project on this device (path: seconds), kept per person under "recent.<handle>".
@@ -47,9 +70,11 @@ final class Workshop {
   var user: Me.User? { me?.user }
 
   func load() async {
+    if Demo.on { return }
     do {
-      let m = try await api.get("/api/me", as: Me.self)
+      let (m, data) = try await api.getWithData("/api/me", as: Me.self)
       apply(m)
+      if m.signedIn { UserDefaults.standard.set(data, forKey: Self.meCache) } else { UserDefaults.standard.removeObject(forKey: Self.meCache) }
     } catch {
       if case WorkshopAPI.Failure.signedOut = error { phase = .signedOut; return }
       phase = me == nil ? .unreachable(error.localizedDescription) : phase
@@ -57,12 +82,21 @@ final class Workshop {
     }
   }
 
-  private func apply(_ m: Me) {
+  private func apply(_ m: Me, cached: Bool = false) {
     me = m
-    api.csrf = m.csrf
+    if !cached { api.csrf = m.csrf }
     if let u = m.user {
-      setLookLocally(u.look)
-      if u.handle != recentFor { recentFor = u.handle; recent = UserDefaults.standard.dictionary(forKey: "recent.\(u.handle)") as? [String: Double] ?? [:] }
+      let d = UserDefaults.standard
+      if cached || Demo.on {
+        // the device's own look stands until the server has answered
+      } else if !d.bool(forKey: Self.nightMoveKey) {
+        // the one move to Night: the device and the account (a server that does not know Night keeps it on the device)
+        d.set(true, forKey: Self.nightMoveKey)
+        Task { await setLook(Look.defaultKey) }
+      } else if d.string(forKey: Self.localLookKey) == nil {
+        setLookLocally(u.look)
+      }
+      if u.handle != recentFor { recentFor = u.handle; recent = d.dictionary(forKey: "recent.\(u.handle)") as? [String: Double] ?? [:] }
     }
     phase = m.signedIn ? .signedIn : .signedOut
   }
@@ -90,6 +124,7 @@ final class Workshop {
     _ = try? await api.post("/signout", [], json: false)
     api.forgetCookies()
     await WebStore.forget()
+    UserDefaults.standard.removeObject(forKey: Self.meCache)
     me = nil
     phase = .loading
     await load()
@@ -107,7 +142,14 @@ final class Workshop {
 
   func setLook(_ key: String) async {
     setLookLocally(key)
-    _ = try? await api.post("/look", [("look", key)])
+    if Demo.on { return }
+    do {
+      _ = try await api.post("/look", [("look", key)])
+      UserDefaults.standard.removeObject(forKey: Self.localLookKey)
+    } catch WorkshopAPI.Failure.server(let code, _) where code == 400 {
+      // this server does not know the look (Night, before the site had it): it stays on this device
+      UserDefaults.standard.set(key, forKey: Self.localLookKey)
+    } catch {}
   }
   private func setLookLocally(_ key: String) {
     let l = Look.named(key)

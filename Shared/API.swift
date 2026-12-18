@@ -40,26 +40,34 @@ final class WorkshopAPI: @unchecked Sendable {
       switch self {
       case .signedOut: return "You are signed out. Sign in again."
       case .notFound: return "This is not there any more, or it is not shared with you."
-      case .server(let code, let text): return text.isEmpty ? "The Workshop answered with an error (\(code)). Try again in a moment." : text
-      case .offline(let why): return "The Workshop cannot be reached: \(why)"
+      case .server(let code, let text): return text.isEmpty ? "Workshop answered with an error (\(code)). Try again in a moment." : text
+      case .offline(let why): return "Workshop cannot be reached: \(why)"
       }
     }
   }
 
   /// GET a JSON answer from /api/...
-  func get<T: Decodable>(_ path: String, as: T.Type) async throws -> T {
+  func get<T: Decodable>(_ path: String, as t: T.Type) async throws -> T { try await getWithData(path, as: t).0 }
+
+  /// the same, with the answer's bytes (kept to show the list at once on the next start)
+  func getWithData<T: Decodable>(_ path: String, as: T.Type) async throws -> (T, Data) {
+    if Demo.on {
+      guard let data = Demo.answer(path) else { throw Failure.notFound }
+      return (try JSONDecoder().decode(T.self, from: data), data)
+    }
     var r = URLRequest(url: url(path))
     r.setValue("application/json", forHTTPHeaderField: "Accept")
     let (data, resp) = try await send(r)
     // a signed-in address asked while signed out is sent to the sign-in page
     if resp.url?.path == "/signin" { throw Failure.signedOut }
     try check(resp, data)
-    return try JSONDecoder().decode(T.self, from: data)
+    return (try JSONDecoder().decode(T.self, from: data), data)
   }
 
   /// POST one of the site's forms. `json` asks for the site's JSON answer ({ url }) where it gives one.
   @discardableResult
   func post(_ path: String, _ fields: [(String, String)], json: Bool = true) async throws -> (Data, HTTPURLResponse) {
+    if Demo.on { throw Failure.offline("made-up data") }
     var r = URLRequest(url: url(path))
     r.httpMethod = "POST"
     r.setValue(origin, forHTTPHeaderField: "Origin")

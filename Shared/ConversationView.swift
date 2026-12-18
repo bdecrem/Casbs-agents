@@ -9,17 +9,31 @@ struct ConversationView: View {
   var project: ProjectModel
   var open: (WebRef) -> Void
   @Environment(\.look) var look
+  @Environment(Workshop.self) var app
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State private var picking = false
   @FocusState private var writing: Bool
+  #if os(iOS)
+  static let side: CGFloat = 16
+  #else
+  static let side: CGFloat = 20
+  #endif
 
   var info: ProjectInfo? { project.info }
+  /// the lamp waits in a conversation nothing has been said in yet (not Reporter's, which greets first); it goes as soon
+  /// as the first message is on its way
+  var lampShown: Bool {
+    guard let info, info.project.type != "reporter" else { return false }
+    let loaded = model.cid == nil || model.thread != nil
+    return loaded && empty && !model.sending
+  }
   var reporter: Bool { info?.project.type == "reporter" }
   var empty: Bool { (model.thread?.items.isEmpty ?? true) && model.live == nil }
   var planWaiting: Bool { (info?.plan.isEmpty == false) && info?.planStatus != "signed" && model.cid != nil && model.live == nil && !reporter }
   var say: [String: String] { info?.say ?? ["question": "I want to talk about the question", "plan": "I want to talk about the plan", "change": "Please change the plan:"] }
 
   var body: some View {
-    VStack(spacing: 0) {
+    ZStack {
       ScrollViewReader { reader in
         ScrollView {
           VStack(alignment: .leading, spacing: 24) {
@@ -32,10 +46,12 @@ struct ConversationView: View {
             Color.clear.frame(height: 1).id("end")
           }
           .frame(maxWidth: 720, alignment: .leading)
-          .padding(.horizontal, 20).padding(.vertical, 24)
+          .padding(.horizontal, Self.side).padding(.vertical, 24)
           .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        // the box to write in floats over the end of the conversation, as in the mockup
+        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
         .onChange(of: model.thread?.items.count) { withAnimation { reader.scrollTo("end", anchor: .bottom) } }
         .onChange(of: model.live) { reader.scrollTo("end", anchor: .bottom) }
         .onAppear { reader.scrollTo("end", anchor: .bottom) }
@@ -46,7 +62,7 @@ struct ConversationView: View {
           }
         }
       }
-      composer
+      .overlay { lamp }
     }
     .task(id: model.cid) { await model.load() }
     .onChange(of: model.focusAsked) { writing = true }
@@ -55,32 +71,52 @@ struct ConversationView: View {
     }
   }
 
-  // ---- before the first message: Researcher asks what to find out; Reporter greets as its first message
+  // ---- before the first message: Reporter greets as its first message; the others show the lamp (below)
   @ViewBuilder var start: some View {
     if reporter {
       MarkdownView(text: info?.greeting ?? "What is the newsletter about, and who will read it?")
-    } else {
-      VStack(alignment: .leading, spacing: 12) {
-        Text((info?.conversations.count ?? 0) > 1 ? "New conversation" : "What do you want to find out?")
-          .font(WFont.sans(Size.title, .semibold)).foregroundStyle(look.ink)
-        if (info?.conversations.count ?? 0) <= 1 {
-          Text("Welcome to the Workshop! I would love to help you get some research done. As a starting point, just brain dump your project idea along with whatever material you already have. Then I will ask you questions until I have a shape of a plan for you, and then we will edit that plan.")
-            .font(WFont.sans(Size.body)).foregroundStyle(look.soft).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      .padding(.top, 40)
     }
   }
+
+  /// The desk lamp (Night.swift), its middle at 44% of the screen's height as in the mockup (on a Mac, of the
+  /// conversation's), 268 wide. It comes in over 0.6 s from 96%, and on the first message fades and lifts away
+  /// (up 12% of its height, to 90%), on the curve; with Reduce Motion it only fades.
+  var lamp: some View {
+    GeometryReader { g in
+      let frame = g.frame(in: .global)
+      #if os(iOS)
+      let screen = (g.size.height + frame.minY + (Self.window?.safeAreaInsets.bottom ?? 0))
+      let y = 0.44 * screen - frame.minY
+      #else
+      let y = 0.44 * g.size.height
+      #endif
+      ZStack {
+        if lampShown {
+          DeskLamp()
+            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.96)).combined(with: .offset(y: 8)),
+                                                              removal: .opacity.combined(with: .scale(scale: 0.9)).combined(with: .offset(y: -17))))
+        }
+      }
+      .position(x: g.size.width / 2, y: y)
+    }
+    .animation(Motion.curve(0.6), value: lampShown)
+    .allowsHitTesting(false)
+  }
+  #if os(iOS)
+  static var window: UIWindow? { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first }
+  #endif
 
   // ---- one turn
   @ViewBuilder func row(_ item: Item) -> some View {
     switch item {
     case .person(_, let who, let text):
+      // the mockup's .msg: the raised colour, round but for the corner nearest the box, 12 by 16 inside; someone else's
+      // message in a shared project keeps their name over it
       VStack(alignment: .trailing, spacing: 4) {
-        Text(who).font(WFont.sans(13, .medium)).foregroundStyle(look.soft)
+        if who != app.user?.name { Text(who).font(WFont.sans(13, .medium)).foregroundStyle(look.soft) }
         Text(text).font(WFont.sans(Size.body)).foregroundStyle(look.ink).lineSpacing(3).textSelection(.enabled)
           .padding(.horizontal, 16).padding(.vertical, 12)
-          .background(look.raise, in: RoundedRectangle(cornerRadius: 16))
+          .background(look.raise, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
       .padding(.leading, 60)
@@ -151,60 +187,71 @@ struct ConversationView: View {
     }
   }
 
-  // ---- the box to write in, pinned to the bottom (the site's .composer: 18 round, a soft line, a shadow; the send button
-  // a 36 square, 12 round, in the accent once there is something to send)
+  // ---- the box to write in, at the bottom (the mockup's .comp): 116 high (it grows with what is written), a 22 corner,
+  // the pane's colour with the stronger rule inside its edge, 14 from the sides and 30 above the screen's edge; the words
+  // 20 in and 18 down at 18 points, "Write to me" in the faint colour; the send button a 42 circle 12 from the corner,
+  // raised and quiet until there is something to send, then the accent. Adding files is the same circle at the left.
   var blank: Bool { model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   var composer: some View {
     Group {
       if model.thread?.connected == false {
         Text("I am not connected on this server yet.").font(WFont.sans(Size.small)).foregroundStyle(look.soft).padding(14)
           .frame(maxWidth: .infinity)
+          .background(look.top)
       } else {
-        VStack(alignment: .leading, spacing: 0) {
-          TextField(empty ? (reporter ? "Describe the newsletter" : "Describe your project") : "Write to me", text: $model.draft, axis: .vertical)
-            .textFieldStyle(.plain)
-            .font(WFont.sans(16))
-            .foregroundStyle(look.ink)
-            .lineLimit(1...10)
-            .focused($writing)
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .frame(minHeight: 44, alignment: .topLeading)
-            #if os(macOS)
-            .onKeyPress(.return, phases: .down) { press in
-              if press.modifiers.contains(.shift) { return .ignored }
-              send(); return .handled
-            }
-            #endif
-          HStack(spacing: 0) {
-            if !reporter {
-              Button { picking = true } label: {
-                HStack(spacing: 6) { WIcon(kind: .attach, size: 18); Text("Add files") }
-                  .font(WFont.sans(14)).foregroundStyle(look.soft)
-                  .padding(.leading, 8).padding(.trailing, 12).frame(height: 36).contentShape(Rectangle())
+        let ready = !blank && !model.answering
+        TextField("", text: $model.draft, prompt: Text("Write to me").foregroundColor(look.faint), axis: .vertical)
+          .textFieldStyle(.plain)
+          .font(WFont.sans(18))
+          .foregroundStyle(look.ink)
+          .lineLimit(1...8)
+          .focused($writing)
+          // the words 20 in and 18 down; under them room for the row of buttons (12 + 42 + 12)
+          .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 66)
+          .frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
+          #if os(macOS)
+          .onKeyPress(.return, phases: .down) { press in
+            if press.modifiers.contains(.shift) { return .ignored }
+            send(); return .handled
+          }
+          #endif
+          .overlay(alignment: .bottom) {
+            HStack(spacing: 0) {
+              if !reporter {
+                Button { picking = true } label: {
+                  WIcon(kind: .attach, size: 20).foregroundStyle(look.soft)
+                    .frame(width: 42, height: 42).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.sending || model.answering)
+                .accessibilityLabel("Add files")
+              }
+              Spacer(minLength: 0)
+              Button(action: send) {
+                LineIcon.up.foregroundStyle(ready ? look.onAccent : (look.key == "night" ? Color(hex: 0x8c8076) : look.soft))
+                  .frame(width: 42, height: 42)
+                  .background(ready ? look.accent : look.raise, in: Circle())
               }
               .buttonStyle(.plain)
-              .disabled(model.sending || model.answering)
+              .disabled(!ready || model.sending)
+              .accessibilityLabel("Send")
             }
-            Spacer(minLength: 0)
-            Button(action: send) {
-              WIcon(kind: .send, size: 20)
-                .frame(width: 36, height: 36)
-                .foregroundStyle(blank || model.answering ? look.soft : look.onAccent)
-                .background(blank || model.answering ? look.raise : look.accent, in: RoundedRectangle(cornerRadius: 12))
-            }
-            .buttonStyle(.plain)
-            .disabled(blank || model.sending || model.answering)
-            .accessibilityLabel("Send")
+            .padding(12)
           }
-        }
-        .padding(6)
-        .background(look.composeBg, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(writing ? look.composeFocus : look.composeLine, lineWidth: 1))
+        .background(look.pane, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(writing ? look.composeFocus : look.strongRule, lineWidth: 1))
         .shadow(color: .black.opacity(look.composeShade), radius: 12, y: 8)
         .contentShape(Rectangle())
         .onTapGesture { writing = true }
         .frame(maxWidth: 720)
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
+        .padding(.horizontal, 14).padding(.top, 8)
+        #if os(iOS)
+        // on the home indicator's 34 (the mockup has 30; the project's view clips at the safe area), 12 above the edge
+        // without one
+        .padding(.bottom, (Self.window?.safeAreaInsets.bottom ?? 0) > 0 ? 0 : 12)
+        #else
+        .padding(.bottom, 16)
+        #endif
         .frame(maxWidth: .infinity)
       }
     }

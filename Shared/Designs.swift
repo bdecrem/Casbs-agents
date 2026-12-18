@@ -56,7 +56,7 @@ final class DesignShots {
     #endif
     let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
       wait.done = { c.resume(returning: $0) }
-      view.load(URLRequest(url: WorkshopAPI.shared.url(path)))
+      if Demo.on { view.loadHTMLString(Demo.email(path), baseURL: nil) } else { view.load(URLRequest(url: WorkshopAPI.shared.url(path))) }
     }
     guard ok else { return nil }
     // the fonts and the pictures in the email
@@ -104,7 +104,7 @@ struct DesignsView: View {
   var first: Int { min(at ?? 0, max(0, list.count - fits)) }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 14) {
       ScrollView(.horizontal, showsIndicators: false) {
         LazyHStack(alignment: .top, spacing: gap) {
           ForEach(Array(list.enumerated()), id: \.offset) { _, d in card(d).frame(width: column) }
@@ -127,18 +127,21 @@ struct DesignsView: View {
   func card(_ d: Design) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       Button { open(WebRef(path: d.path, title: d.name)) } label: {
+        // paper with a 12 corner, as the mockup's .paper; the design in force outlined in the ink
         DesignPreview(path: d.email, drawWidth: drawWidth, drawHeight: drawHeight)
           .frame(width: column, height: previewHeight, alignment: .top)
-          .clipShape(RoundedRectangle(cornerRadius: 6))
-          .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(d.chosen ? look.ink : look.rule, lineWidth: d.chosen ? 3 : 1))
+          .clipShape(RoundedRectangle(cornerRadius: 12))
+          .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(look.ink, lineWidth: 3).opacity(d.chosen ? 1 : 0))
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel(d.name)
-      Text(d.name).font(WFont.sans(17, .semibold)).foregroundStyle(look.ink).padding(.top, 14).padding(.bottom, 4)
+      // the mockup's .sec: the name 20 semibold in the head colour, 16 under the paper; the line in the secondary, 2 under
+      // it, 16 above the button
+      Text(d.name).font(WFont.sans(phone ? 20 : 17, .semibold)).tracking(phone ? -0.2 : 0).foregroundStyle(look.head).padding(.top, 16).padding(.bottom, 2)
         .fixedSize(horizontal: false, vertical: true)
-      Text(d.line).font(WFont.sans(15)).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true)
-        .frame(maxHeight: .infinity, alignment: .top).padding(.bottom, 14)
+      Text(d.line).font(WFont.sans(phone ? Size.body : 15)).lineSpacing(phone ? 4 : 0).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true)
+        .frame(maxHeight: .infinity, alignment: .top).padding(.bottom, 16)
       if d.chosen {
         Text(d.chosenBy.isEmpty ? "Started from this one." : "\(d.chosenBy) started from this one.")
           .font(WFont.sans(15, .semibold)).foregroundStyle(look.ink).frame(minHeight: 36, alignment: .leading)
@@ -158,7 +161,7 @@ struct DesignsView: View {
     HStack(spacing: 12) {
       Button("Previous") { withAnimation { at = max(0, first - fits) } }.buttonStyle(WButton(quiet: true, small: true)).disabled(first == 0)
       if phone { Spacer(minLength: 0) }
-      Text(showing).font(WFont.sans(14)).foregroundStyle(look.soft).frame(minWidth: 100).multilineTextAlignment(.center)
+      Text(showing).font(WFont.sans(phone ? Size.body : 14)).foregroundStyle(look.soft).frame(minWidth: 100).multilineTextAlignment(.center)
       if phone { Spacer(minLength: 0) }
       Button("Next") { withAnimation { at = min(list.count - fits, first + fits) } }.buttonStyle(WButton(quiet: true, small: true)).disabled(first + fits >= list.count)
     }

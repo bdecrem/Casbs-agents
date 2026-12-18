@@ -1,9 +1,10 @@
 import SwiftUI
 import CoreText
 
-/// The site's looks (public/site.css, [data-theme]): House (the default), Light, Dark and Blueprint (its own file,
-/// Blueprint.swift), the same values, so the app and casbs.ola.cx look like one thing. Sources, outputs and the plan sit on "paper",
-/// light in every look, set in Source Serif 4; everything else is Instrument Sans.
+/// The site's looks (public/site.css, [data-theme]): Night (the apps' default, Night.swift), House, Light, Dark and
+/// Blueprint (its own file, Blueprint.swift), the same values, so the app and casbs.ola.cx look like one thing. Sources,
+/// outputs and the plan sit on "paper", light in every look, set in Source Serif 4. The type belongs to the look: Night
+/// is Public Sans with 17-point text on a phone, every other look Instrument Sans (WFont).
 struct Look: Equatable {
   var key: String
   var top: Color          // the page; House is a dark fall from top to bottom
@@ -27,6 +28,13 @@ struct Look: Equatable {
   var composeShade: Double = 0
   var barSolid: Color = .clear
   var solid: Color = .clear
+  /// headings and the name in the projects' header (Night: the icon's cream); the ink when a look has none
+  var headColor: Color? = nil
+  /// the stronger rule: the box to write in, an outlined button (Night: cream at .18); the compose line when a look has none
+  var strongRuleColor: Color? = nil
+
+  var head: Color { headColor ?? ink }
+  var strongRule: Color { strongRuleColor ?? composeLine }
 
   static let paper = Color(hex: 0xf5f2ec), paperInk = Color(hex: 0x1d1b18), paperRule = Color(hex: 0xe3ded4), paperSoft = Color(hex: 0x7a756c)
 
@@ -43,8 +51,18 @@ struct Look: Equatable {
                              field: Color(hex: 0x2d2e32), fieldLine: Color(hex: 0x6b6c72), error: Color(hex: 0xff9b8f), dark: true,
                              composeBg: Color(hex: 0x2a2b2f), composeLine: Color(hex: 0x3e3f45), composeFocus: Color(hex: 0x6b6c72), composeShade: 0.18, barSolid: Color(hex: 0x26272b), solid: Color(hex: 0x222326))
 
-  static func named(_ key: String) -> Look { key == "light" ? .light : key == "dark" ? .darkLook : key == "blueprint" ? .blueprint : .house }
-  static let names: [(String, String)] = [("house", "House"), ("light", "Light"), ("dark", "Dark"), ("blueprint", "Blueprint")]
+  static func named(_ key: String) -> Look {
+    switch key {
+    case "night": return .night
+    case "light": return .light
+    case "dark": return .darkLook
+    case "blueprint": return .blueprint
+    default: return .house
+    }
+  }
+  /// the tiles, in this order; Night first, the apps' default
+  static let names: [(String, String)] = [("night", "Night"), ("house", "House"), ("light", "Light"), ("dark", "Dark"), ("blueprint", "Blueprint")]
+  static let defaultKey = "night"
 
   /// the page: House falls #2e2f33, #1d1e21 at 55%, #151618 (site.css --body); Light and Dark are flat
   var background: some View {
@@ -54,14 +72,21 @@ struct Look: Equatable {
   static let paperAccent = Color(hex: 0x9a4a17)
 }
 
-private struct LookKey: EnvironmentKey { static let defaultValue = Look.house }
+private struct LookKey: EnvironmentKey { static let defaultValue = Look.night }
 extension EnvironmentValues {
   var look: Look { get { self[LookKey.self] } set { self[LookKey.self] = newValue } }
 }
 
 enum WFont {
+  /// the sans of the look in use: Public Sans in Night, Instrument Sans in the others. Set when the look changes
+  /// (Workshop.look); every view that draws text reads the look, so it is drawn again with the new one.
+  nonisolated(unsafe) static var family = "PublicSans"
+  static var night: Bool { family == "PublicSans" }
+  static func use(_ look: Look) { family = look.key == "night" ? "PublicSans" : "InstrumentSans" }
+
   static func register() {
-    for name in ["InstrumentSans-Regular", "InstrumentSans-Medium", "InstrumentSans-SemiBold", "SourceSerif4-Regular", "SourceSerif4-SemiBold", "SourceSerif4-Italic"] {
+    for name in ["InstrumentSans-Regular", "InstrumentSans-Medium", "InstrumentSans-SemiBold", "PublicSans-Regular", "PublicSans-Medium", "PublicSans-SemiBold",
+                 "SourceSerif4-Regular", "SourceSerif4-SemiBold", "SourceSerif4-Italic"] {
       if let url = Bundle.main.url(forResource: name, withExtension: "ttf") {
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
       }
@@ -69,7 +94,7 @@ enum WFont {
   }
   enum W { case regular, medium, semibold }
   static func sans(_ size: CGFloat, _ w: W = .regular) -> Font {
-    .custom(w == .semibold ? "InstrumentSans-SemiBold" : w == .medium ? "InstrumentSans-Medium" : "InstrumentSans-Regular", size: size)
+    .custom("\(family)-\(w == .semibold ? "SemiBold" : w == .medium ? "Medium" : "Regular")", size: size)
   }
   static func serif(_ size: CGFloat, _ w: W = .regular, italic: Bool = false) -> Font {
     .custom(italic ? "SourceSerif4-Italic" : w == .regular ? "SourceSerif4-Regular" : "SourceSerif4-SemiBold", size: size)
@@ -77,12 +102,15 @@ enum WFont {
 }
 
 /// sizes as the site sets them (public/site.css): 15 px text, 14 for steps, the overview and the bars, 13 for small
-/// print, 36 for a page's title (28 on a phone); on a phone 16, since a field under 16 makes an iPhone zoom
+/// print, 36 for a page's title (28 on a phone); on a phone 16, since a field under 16 makes an iPhone zoom. Night on a
+/// phone sets text one size up, 17 (the mockup's body), and small print 16.
 enum Size {
   #if os(macOS)
   static let body: CGFloat = 15, small: CGFloat = 14, tiny: CGFloat = 13, title: CGFloat = 36, heading: CGFloat = 17, side: CGFloat = 14
   #else
-  static let body: CGFloat = 16, small: CGFloat = 15, tiny: CGFloat = 13, title: CGFloat = 28, heading: CGFloat = 17, side: CGFloat = 15
+  static var body: CGFloat { WFont.night ? 17 : 16 }
+  static var small: CGFloat { WFont.night ? 16 : 15 }
+  static let tiny: CGFloat = 13, title: CGFloat = 28, heading: CGFloat = 17, side: CGFloat = 15
   #endif
 }
 
@@ -93,13 +121,26 @@ extension Color {
 }
 
 /// the site's button (.button): solid in the accent, 8 round, 44 high (36 small), 16 semibold (15 small); "quiet" is
-/// .button.secondary, the field's colour with a faint line
+/// .button.secondary, the field's colour with a faint line. On a phone, the night-look mockup's .btn in every look: 48
+/// high, 11 round, 17 semibold, 20 inside; quiet is outlined with the stronger rule, and a quiet button that cannot be
+/// pressed has the faint text and the plain rule.
 struct WButton: ButtonStyle {
   @Environment(\.look) var look
   @Environment(\.isEnabled) var enabled
   var quiet = false
   var small = false
   func makeBody(configuration: Configuration) -> some View {
+    #if os(iOS)
+    configuration.label
+      .font(WFont.sans(17, .semibold))
+      .padding(.horizontal, 20)
+      .frame(minHeight: 48)
+      .foregroundStyle(quiet ? (enabled ? look.ink : look.faint) : look.onAccent)
+      .background(quiet ? Color.clear : look.accent, in: RoundedRectangle(cornerRadius: 11))
+      .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(quiet ? (enabled ? look.strongRule : look.rule) : Color.clear, lineWidth: 1))
+      .opacity(!enabled && !quiet ? 0.5 : configuration.isPressed ? 0.8 : 1)
+      .contentShape(Rectangle())
+    #else
     configuration.label
       .font(WFont.sans(small ? 15 : 16, .semibold))
       .padding(.horizontal, small ? 14 : 20)
@@ -109,6 +150,7 @@ struct WButton: ButtonStyle {
       .overlay(RoundedRectangle(cornerRadius: 8).stroke(quiet ? look.faint : look.accent, lineWidth: 1))
       .opacity(!enabled ? 0.5 : configuration.isPressed ? 0.8 : 1)
       .contentShape(Rectangle())
+    #endif
   }
 }
 
