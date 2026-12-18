@@ -26,6 +26,8 @@ import * as builderv from './lib/views/builder.mjs'
 import * as box from './lib/builder/box.mjs'
 import * as boxRuns from './lib/builder/runs.mjs'
 import * as reporterRoutes from './lib/reporter/routes.mjs'
+import * as ncRoutes from './lib/newscheck/routes.mjs'
+import * as ncv from './lib/views/newscheck.mjs'
 import * as schedule from './lib/reporter/schedule.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
@@ -450,7 +452,7 @@ const RESEARCH = ['researcher', 'builder']     // the types with Researcher's li
 const ONLY = { library: [...RESEARCH, 'reviewer', ...PARTS], decisions: RESEARCH, outputs: [...RESEARCH, ...PARTS], uploads: [...RESEARCH, 'reviewer', ...PARTS], upload: [...RESEARCH, ...PARTS], keys: [...RESEARCH, 'reviewer', 'fideaux'],
   plan: RESEARCH, sources: [...RESEARCH, ...PARTS], editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: ['reporter', 'designer'], schedule: 'reporter', schedules: 'reporter', formats: 'reporter',
   paper: 'reviewer', refs: 'reviewer', 'refs.bib': 'reviewer', fetch: 'reviewer', cites: 'reviewer', checks: 'reviewer', 'result.csv': 'reviewer',
-  files: 'builder', runs: 'builder' }
+  files: 'builder', runs: 'builder', claims: 'newscheck', briefs: 'newscheck' }
 const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && rest[2] === 'sources' ? RESEARCH : rest[0] === 'chat' && ['upload', 'uploads'].includes(rest[2]) ? [...RESEARCH, ...PARTS] : rest.join('/') === 'settings/steps' ? RESEARCH : null)
 // the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
 const projectOf = ctx => {
@@ -508,6 +510,12 @@ function projectPage(ctx, p, conv, status = 200, extra = {}) {
     const help = m && helpText(m[1]) !== null ? { title: HELP[m[1]], text: helpText(m[1]) } : null
     return page(ctx, status, repv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], ...reporterRoutes.designsIn(store, conv),
       connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, running: jobsView(p).some(j => ['waiting', 'queued', 'running'].includes(j.status)), help, ...extra }))
+  }
+  if (p.type === 'newscheck') {
+    const m = /^help:([a-z]+)$/.exec(String(ctx.url.searchParams.get('open') || ''))
+    const help = m && helpText(m[1]) !== null ? { title: HELP[m[1]], text: helpText(m[1]) } : null
+    return page(ctx, status, ncv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [],
+      connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, help, ...extra }))
   }
   if (conv) extra = { open: openOf(ctx, p, store), ...(p.type === 'designer' ? reporterRoutes.designsIn(store, conv) : {}), ...extra }
   // the overview beside the conversation is closed until the person opens it; the page's script keeps that in a cookie
@@ -852,6 +860,8 @@ route('POST', `${B}/jobs/:n/cancel`, ctx => {
 
 // Reporter's own pages and buttons (lib/reporter/routes.mjs)
 reporterRoutes.register({ route, B, projectOf, page, view: c => view(c), done, redirect, conversationOf, startTurn, connected: () => connected(), finish })
+// News Check's (lib/newscheck/routes.mjs)
+ncRoutes.register({ route, B, projectOf, page, view: c => view(c), done, settingsPage: (...a) => settingsPage(...a) })
 
 // the decision log: read only. There is no route that changes or removes an entry (the table refuses it as well).
 route('GET', `${B}/decisions`, ctx => { const p = projectOf(ctx); page(ctx, 200, rv.decisions({ ...view(ctx), project: p, decisions: storeFor(p.public_id).decisions() })) }, { signedIn: true })
@@ -953,7 +963,8 @@ function settingsPage(ctx, p, status = 200, extra = {}) {
   const fresh = { ...projects.projectById(p.id), role: p.role, is_owner_of_project: p.is_owner_of_project }
   const setBy = fresh.claude_set_by ? auth.userById(fresh.claude_set_by)?.name : null
   page(ctx, status, rv.settings({ ...view(ctx), project: fresh, members: projects.membersOf(p.id), candidates: p.is_owner_of_project ? projects.candidatesFor(fresh) : [],
-    canEdit: p.is_owner_of_project, canSetClaude: projects.isOwner(ctx.user), setBy, used: projects.projectUsedThisMonth(p.id), keys: keys.keysOf(p.id), ...extra }))
+    canEdit: p.is_owner_of_project, canSetClaude: projects.isOwner(ctx.user), setBy, used: projects.projectUsedThisMonth(p.id), keys: keys.keysOf(p.id),
+    more: p.type === 'newscheck' ? ncRoutes.extension(ctx, fresh, extra.newKey) : '', ...extra }))
 }
 route('GET', `${B}/settings`, ctx => settingsPage(ctx, projectOf(ctx)), { signedIn: true })
 route('POST', `${B}/settings/steps`, ctx => {
@@ -1063,6 +1074,8 @@ async function handle(req, res, here) {
   here.pane = req.method !== 'POST' && url.searchParams.get('pane') === '1'
   const method = req.method === 'HEAD' ? 'GET' : req.method
   const ctx = { req, res, url, ip: clientIp(req), params: {}, setCookies: [] }
+  // the Chrome extension's address of a News Check project: its own key, no cookie, no session, no form token
+  if (ncRoutes.isApi(url)) return ncRoutes.api(req, res, url)
   try {
     if (!['GET', 'POST'].includes(method)) return sendText(res, 405, 'Method not allowed', { Allow: 'GET, HEAD, POST' })
     // who is asking
@@ -1127,4 +1140,5 @@ parts.sweep()
 jobs.registerRunner('read', runReading)
 jobs.registerRunner('make', runMaking)
 schedule.register()
+ncRoutes.start()
 server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs(); box.startSleeper(); schedule.start() })

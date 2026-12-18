@@ -27,11 +27,13 @@
 //   "write slowly"       -> a long text answer, sent over about 4 seconds
 //   a reading request (system "You read one source") -> submit, with one true quote and one that is on no page
 //   Reporter's assistant, its designer, art director and concept designers -> the rules in check/fake-reporter.mjs
+//   News Check's assistant and its checks, matcher, briefs and trends -> the rules in check/fake-newscheck.mjs
 //   a job report from the app ("Researcher (the app ...") -> a one-line answer
 //   otherwise            -> a short question back
 // After a tool result it answers in text; after a search it quotes the first hit's page with a link.
 import http from 'node:http'
 import { isReporter, isDesigner, isDirector, isConcept, fakeReporter, fakeDesigner, fakeDirector, fakeConcept } from './fake-reporter.mjs'
+import { isNewsCheck, isFcModel, fakeNewsCheck, fakeFcModel } from './fake-newscheck.mjs'
 
 // a plan in the shape real ones take: numbered sections as bold lines, things to do under them, and a coding sheet
 // whose bullets describe fields (not steps). Made up.
@@ -87,7 +89,9 @@ export async function startFakeClaude() {
     } else if (system2.startsWith('You code one')) {
       const userText = msgs[0].content.filter(b => b.type === 'text').map(b => b.text).join('\n')
       out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeCoding(body.tools.find(t => t.name === 'answer'), userText, msgs.length > 1) })
-    } else if (isReporter(system2)) out.push(...fakeReporter(msgs, result))
+    } else if (isNewsCheck(system2)) out.push(...fakeNewsCheck(msgs, result))
+    else if (isFcModel(system2)) out.push(...fakeFcModel(system2, msgs))
+    else if (isReporter(system2)) out.push(...fakeReporter(msgs, result))
     else if (isDesigner(system2)) out.push(...fakeDesigner(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
     else if (isDirector(system2)) out.push(...fakeDirector(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
     else if (isConcept(system2)) out.push(...fakeConcept(msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).filter(b => b.type === 'text').map(b => b.text).join('\n')))   // a second try carries the first ask
