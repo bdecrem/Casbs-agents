@@ -80,9 +80,10 @@ in UserDefaults); after that the person's pick holds. If the server refuses `nig
 kept on the device only (`look.localOnly`) and the account's look is not applied over it. The site's default stays
 House.
 
-**The opening** (iPhone, cold start only, about 1.15 s): the icon's scene full size on #3a1806, the glass lights,
-the book lights, "Workshop" fades in, a 0.16 s hold, then the scene shrinks onto the header mark while the rows rise
-0.06 s apart (first 6) and the bottom bar slides up. Every time is in `Opening` in `Night.swift`; the scene is
+**The opening** (iPhone, cold start only, about 2.8 s; Bart, Dec 18: slow enough to watch the light come on): the
+icon's scene full size on #3a1806, dark for a beat, the glass lights over 0.65 s, the book lights, "Workshop" fades
+in, a 0.4 s hold, then the scene shrinks onto the header mark while the rows rise 0.07 s apart (first 6) and the
+bottom bar slides up. Every time is in `Opening` in `Night.swift`; the scene is
 vectors (`WorkshopScene`), a pure function of time, so any frame can be drawn. The hold waits for the list (the
 last `/api/me` is cached as `me.cache`, so the list is there at once). The launch screen is the opening's first
 frame: `Workshop -WorkshopLaunchImages <dir>` on the Mac renders `iOS/Assets.xcassets/LaunchScene.imageset`, rerun

@@ -112,28 +112,32 @@ struct DipStyle: ButtonStyle {
 
 // ---- the opening
 
-/// The opening on a cold start (Bart, Dec 17: "zippy", "high energy, not sluggish"), the mockup's .flow timeline made
-/// about three times quicker. Every step starts before the one before it ends. In seconds from the first frame:
-///   0.00-0.20  the window glass lights, #5c2a0f to #fdebdb
-///   0.10-0.30  the book on the desk, #3a1806 to #ee9459
-///   0.20-0.42  "Workshop" fades in, rising 8
-///   0.42-0.58  a short hold to read it
-///   0.58-0.93  the scene shrinks into the header's mark, the brown fades to the look's page (0.60-0.90), the word goes
-///   0.76-      the rows rise, 14 points, 0.30 s each, 0.06 apart (the first six; below that with the sixth)
-///   0.80-1.02  the header's word slides in beside the mark
-///   0.84-1.14  the bar at the bottom slides up 16
-/// With three projects the list is in place at 1.18 s, with six or more at 1.36. Every value is a function of the time,
+/// The opening on a cold start. Bart, Dec 18: "slow down the startup animation by at least half so the user can see
+/// it, watch light turn on etc, to make it a satisfying mini experience" (the first version, Dec 17, ran in 1.15 s and
+/// was over before anyone saw the light come on). In seconds from the first frame:
+///   0.00-0.20  the house in the dark, as the launch picture
+///   0.20-0.85  the window glass lights, #5c2a0f to #fdebdb, eased in and out so the eye follows it
+///   0.70-1.20  the book on the desk, #3a1806 to #ee9459
+///   1.00-1.45  "Workshop" fades in, rising 8
+///   1.45-1.85  a hold to read it
+///   1.85-2.45  the scene shrinks into the header's mark, the brown fades to the look's page (1.90-2.40), the word goes
+///   2.20-      the rows rise, 14 points, 0.40 s each, 0.07 apart (the first six; below that with the sixth)
+///   2.25-2.60  the header's word slides in beside the mark
+///   2.30-2.75  the bar at the bottom slides up 16
+/// With three projects the list is in place at 2.74 s, with six or more at 2.95. Every value is a function of the time,
 /// so a frame at any time can be drawn (WorkshopOpeningAt, WorkshopOpeningFrames).
 enum Opening {
-  static let glass = (0.00, 0.20), book = (0.10, 0.30), word = (0.20, 0.42), wordOut = (0.58, 0.70)
-  static let hold = 0.58
+  static let glass = (0.20, 0.85), book = (0.70, 1.20), word = (1.00, 1.45), wordOut = (1.85, 2.10)
+  static let hold = 1.85
   /// how long the scene waits at its hold for the list before it fades away over whatever is there
   static let patience = 2.0
-  static let shrink = (0.58, 0.93), backdrop = (0.60, 0.90)
-  static let title = (0.80, 1.02), bar = (0.84, 1.14)
-  static let rowsStart = 0.76, rowGap = 0.06, rowRise = 0.30, rowCap = 6
+  static let shrink = (1.85, 2.45), backdrop = (1.90, 2.40)
+  static let title = (2.25, 2.60), bar = (2.30, 2.75)
+  static let rowsStart = 2.20, rowGap = 0.07, rowRise = 0.40, rowCap = 6
   static let end = rowsStart + Double(rowCap - 1) * rowGap + rowRise
 
+  /// a light coming on at t: eased in and out, so it is seen to start, grow and settle
+  static func lit(_ t: Double, _ r: (Double, Double)) -> Double { Motion.inOut((t - r.0) / (r.1 - r.0)) }
   /// how far a step has gone at t, on the curve
   static func p(_ t: Double, _ r: (Double, Double)) -> Double { Motion.ease((t - r.0) / (r.1 - r.0)) }
   /// a row's rise (0 to 1) at t
@@ -212,8 +216,8 @@ struct OpeningLayer: View {
         .fixedSize()
         .position(x: screen.width / 2, y: Opening.wordY(screen) + 8.0 * (1.0 - wordIn))
         .opacity(wordIn * (1.0 - wordOut))
-      WorkshopScene(glass: Opening.glassFrom.mix(Opening.glassTo, Opening.p(t, Opening.glass)).color,
-                    book: Opening.bookFrom.mix(Opening.bookTo, Opening.p(t, Opening.book)).color)
+      WorkshopScene(glass: Opening.glassFrom.mix(Opening.glassTo, Opening.lit(t, Opening.glass)).color,
+                    book: Opening.bookFrom.mix(Opening.bookTo, Opening.lit(t, Opening.book)).color)
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .position(x: cx, y: cy)
