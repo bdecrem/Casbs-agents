@@ -138,7 +138,7 @@ struct PhoneShell: View {
           right(side)
             .frame(width: w, height: g.size.height)
             // in the strip only the surface shows: the project's content comes up over the first part of the slide
-            .overlay { look.background.opacity(reduceMotion ? 0 : max(0, 1 - p / 0.3)).allowsHitTesting(false) }
+            .overlay { look.background.opacity(reduceMotion ? 0 : max(0.0, 1.0 - Double(p) / 0.3)).allowsHitTesting(false) }
             .mask { card.ignoresSafeArea() }
             .overlay { card.strokeBorder(edgeLine, lineWidth: 1 / scale).ignoresSafeArea().opacity(reduceMotion || p == 1 ? 0 : 1) }
             .offset(x: reduceMotion ? 0 : travel * (1 - p))
