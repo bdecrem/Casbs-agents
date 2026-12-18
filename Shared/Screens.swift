@@ -101,11 +101,18 @@ struct ProjectList: View {
   // The list is laid out in its own width: with a project resting at the right, 43 less (PhoneShell).
   static let rowHeight: CGFloat = 56, margin: CGFloat = 22, rowInset: CGFloat = 12, control: CGFloat = 54
   @FocusState private var searching: Bool
-  @Environment(\.openingTime) var opening
+  @Environment(OpeningClock.self) private var clock: OpeningClock?
 
   var body: some View {
+    // the list follows the opening frame by frame on its own timeline, which stands still once the opening is over
+    TimelineView(.animation(paused: !(clock?.running ?? false))) { ctx in
+      listBody(clock.flatMap { $0.running ? $0.time(ctx.date) : nil })
+    }
+  }
+
+  func listBody(_ opening: Double?) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      header
+      header(opening)
         .padding(.leading, Self.margin).padding(.top, 12)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -133,7 +140,7 @@ struct ProjectList: View {
   }
 
   /// the mark and the name; the mark is where the opening's scene lands, so it shows only once it has
-  var header: some View {
+  func header(_ opening: Double?) -> some View {
     let landed = opening.map { $0 >= Opening.shrink.1 } ?? true
     let word = opening.map { Opening.p($0, Opening.title) } ?? 1
     return HStack(spacing: 11) {

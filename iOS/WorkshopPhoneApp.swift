@@ -39,40 +39,35 @@ struct PhoneRoot: View {
   static let reopenLastProject = false
 
   // the opening (Night.swift, Opening): only on a cold start, never coming back from the background; none with Reduce
-  // Motion. It runs to its hold, waits there only while the list is not there yet (no remembered list on this device:
-  // the first sign-in), then lands on the list's mark; signed out, it fades away instead.
-  @State private var started = Date()
-  @State private var resumed: Date?
+  // Motion. It runs to its hold, waits there while the list is not there yet (no remembered list on this device: the
+  // first sign-in), then lands on the list's mark. It never holds the app: after Opening.patience at the hold, signed
+  // out, unreachable or cancelled, it fades away over whatever is there, and it takes no touches.
+  @State private var clock = OpeningClock(running: DebugStart.arg("WorkshopNoOpening") == nil,
+                                          frozen: DebugStart.arg("WorkshopOpeningAt").flatMap { Double($0) })
   @State private var gaveUp: Date?
   @State private var openingDone = DebugStart.arg("WorkshopNoOpening") != nil
   @State private var markFrame: CGRect = .zero
-  /// pictures: -WorkshopOpeningAt <seconds> holds the opening at that time; -WorkshopOpeningFrames 1 writes it frame by
-  /// frame, 60 a second, into the app's tmp/frames
-  @State private var frozen: Double? = DebugStart.arg("WorkshopOpeningAt").flatMap { Double($0) }
+  // pictures: -WorkshopOpeningAt <seconds> holds the opening at that time; -WorkshopOpeningFrames 1 writes it frame by
+  // frame, 60 a second, into the app's tmp/frames
 
   var openingOn: Bool { !openingDone && !reduceMotion }
 
-  func time(_ now: Date) -> Double {
-    if let frozen { return frozen }
-    if let resumed { return Opening.hold + now.timeIntervalSince(resumed) }
-    return min(now.timeIntervalSince(started), Opening.hold)
-  }
-
   var body: some View {
-    TimelineView(.animation(paused: !openingOn || frozen != nil)) { ctx in
-      let t = time(ctx.date)
-      content
-        .environment(\.openingTime, openingOn ? t : nil)
-        .overlay {
-          if openingOn {
-            GeometryReader { g in OpeningLayer(t: t, mark: markFrame, screen: g.size) }
+    content
+      .environment(clock)
+      .overlay {
+        if openingOn {
+          TimelineView(.animation(paused: clock.frozen != nil)) { ctx in
+            let fade: Double = gaveUp.map { max(0.0, 1.0 - ctx.date.timeIntervalSince($0) / 0.3) } ?? 1.0
+            GeometryReader { g in OpeningLayer(t: clock.time(ctx.date), mark: markFrame, screen: g.size) }
               .ignoresSafeArea()
-              .opacity(gaveUp.map { max(0.0, 1.0 - ctx.date.timeIntervalSince($0) / 0.3) } ?? 1.0)
+              .opacity(fade)
           }
+          .allowsHitTesting(false)
         }
-    }
-    .onPreferenceChange(MarkFrameKey.self) { markFrame = $0 }
-    .task { await runOpening() }
+      }
+      .onPreferenceChange(MarkFrameKey.self) { markFrame = $0 }
+      .task { await runOpening() }
   }
 
   var content: some View {
@@ -101,26 +96,31 @@ struct PhoneRoot: View {
     }
   }
 
+  var listIsThere: Bool { app.phase == .signedIn && markFrame != .zero }
+
   func runOpening() async {
     if DebugStart.arg("WorkshopOpeningFrames") != nil { await writeFrames(); return }
-    guard frozen == nil, !openingDone else { return }
-    if reduceMotion { openingDone = true; return }
-    try? await Task.sleep(for: .seconds(Opening.hold))
-    while true {
-      if app.phase == .signedIn && markFrame != .zero { break }
-      if app.phase == .signedOut { break }
-      if case .unreachable = app.phase { break }
-      try? await Task.sleep(for: .milliseconds(16))
-    }
-    if app.phase != .signedIn {
-      gaveUp = Date()
-      try? await Task.sleep(for: .seconds(0.3))
-      openingDone = true
-      return
-    }
-    resumed = Date()
-    try? await Task.sleep(for: .seconds(Opening.end - Opening.hold + 0.05))
-    openingDone = true
+    guard clock.frozen == nil, !openingDone else { if openingDone { clock.running = false }; return }
+    // whatever happens below (the site is slow or silent, this task is cancelled), the opening ends
+    defer { openingDone = true; clock.running = false }
+    if reduceMotion { return }
+    do {
+      try await Task.sleep(for: .seconds(Opening.hold))
+      let deadline = Date().addingTimeInterval(Opening.patience)
+      while !listIsThere {
+        if app.phase == .signedOut { break }
+        if case .unreachable = app.phase { break }
+        if Date() > deadline { break }
+        try await Task.sleep(for: .milliseconds(16))
+      }
+      if listIsThere {
+        clock.resumed = Date()
+        try await Task.sleep(for: .seconds(Opening.end - Opening.hold + 0.05))
+      } else {
+        gaveUp = Date()
+        try await Task.sleep(for: .seconds(0.3))
+      }
+    } catch {}
   }
 
   /// the opening as pictures, one per 60th of a second, for judging it frame by frame
@@ -130,7 +130,7 @@ struct PhoneRoot: View {
     try? await Task.sleep(for: .milliseconds(800))
     guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
     for i in 0...Int((Opening.end + 0.1) * 60) {
-      frozen = Double(i) / 60.0
+      clock.frozen = Double(i) / 60.0
       try? await Task.sleep(for: .milliseconds(60))
       let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
       try? image.pngData()?.write(to: dir.appendingPathComponent(String(format: "f%03d.png", i)))

@@ -93,7 +93,7 @@ final class Workshop {
         // the one move to Night: the device and the account (a server that does not know Night keeps it on the device)
         d.set(true, forKey: Self.nightMoveKey)
         Task { await setLook(Look.defaultKey) }
-      } else if d.string(forKey: Self.localLookKey) == nil {
+      } else if d.string(forKey: Self.localLookKey) == nil, lookOnItsWay == 0 {
         setLookLocally(u.look)
       }
       if u.handle != recentFor { recentFor = u.handle; recent = d.dictionary(forKey: "recent.\(u.handle)") as? [String: Double] ?? [:] }
@@ -140,9 +140,15 @@ final class Workshop {
     } catch { return .failure(error) }
   }
 
+  /// a look chosen here is on its way to the site: an answer from /api/me that was asked before it landed still carries
+  /// the old look, and must not put it back
+  private var lookOnItsWay = 0
+
   func setLook(_ key: String) async {
     setLookLocally(key)
     if Demo.on { return }
+    lookOnItsWay += 1
+    defer { lookOnItsWay -= 1 }
     do {
       _ = try await api.post("/look", [("look", key)])
       UserDefaults.standard.removeObject(forKey: Self.localLookKey)

@@ -127,6 +127,8 @@ struct DipStyle: ButtonStyle {
 enum Opening {
   static let glass = (0.00, 0.20), book = (0.10, 0.30), word = (0.20, 0.42), wordOut = (0.58, 0.70)
   static let hold = 0.58
+  /// how long the scene waits at its hold for the list before it fades away over whatever is there
+  static let patience = 2.0
   static let shrink = (0.58, 0.93), backdrop = (0.60, 0.90)
   static let title = (0.80, 1.02), bar = (0.84, 1.14)
   static let rowsStart = 0.76, rowGap = 0.06, rowRise = 0.30, rowCap = 6
@@ -153,10 +155,27 @@ enum Opening {
   static let glassFrom = RGB(0x5c2a0f), glassTo = RGB(0xfdebdb), bookFrom = RGB(0x3a1806), bookTo = RGB(0xee9459)
 }
 
-/// what the projects' list reads to come in with the opening: the time since its first frame (nil: no opening)
-private struct OpeningTimeKey: EnvironmentKey { static let defaultValue: Double? = nil }
-extension EnvironmentValues {
-  var openingTime: Double? { get { self[OpeningTimeKey.self] } set { self[OpeningTimeKey.self] = newValue } }
+/// The opening's clock. The scene over the app and the projects' list each read it inside their own TimelineView, so
+/// only those two are drawn again every frame: never the app's whole content, and never the open project beside the
+/// list (build 6 pushed the time down as an environment value from one TimelineView round everything; Bart, Dec 18:
+/// "App freezes on launch for me").
+@MainActor @Observable
+final class OpeningClock {
+  /// the opening is on: the list follows the clock (false: the list is simply there)
+  var running: Bool
+  var started = Date()
+  /// when the list was there and the scene left its hold for the mark
+  var resumed: Date?
+  /// pictures: the opening held at this time
+  var frozen: Double?
+  init(running: Bool, frozen: Double? = nil) { self.running = running; self.frozen = frozen }
+
+  /// seconds since the first frame; it stops at the hold until `resumed`
+  func time(_ now: Date) -> Double {
+    if let frozen { return frozen }
+    if let resumed { return Opening.hold + now.timeIntervalSince(resumed) }
+    return min(now.timeIntervalSince(started), Opening.hold)
+  }
 }
 
 /// where the header's mark is on the screen, for the scene to land on
