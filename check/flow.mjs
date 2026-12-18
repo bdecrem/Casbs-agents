@@ -1712,6 +1712,7 @@ await step('Reviewer: the result: counts by verdict, a row per citation with its
   const page = await M.get(rv)
   expect(has(page, '2 citations: 1 supported, 1 could not check'), 'no counts line')
   const table = page.html.match(/<table[^>]*class="[^"]*review-result[\s\S]*?<\/table>/)?.[0] || ''
+  expect(table.includes('data-label="Page">Page 1</td>'), 'on a phone a row starts with a bare page number')
   expect((table.match(/<tr>/g) || []).length === 3 && table.includes('Ships sail at dawn [1].') && table.includes('Supported') && table.includes('Could not check') && table.includes('Ships left the harbour at dawn in summer.'), `result table: ${table.slice(0, 400)}`)
   expect(/href="[^"]*\/library\/\d+\?page=1&amp;q=Ships/.test(table), 'the evidence does not open the cited page')
   expect(has(page, 'About ') && has(page, ' tokens'), 'the buttons do not say what they cost')
