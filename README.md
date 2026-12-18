@@ -129,3 +129,11 @@ Both apps ship to one record, "CASBS Workshop", with the groups Internal (every 
 information), then for each release: raise `CURRENT_PROJECT_VERSION`, commit, `testflight/ship.sh ios` and
 `testflight/ship.sh mac` (archived on the mini, signed here, submitted for Apple's beta review).
 The icon's masters are in `brand/`.
+
+## The TestFlight archive is compiled by an older Xcode
+
+The archive is built on the Mac mini with Xcode 26.3, which is stricter about type inference than the Xcode on
+the iMac: a build that succeeds here can still fail there with "ambiguous use of operator '-'" (builds 5 and 6
+each lost one line to it). In view code, and always inside `.opacity()`, `.scaleEffect()` and `.offset()`: write a
+`CGFloat` as `Double(p)` and literals as `1.0`, `0.0`, e.g. `max(0.0, 1.0 - Double(p) / 0.3)`, and keep a
+ternary's branches the same spelled-out type.
