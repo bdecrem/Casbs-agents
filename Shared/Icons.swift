@@ -45,6 +45,7 @@ struct WIcon: View {
     case .type("reporter"): return Spec(box: 16, width: 1.1, paths: ["M2.3 3.2h9v8.3a1.4 1.4 0 0 0 1.4 1.4H3.7a1.4 1.4 0 0 1-1.4-1.4zM11.3 6h2.5v5.5a1.2 1.2 0 0 1-2.5 0M4.7 6.3h4.2M4.7 9h2.6"])
     // the parts and Builder (owners only), as the site's lib/icons.mjs has them
     case .type("fideaux"): return Spec(box: 16, width: 1.1, paths: ["M8 2.2v7.3M5.1 6.7 8 9.6l2.9-2.9M2.6 10.2v3.3h10.8v-3.3"])
+    case .type("designer"): return Spec(box: 16, width: 1.1, paths: ["M2.5 13.5L3.4 10.2L10.8 2.8Q11.6 2 12.4 2.8L13.2 3.6Q14 4.4 13.2 5.2L5.8 12.6ZM9.6 4L12 6.4M3.4 10.2L5.8 12.6"])
     case .type("coding"): return Spec(box: 16, width: 1.1, paths: ["M2.4 2.4h5.3l5.9 5.9-5.3 5.3-5.9-5.9z"], circles: [(5.3, 5.3, 1)])
     case .type("validation"): return Spec(box: 16, width: 1.1, paths: ["M2.2 3h4.9v10H2.2zM8.9 3h4.9v10H8.9zM3.7 6.2h1.9M10.4 6.2h1.9M3.7 9h1.9M10.4 9h1.9"])
     case .type("builder"): return Spec(box: 16, width: 1.1, paths: ["m5 6.4 2 1.8-2 1.8M8.6 10.2h2.6"], rects: [(CGRect(x: 2.3, y: 3, width: 11.4, height: 10), 1.4)])

@@ -143,7 +143,7 @@ struct DesignsView: View {
       Text(d.line).font(WFont.sans(phone ? Size.body : 15)).lineSpacing(phone ? 4 : 0).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true)
         .frame(maxHeight: .infinity, alignment: .top).padding(.bottom, 16)
       if d.chosen {
-        Text(d.chosenBy.isEmpty ? "Started from this one." : "\(d.chosenBy) started from this one.")
+        Text(list.count == 1 ? "This is the design now." : d.chosenBy.isEmpty ? "Started from this one." : "\(d.chosenBy) started from this one.")   // a round of one is a change of design, as on the site
           .font(WFont.sans(15, .semibold)).foregroundStyle(look.ink).frame(minHeight: 36, alignment: .leading)
       } else {
         Button("Start from this one") { choose(d) }.buttonStyle(WButton(small: true))
