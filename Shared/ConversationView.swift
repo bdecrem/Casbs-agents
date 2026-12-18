@@ -232,7 +232,7 @@ struct ConversationView: View {
                   .frame(width: 42, height: 42)
                   .background(ready ? look.accent : look.raise, in: Circle())
               }
-              .buttonStyle(.plain)
+              .buttonStyle(FlatStyle())  // .plain greys a disabled button; the idle send button keeps its own colours
               .disabled(!ready || model.sending)
               .accessibilityLabel("Send")
             }

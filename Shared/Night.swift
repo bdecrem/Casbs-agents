@@ -95,6 +95,11 @@ enum Motion {
   }
 }
 
+/// A button drawn exactly as its label says, disabled or not.
+struct FlatStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
 /// the + button: dips to 0.86 under the finger, on the curve
 struct DipStyle: ButtonStyle {
   @Environment(\.accessibilityReduceMotion) var reduceMotion
