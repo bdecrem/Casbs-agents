@@ -462,6 +462,36 @@ for (const width of [1440, 390]) {
   await shot(a, `9b-builder-runs${w}`, `${bbase}/runs`)
   await shot(a, `9c-builder-files${w}`, `${bbase}/files`)
   await shot(a, `9d-builder-file${w}`, `${bbase}/files/view?path=scripts%2Fscores.py`)
+  // News Check, a one-off made by the admin command in Margaret's account: a claim checked in the conversation, a story
+  // added by hand, Stories, one story with a review and her rating, Known knowledge with a brief, the settings' key
+  const made = execFileSync(process.execPath, ['--no-warnings', 'server.mjs', 'make-project', 'newscheck', `margaret.${tag}@example.edu`, 'Calm Filter'], { cwd: ROOT, env, encoding: 'utf8' })
+  const nbase = new URL(made.match(/at (http\S+)/)[1]).pathname
+  await a.goto(ORIGIN + nbase)
+  await shot(a, `9e-newscheck-empty${w}`)
+  await say('check The harbour crane lifts forty tons')
+  await say('check The moon over the quay is made of cheese')
+  await a.evaluate(() => window.scrollTo(0, 0))
+  await shot(a, `9f-newscheck-chat${w}`)
+  await say('brief on Harbour bridge')
+  await a.goto(`${ORIGIN}${nbase}/claims`)
+  await a.click('.nc-add summary')
+  await a.fill('[name="claim"]', 'Half of the quay was flooded on Monday')
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Check it")')])
+  for (let t = Date.now(); /Being checked now/.test(await a.content()) && Date.now() - t < 20000; ) { await a.waitForTimeout(300); await a.reload() }
+  await a.fill('[name="note"]', 'The harbour office says only the north quay flooded.')
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Add the review")')])
+  await a.check('input[name="verdict"][value="missing_context"]')
+  await a.fill('[name="reason"]', 'The harbour office reports the north quay flooded, not half the quay.')
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Set the rating")')])
+  await shot(a, `9g-newscheck-story${w}`)
+  await shot(a, `9h-newscheck-stories${w}`, `${nbase}/claims`)
+  await shot(a, `9i-newscheck-briefs${w}`, `${nbase}/briefs`)
+  await a.click('.stories .story-title a')
+  await a.waitForLoadState('load')
+  await shot(a, `9j-newscheck-brief${w}`)
+  await a.goto(`${ORIGIN}${nbase}/settings`)
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Make a key")')])
+  await shot(a, `9k-newscheck-key${w}`)
   // the parts on their own (the site's owners only): the member's New project page has none; Margaret's lists them
   // under their own heading; one part's conversation
   await shot(b, `80-new-project-member${w}`, '/new')

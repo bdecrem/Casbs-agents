@@ -1159,3 +1159,4 @@ html.resizing iframe { pointer-events: none; }
 .nc-review { max-width: 560px; margin-top: 24px; }
 .nc-code { font-size: 14px; overflow-wrap: anywhere; user-select: all; }
 .nc-key-actions { display: flex; align-items: center; gap: 20px; margin-top: 16px; }
+.nc-tabs { flex-wrap: wrap; gap: 0 24px; }
