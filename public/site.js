@@ -459,3 +459,97 @@ document.addEventListener('DOMContentLoaded', () => {
     update()
   }
 })
+
+// - the line between the page and the pane is a handle (Bart, Dec 17: "width-adjustable ... drag from anywhere on that
+//   divider line"). One grip sits over the pane's left edge; dragging it sets the pane's width (--side-w for a pane
+//   beside the page, --info-w for the overview), kept in this browser per kind; a double click forgets it; arrow keys
+//   move it 24px. The page keeps at least 440px, the pane 300px.
+const GRIP_MIN = 300, PAGE_MIN = 440
+const paneNow = () => { const s = document.querySelector('.desk > .side'); return s && s.offsetParent !== null && s.getBoundingClientRect().width > 0 ? s : null }
+const paneVar = s => s.matches('.info') ? '--info-w' : '--side-w'
+const clampW = w => Math.round(Math.max(GRIP_MIN, Math.min(w, innerWidth - 232 - PAGE_MIN)))
+const setPaneW = (desk, v, w) => { if (w == null) desk.style.removeProperty(v); else desk.style.setProperty(v, `${clampW(w)}px`) }
+let grip
+const placeGrip = () => {
+  const desk = document.querySelector('.desk'), s = paneNow()
+  if (!desk || !s || matchMedia('(max-width: 900px)').matches) { if (grip) grip.hidden = true; return }
+  if (!grip) {
+    grip = document.createElement('div')
+    grip.className = 'grip'
+    grip.setAttribute('role', 'separator'); grip.setAttribute('aria-orientation', 'vertical')
+    grip.setAttribute('aria-label', 'Width of the pane'); grip.tabIndex = 0
+    document.body.append(grip)
+    grip.addEventListener('pointerdown', e => {
+      const p = paneNow(); if (!p || e.button !== 0) return
+      e.preventDefault(); grip.setPointerCapture(e.pointerId)
+      const v = paneVar(p), d = document.querySelector('.desk')
+      grip.classList.add('dragging'); document.documentElement.classList.add('resizing')
+      const move = m => { setPaneW(d, v, innerWidth - m.clientX); placeGrip() }
+      const up = () => {
+        grip.classList.remove('dragging'); document.documentElement.classList.remove('resizing')
+        grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up)
+        try { localStorage.setItem(`pane${v}`, String(Math.round(paneNow().getBoundingClientRect().width))) } catch {}
+      }
+      grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up)
+    })
+    grip.addEventListener('dblclick', () => { const p = paneNow(); if (!p) return; const v = paneVar(p); setPaneW(document.querySelector('.desk'), v, null); try { localStorage.removeItem(`pane${v}`) } catch {}; placeGrip() })
+    grip.addEventListener('keydown', e => {
+      const p = paneNow(); if (!p || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+      e.preventDefault()
+      const v = paneVar(p), w = p.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? 24 : -24)
+      setPaneW(document.querySelector('.desk'), v, w); placeGrip()
+      try { localStorage.setItem(`pane${v}`, String(Math.round(paneNow().getBoundingClientRect().width))) } catch {}
+    })
+  }
+  grip.hidden = false
+  grip.style.left = `${s.getBoundingClientRect().left}px`
+}
+const keptWidths = () => {
+  const desk = document.querySelector('.desk'); if (!desk) return
+  for (const v of ['--side-w', '--info-w']) { let w = null; try { w = localStorage.getItem(`pane${v}`) } catch {}; if (w && !matchMedia('(max-width: 900px)').matches) setPaneW(desk, v, Number(w)) }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  keptWidths(); placeGrip()
+  const desk = document.querySelector('.desk'); if (!desk || !window.MutationObserver) return
+  // the pane comes, goes or changes (openPane, the overview's toggle): the grip follows
+  new MutationObserver(() => requestAnimationFrame(placeGrip)).observe(desk, { childList: true, attributes: true, attributeFilter: ['class'] })
+  if (window.ResizeObserver) new ResizeObserver(() => placeGrip()).observe(desk)
+})
+addEventListener('resize', () => { keptWidths(); placeGrip() })
+
+// - another project clicked in the rail: the open one's pages fold shut and the clicked one's unfold under it before the
+//   next page comes (Bart, Dec 17: "a subtle motion effect when the user clicks on a different project"). The sets of
+//   pages are the server's archivesOf(), by kind (data-kind on the project's link).
+const ARCHIVES = {
+  research: [['/library', 'Library'], ['/outputs', 'Outputs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
+  builder: [['/library', 'Library'], ['/outputs', 'Outputs'], ['/files', 'Files'], ['/runs', 'Runs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
+  reviewer: [['/library', 'Library'], ['/settings', 'Settings']],
+  reporter: [['/editions', 'Editions'], ['/stories', 'Stories'], ['/brief', 'Brief'], ['/settings', 'Settings']],
+  part: [['/library', 'Library'], ['/outputs', 'Outputs'], ['/settings', 'Settings']],
+  later: [['/settings', 'Settings']],
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('.rail .rail-nav a.p[data-kind]')
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || matchMedia('(max-width: 900px)').matches) return
+  if (!Element.prototype.animate) return
+  e.preventDefault()
+  // with reduced motion the pages only fade, nothing slides (Bart's own Mac has it on, so this is what he sees there)
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const T = calm ? 160 : 200, ease = 'cubic-bezier(.2, .7, .2, 1)'
+  const old = document.querySelector('.rail .p.open'), oldList = old && old.nextElementSibling
+  if (old) { old.classList.remove('open'); old.removeAttribute('aria-current') }
+  if (oldList && oldList.matches('.archives')) {
+    const h = oldList.getBoundingClientRect().height
+    if (calm) oldList.remove()
+    else oldList.animate([{ height: `${h}px`, opacity: 1 }, { height: '0px', opacity: 0, marginBottom: '0px', marginTop: '0px' }], { duration: T, easing: ease, fill: 'forwards' })
+  }
+  const list = document.createElement('div')
+  list.className = 'archives'; list.setAttribute('role', 'group')
+  const base = a.getAttribute('href')
+  for (const [sub, label] of ARCHIVES[a.dataset.kind] || []) { const l = document.createElement('a'); l.className = 'a'; l.href = base + sub; l.textContent = label; list.append(l) }
+  a.classList.add('open'); a.setAttribute('aria-current', 'page')
+  a.after(list)
+  const h = list.getBoundingClientRect().height
+  list.animate(calm ? [{ opacity: 0 }, { opacity: 1 }] : [{ height: '0px', opacity: 0 }, { height: `${h}px`, opacity: 1 }], { duration: T, easing: ease })
+  setTimeout(() => { location.href = base }, T)
+})
