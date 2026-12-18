@@ -265,7 +265,9 @@ let teamUrl = '', inviteUrl = ''
 await step('landing page answers, with the security headers', async () => {
   const r = await A.get('/')
   expect(r.status === 200, `status ${r.status}`)
-  expect(has(r, 'Create an account') && has(r, '<h1>Ask your sources</h1>') && has(r, 'data-theme="house"'), 'missing landing text')
+  expect(has(r, 'Get access now') && has(r, 'href="/signup"') && has(r, 'href="/signin"') && has(r, '<h1>Workshop</h1>') && has(r, 'data-theme="house"'), 'missing landing text')
+  const old = await A.get('/landing/sources')
+  expect(old.status === 200 && has(old, '<h1>Ask your sources</h1>'), 'the old landing page is gone')
   const csp = r.headers.get('content-security-policy') || ''
   expect(csp.includes("frame-ancestors 'none'") && csp.includes("script-src 'self'"), 'CSP missing or loose')
   expect(r.headers.get('x-content-type-options') === 'nosniff' && r.headers.get('referrer-policy'), 'headers missing')

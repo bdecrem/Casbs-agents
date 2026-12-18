@@ -79,7 +79,9 @@ const route = (method, pattern, handler, { signedIn = false, upload = false, raw
 const safeNext = n => (typeof n === 'string' && /^\/(?!\/)[\w\-./]*$/.test(n) && n.length < 200 ? n : '')
 const STATUS_OK = 'active'
 
-route('GET', '/', ctx => ctx.user ? redirect(ctx.res, `/${ctx.user.handle}`) : page(ctx, 200, views.landing({ csrf: ctx.csrf })))
+route('GET', '/', ctx => ctx.user ? redirect(ctx.res, `/${ctx.user.handle}`) : page(ctx, 200, views.landing()))
+// the landing page before 2026-12-17, kept to look at (views.landingSources)
+route('GET', '/landing/sources', ctx => page(ctx, 200, views.landingSources({ csrf: ctx.csrf })))
 
 // the look (one of LOOK_LIST in lib/look.mjs): on the account when signed in, else in a cookie. The page's script sends it with
 // fetch and switches at once; without it the form is sent and the page it was on comes back in the new look.

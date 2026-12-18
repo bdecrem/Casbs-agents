@@ -126,11 +126,11 @@ for (const width of [1440, 390]) {
   await shot(out, `01-landing${w}`, '/')
   await shot(out, `02-signup${w}`, '/signup')
   await shot(out, `03-signin${w}`, '/signin')
-  // the landing page in a look the sky does not turn through: its own example, and the plain switch in the footer
+  // the old landing page (/landing/sources) in a look the sky does not turn through: its own example, and the plain switch in the footer
   const outLook = v => out.evaluate(async v => { const f = document.querySelector('form[data-sky], form[data-look]'); const d = new URLSearchParams(new FormData(f)); d.set('look', v)
     await fetch('/look', { method: 'POST', body: d, headers: { Accept: 'application/json' } }) }, v)
-  await out.goto(ORIGIN + '/'); await outLook('blueprint')
-  await shot(out, `03-landing-blueprint${w}`, '/')
+  await out.goto(ORIGIN + '/landing/sources'); await outLook('blueprint')
+  await shot(out, `03-landing-blueprint${w}`, '/landing/sources')
   await outLook('house')
   await fill(out, '/signin', { email: 'nobody@example.org', password: 'wrong password' }, 'Sign in')
   await shot(out, `04-signin-error${w}`)
