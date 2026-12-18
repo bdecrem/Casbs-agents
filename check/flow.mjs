@@ -1125,7 +1125,7 @@ await step('the look: House by default, kept on the account across browsers, in 
   const anon = browser('anonymous')
   await anon.get('/signin')
   await anon.submit('/look', { look: 'dark' })
-  expect(has(await anon.get('/signin'), 'data-theme="dark"'), 'a signed-out look is not kept')
+  expect(has(await anon.get('/landing/sources'), 'data-theme="dark"') && has(await anon.get('/signin'), 'data-theme="house"'), 'a signed-out look is not kept, or the sign-in page is not in the House look')
   // a quote's page in the pane beside the conversation; something not in the project shows nothing
   const c = await M.get(cv)
   const pane = c.html.match(/class="cite" href="[^"]+" data-pane="([^"]+)"/)
@@ -1158,8 +1158,14 @@ await step('the look chooser: a tile per look in the list on the Account page an
   expect(me.user.look === 'dark' && JSON.stringify(me.lookList) === JSON.stringify(L.lookOptions()) && me.lookList.every(l => l.key && l.name && /^#[0-9a-f]{6}$/.test(l.themeColor)
     && ['rail', 'main', 'line', 'ink', 'soft', 'accent', 'onAccent'].every(k => /^#[0-9a-f]{6}$/.test(l.colors[k]))) && me.looks.house === 'House', `/api/me has no looks: ${JSON.stringify(me.lookList)}`)
   const anon = browser('sky')
+  // signed out, the sign-in page is in the House look whatever look the browser chose, with no sky; the old landing
+  // page keeps its sky
+  await anon.get('/landing/sources')
+  await anon.post('/look', { look: 'light' })
   const out = await anon.get('/signin')
-  expect(has(out, 'data-sky') && !/data-look\b/.test(out.html) && has(out, 'aria-label="Dusk. Switch to night."'), 'a signed-out page has no sky')
+  expect(has(out, 'data-theme="house"') && !has(out, 'data-sky'), 'the sign-in page is not in the House look, or has a sky')
+  const old = await anon.get('/landing/sources')
+  expect(has(old, 'data-sky') && has(old, 'aria-label="Day. Switch to dusk."'), `the old landing page has no sky: ${old.status} ${(old.html.match(/data-theme="\w+"|aria-label="[^"]*Switch[^"]*"/g) || []).join(' ')}`)
   await M.submit('/look', { look: 'house' })
 })
 await step('a look is one entry: its tile, its tokens in site.css, and its own icons, with the other looks keeping theirs (a made-up look, only in this check)', async () => {
