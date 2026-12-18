@@ -130,6 +130,21 @@ information), then for each release: raise `CURRENT_PROJECT_VERSION`, commit, `t
 `testflight/ship.sh mac` (archived on the mini, signed here, submitted for Apple's beta review).
 The icon's masters are in `brand/`.
 
+## Before every upload to TestFlight: `tools/launch-check.sh`
+
+Build 6 went to TestFlight after being looked at only in pictures drawn off screen and with made-up data, and froze
+on launch on Bart's phone (Dec 18, 2026: "App freezes on launch for me"). `tools/launch-check.sh [dir]` launches the
+Release build in its own simulator (no window) against a throwaway Workshop on this computer, three ways: from the
+state the build before leaves on a phone (signed in, a stored look, a last project, nothing remembered), with a site
+that never answers, and with a site that never answers but the list remembered. It fails if the app is not running,
+is busy when it should sit still, or the opening or a blank page is on the screen where the list should be; it writes
+`sheet.png` to look at. No upload without "launch check passed" on the commit being uploaded, and a look at the sheet.
+When a build changes what a phone stores (a new key, a moved default), add that state to the check's first case.
+
+The opening (Night.swift, `OpeningClock`; iOS/WorkshopPhoneApp.swift, `runOpening`) is a layer that takes no touches
+and always ends: keep it that way. Nothing that runs at launch may wait on the site without a time limit, and no
+`TimelineView` may wrap the app's content (only the scene and the list follow the clock).
+
 ## The TestFlight archive is compiled by an older Xcode
 
 The archive is built on the Mac mini with Xcode 26.3, which is stricter about type inference than the Xcode on
