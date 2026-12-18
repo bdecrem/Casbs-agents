@@ -1187,7 +1187,7 @@ await step('a look is one entry: its tile, its tokens in site.css, and its own i
     const tok = {}
     for (const m of css.matchAll(new RegExp(`\\[data-theme="${l.key}"\\]\\s*\\{([^}]*)\\}`, 'g'))) for (const t of m[1].matchAll(/--([\w-]+):\s*([^;]+);/g)) tok[t[1]] = t[2].trim()
     const rail = tok.bg === 'transparent' ? tok.body.match(/#[0-9a-f]{6}/)[0] : tok.bg
-    const over = v => { const m = v.match(/^rgba\(255,\s*255,\s*255,\s*([\d.]+)\)$/); return m ? hex(rgb(rail).map(c => c + (255 - c) * Number(m[1]))) : v }
+    const over = v => { const m = v.match(/^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/); return m ? hex(rgb(rail).map((c, i) => c + (Number(m[i + 1]) - c) * Number(m[4]))) : v }
     const want = { rail, main: over(tok.pane), line: over(tok.rule), ink: tok.ink, soft: tok.soft, accent: tok.accent, onAccent: tok['on-accent'] }
     const off = Object.keys(want).filter(k => want[k] !== l.colors[k])
     expect(!off.length, `${l.key}: colors ${off.map(k => `${k} is ${l.colors[k]}, site.css says ${want[k]}`).join('; ')}`)

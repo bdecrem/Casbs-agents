@@ -291,6 +291,7 @@ body.is-welcome a, body.is-welcome a:hover { text-decoration: none; }
 .shot-frame { grid-area: 1 / 1; visibility: hidden; }
 [data-theme="light"] .shot-frame[data-look="light"], [data-theme="house"] .shot-frame[data-look="house"],
 [data-theme="dark"] .shot-frame[data-look="dark"], [data-theme="blueprint"] .shot-frame[data-look="blueprint"],
+[data-theme="night"] .shot-frame[data-look="night"],
 html:not([data-theme]) .shot-frame[data-look="house"] { visibility: visible; }
 
 /* ---- buttons */
@@ -1118,3 +1119,17 @@ svg .mark { stroke: var(--accent); }
 .grip:hover::after, .grip:focus-visible::after, .grip.dragging::after { left: 3px; width: 3px; background: var(--accent); }
 html.resizing, html.resizing * { cursor: col-resize !important; user-select: none; }
 html.resizing iframe { pointer-events: none; }
+
+/* ---- Night (Bart, 2026-12-17; made for the iPhone app's night look): near black, flat, warm cream ink, one orange
+   accent. */
+[data-theme="night"] {
+  background: #0b0a09;
+  --bg: #0b0a09; --body: #0b0a09; --pane: #171513; --raise: #24201c; --rule: rgba(253,235,219,.10);
+  --ink: #f3e9df; --soft: #a3968a; --faint: #6d635a;
+  --accent: #f39a5c; --on-accent: #2a1104; --solid: #171513;
+  --paper: #f5f2ec; --paper-ink: #1d1b18; --paper-rule: #e3ded4; --paper-soft: #7a756c;
+  --pop: #2a2b2f; --field-bg: #171513; --error: #ff9b8f; --paper-accent: #9a4a17;
+  --compose-bg: #171513; --compose-line: rgba(253,235,219,.18); --compose-focus: rgba(253,235,219,.34); --compose-shade: .18;
+  --bar-solid: #171513;
+}
+[data-theme="night"] .rail .word { color: #fdebdb; }
