@@ -125,7 +125,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (live) {
     const steps = live.querySelector('.msg-steps'), answer = live.querySelector('.answer'), wait = live.querySelector('.live-wait')
-    wait.textContent = 'Writing…'
+    // while the agent works: three copper blocks hopping like a hammer on a bench, and a verb from the Workshop that
+    // changes every ten seconds (Bart, Dec 17: "Writing..." with "no motion AT ALL ... makes the user worried the app
+    // broken"). Reduced motion: the blocks breathe instead of hopping (site.css).
+    const VERBS = ['Leafing through the stacks', 'Pulling the files', 'Checking the footnotes', 'Sharpening the pencil', 'Measuring twice',
+      'Cross-referencing', 'Taking notes in the margin', 'Weighing the evidence', 'Sanding the rough edges', 'Turning the lamp up']
+    let v = Math.floor(Math.random() * VERBS.length)
+    const verb = el('span', 'verb', VERBS[v])
+    const hop = el('span', 'hop'); hop.setAttribute('aria-hidden', 'true'); hop.append(el('i'), el('i'), el('i'))
+    wait.className = 'working'
+    wait.setAttribute('role', 'status')
+    wait.replaceChildren(hop, verb)
+    setInterval(() => {
+      v = (v + 1 + Math.floor(Math.random() * (VERBS.length - 1))) % VERBS.length
+      verb.classList.add('out')
+      setTimeout(() => { verb.textContent = VERBS[v]; verb.classList.remove('out') }, 260)
+    }, 10000)
     let shown = ''
     const show = a => {
       const key = JSON.stringify(a.parts)
@@ -304,9 +319,13 @@ const openPane = async (url, push) => {
   const res = await fetch(url, { credentials: 'same-origin' })
   if (!res.ok) throw new Error(String(res.status))
   const doc = new DOMParser().parseFromString(await res.text(), 'text/html')
-  const next = doc.querySelector('.desk > .side'), now = document.querySelector('.desk > .side')
-  if (!next || !now) throw new Error('no pane')
-  now.replaceWith(next)
+  const next = doc.querySelector('.desk > .side'), now = document.querySelector('.desk > .side'), desk = document.querySelector('.desk')
+  if (!desk) throw new Error('no desk')
+  // the page has no pane yet (an archive page opened from the rail): it gets one; the answer has none (closing an
+  // archive where the page had none): the pane goes
+  if (!next) { if (now) now.remove(); desk.classList.remove('has-side'); markArchive(''); return }
+  if (now) now.replaceWith(next); else { desk.append(next); desk.classList.add('has-side') }
+  markArchive(next.matches('.archive') ? url.replace(/\?.*$/, '') : '')
   next.scrollTop = 0
   const mark = next.querySelector('mark')
   if (mark) mark.scrollIntoView({ block: 'center' })
@@ -333,7 +352,7 @@ const countPicks = form => {
   const boxes = [...form.querySelectorAll('tbody input[type="checkbox"]')], n = boxes.filter(b => b.checked).length
   const all = form.querySelector('[data-all]'), label = form.querySelector('[data-n]')
   if (all) { all.checked = n > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length }
-  if (label) label.textContent = n || 'selected'
+  if (label) label.textContent = n ? ` ${n}` : ''
 }
 document.addEventListener('change', e => {
   const form = e.target.closest && e.target.closest('form[data-sources]')
@@ -352,7 +371,31 @@ document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[data-pane]')
   if (!a || !window.fetch || e.metaKey || e.ctrlKey || e.shiftKey) return
   e.preventDefault()
-  openPane(a.getAttribute('data-pane'), true).catch(() => { location.href = a.href })
+  // an archive page from the rail opens beside the page and is not put in the history (its address is the pane alone)
+  const url = a.getAttribute('data-pane'), archive = /[?&]pane=1$/.test(url)
+  openPane(url, !archive).catch(() => { location.href = a.href })
+})
+// - an archive in the pane: its own links to the project's pages stay in the pane, Close puts back what the page had
+//   there (the overview) or takes the pane away; the rail marks the archive that is open
+const markArchive = path => document.querySelectorAll('.rail .archives a').forEach(a => {
+  if (a.getAttribute('href') === path) a.setAttribute('aria-current', 'page')
+  else if (!location.pathname.startsWith(a.getAttribute('href'))) a.removeAttribute('aria-current')
+})
+document.addEventListener('click', e => {
+  const close = e.target.closest && e.target.closest('.side.archive a[data-close-pane]')
+  if (close && window.fetch && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault()
+    return openPane(`${location.pathname}?open=none`, false).catch(() => { document.querySelector('.desk > .side')?.remove(); document.querySelector('.desk')?.classList.remove('has-side'); markArchive('') })
+  }
+  const a = e.target.closest && e.target.closest('.side.archive .archive-body a[href^="/"]')
+  if (!a || !window.fetch || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download') || a.target) return
+  const rail = document.querySelector('.rail .p.open')
+  const base = rail && rail.getAttribute('href')
+  const path = a.getAttribute('href')
+  if (!base || !path.startsWith(`${base}/`) || /\/file($|\?)|\.(csv|bib|xlsx|zip)(\?|$)|\/chat\//.test(path)) return
+  e.preventDefault()
+  const bare = path.split('#')[0]
+  openPane(bare + (bare.includes('?') ? '&' : '?') + 'pane=1', false).catch(() => { location.href = path })
 })
 // an output shown in the conversation opens beside it from anywhere on it, not only its title
 document.addEventListener('click', e => {

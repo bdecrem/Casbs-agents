@@ -729,7 +729,11 @@ route('POST', `${B}/chat/:cid/sources`, ctx => {
   const name = s => `"${s.title}" (id ${s.id})`
   const left = all.filter(s => !ids.has(s.id))
   store.addNote(`${ctx.user.name} approved ${done_.length === 1 ? 'the proposed source' : `${done_.length} proposed sources:`} ${done_.map(name).join(', ')}.${left.length ? ` Not approved so far: ${left.map(name).join(', ')}.` : ''}`)
-  redirect(ctx.res, back)
+  // approving is also the go-ahead (Bart, Dec 17: when you show a table to approve, "what simple UI signals to the
+  // model/app that we need to move forward, and is clear to the user too?"): the person's message to collect them goes
+  // into the conversation and the agent answers it
+  if (!connected()) return redirect(ctx.res, back)
+  finish(ctx, `${p.path}/chat/${c.id}#end`, startTurn(p, ctx.user, c.id, rv.collectText(done_.length)))
 }, { signedIn: true })
 // a key the agent asked for (ask_for_key): kept in the accounts database, never shown again but for its last four
 // characters, never logged, never sent to the model (its note says only that a key was added)
@@ -846,7 +850,7 @@ route('POST', `${B}/jobs/:n/cancel`, ctx => {
 }, { signedIn: true })
 
 // Reporter's own pages and buttons (lib/reporter/routes.mjs)
-reporterRoutes.register({ route, B, projectOf, page, view: c => view(c), done, redirect, conversationOf })
+reporterRoutes.register({ route, B, projectOf, page, view: c => view(c), done, redirect, conversationOf, startTurn, connected: () => connected(), finish })
 
 // the decision log: read only. There is no route that changes or removes an entry (the table refuses it as well).
 route('GET', `${B}/decisions`, ctx => { const p = projectOf(ctx); page(ctx, 200, rv.decisions({ ...view(ctx), project: p, decisions: storeFor(p.public_id).decisions() })) }, { signedIn: true })
@@ -1055,6 +1059,7 @@ async function handle(req, res, here) {
   const url = new URL(req.url, ORIGIN)
   here.path = url.pathname
   here.app = isApp(req)
+  here.pane = req.method !== 'POST' && url.searchParams.get('pane') === '1'
   const method = req.method === 'HEAD' ? 'GET' : req.method
   const ctx = { req, res, url, ip: clientIp(req), params: {}, setCookies: [] }
   try {

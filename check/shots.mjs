@@ -173,6 +173,8 @@ for (const width of [1440, 390]) {
   // Researcher: Margaret (an owner) starts a project, talks, uploads, adds Daniel
   await shot(a, `30-projects-empty${w}`, '/projects')
   await shot(a, `30-new-project${w}`, '/new')
+  await a.click('.advanced summary')
+  await shot(a, `30a-new-project-advanced${w}`)
   await fill(a, '/new', { name: 'Dock labour and seasonal wages' }, 'Start project')
   const proj = new URL(a.url()).pathname
   await shot(a, `31-project-new${w}`)
@@ -199,6 +201,14 @@ for (const width of [1440, 390]) {
   await say('Search the library for what it says about dockers.')
   await a.evaluate(() => window.scrollTo(0, 0))
   await shot(a, `32-project-chat${w}`)
+  // an archive page from the rail, in the pane beside the conversation
+  if (width > 900) {
+    await a.click('.rail .archives a:has-text("Library")')
+    await a.waitForSelector('.desk > .side.archive')
+    await shot(a, `32a-library-in-pane${w}`)
+    await a.click('.side.archive a[data-close-pane]')
+    await a.waitForFunction(() => !document.querySelector('.desk > .side.archive'))
+  }
   const cite = await a.getAttribute('a.cite', 'href')
   await shot(a, `33-library${w}`, `${proj.replace(/\/chat\/\d+$/, '')}/library`)
   await shot(a, `34-library-search${w}`, `${proj.replace(/\/chat\/\d+$/, '')}/library?q=dockers+season`)
@@ -223,6 +233,7 @@ for (const width of [1440, 390]) {
   await table.locator('[data-all]').check()
   await shot(a, `44-sources-ticked${w}`)
   await Promise.all([a.waitForEvent('load'), table.locator('.approve').click()])
+  await settled()
   const id = await a.evaluate(() => [...document.querySelectorAll('tr.approved')].at(-1).id.match(/\d+/)[0])
   await say(`Now collect ${id}`)
   await new Promise(r => setTimeout(r, 3000))
@@ -298,7 +309,11 @@ for (const width of [1440, 390]) {
   await shot(a, `75a-reporter-steps${w}`, `${rbase}/brief`)
   await a.goto(ORIGIN + rchat)
   await say(`Please propose searches. The Gazette's feed is at ${SITE}/reporter/feed.xml`)
-  for (let i = 0; i < 2; i++) { await Promise.all([a.waitForEvent('load'), a.locator('button:has-text("Approve")').first().click()]) }
+  const searches = a.locator('form.sources').last()
+  await searches.locator('[data-all]').check()
+  await shot(a, `71b-reporter-searches${w}`)
+  await Promise.all([a.waitForEvent('load'), searches.locator('.approve').click()])
+  await settled()
   await say('Good. Now test the supply for the first week of December.')
   for (let i = 0; i < 60 && !(await a.content()).includes('The test is in'); i++) { await new Promise(r => setTimeout(r, 500)); await a.goto(ORIGIN + rchat) }
   await settled()
@@ -451,7 +466,8 @@ for (const width of [1440, 390]) {
   // under their own heading; one part's conversation
   await shot(b, `80-new-project-member${w}`, '/new')
   await shot(a, `80-new-project-owner${w}`, '/new')
-  await a.check('input[name="type"][value="coding"]', { force: true })
+  await a.click('.advanced summary')
+  await a.check('input[name="type"][value="coding"]')
   await a.fill('[name="name"]', 'Statute coding on its own')
   await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Start project")')])
   await shot(a, `81-part-new${w}`)

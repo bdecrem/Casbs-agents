@@ -99,11 +99,20 @@ mark { background: var(--mark); color: #111; padding: 1px 2px; border-radius: 2p
 [data-theme="light"] .pop { box-shadow: 0 12px 32px rgba(0,0,0,.12); }
 .pop .p { padding: 7px 10px; color: var(--ink); }
 .pop hr { margin: 4px 10px; }
-/* the open project: its name is the heading of what is listed under it */
-.switch { margin-bottom: 8px; }
-.switch > summary { font-size: 16px; font-weight: 600; color: var(--ink); border: 1px solid var(--rule); padding: 8px 11px; }
-.switch .pop { top: calc(100% + 4px); }
-.switch .pop .p .i { color: var(--soft); }
+/* the open project: its name in full ink, and its archive pages under it, indented to the name, tighter */
+.rail .p.open { color: var(--ink); font-weight: 600; }
+.rail .archives { display: flex; flex-direction: column; margin: 0 0 6px; padding-left: 39px; }
+.rail .archives .a { padding: 3px 12px 3px 0; font-size: 14px; line-height: 1.45; color: var(--soft); border-radius: 6px; }
+.rail .archives .a:hover { color: var(--ink); text-decoration: none; }
+.rail .archives .a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+/* an archive page in the pane beside the conversation (?pane=1): its name, the way to it as a page, Close */
+.side.archive { background: var(--pane); }
+.side.archive .archive-bar { position: sticky; top: 0; z-index: 2; justify-content: flex-end; margin: 0; padding: 16px 28px 12px; border-bottom: 0; background: var(--pane); }
+.side.archive .archive-bar > span { display: flex; gap: 20px; }
+.side.archive .archive-bar a { color: var(--soft); }
+.side.archive .archive-bar a:hover { color: var(--ink); }
+.archive-body { padding: 0 28px 64px; }
+.archive-body .page-title, .archive-body > h1:first-child { font-size: 22px; }
 /* the person: everything that is theirs and not the project's */
 .you { margin-top: auto; }
 .you > summary { color: var(--soft); }
@@ -334,7 +343,20 @@ fieldset.optional > .hint { margin: 0; padding: 4px 0 24px; font-size: 15px; }
 .new-project { max-width: 640px; }
 .new-project .page-title { margin-bottom: 28px; }
 .types { margin: 0 0 32px; padding: 0; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
-.types-h { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
+.types:has(+ .advanced) { margin-bottom: 14px; }
+/* Advanced project options: a quiet disclosure under the five types, its choices one line each, no box */
+.advanced { margin: 0 0 32px; }
+.advanced summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; font-size: 14px; color: var(--soft); padding: 4px 0; }
+.advanced summary::-webkit-details-marker { display: none; }
+.advanced summary::before { content: ""; width: 0; height: 0; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .15s; }
+.advanced[open] summary::before { transform: rotate(90deg); }
+.advanced summary:hover { color: var(--ink); }
+.advanced summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.types-small { margin: 10px 0 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px; }
+.type-small { display: flex; align-items: baseline; gap: 10px; font-size: 14px; line-height: 1.45; cursor: pointer; }
+.type-small input { margin: 0; flex: none; accent-color: var(--accent); transform: translateY(2px); }
+.type-small .type-name { font-size: 14px; font-weight: 600; }
+.type-small .type-what { font-size: 14px; color: var(--soft); }
 .type { position: relative; display: flex; align-items: center; gap: 18px; padding: 18px 20px; cursor: pointer; }
 .type + .type { border-top: 1px solid var(--rule); }
 .type .type-icon { color: var(--soft); stroke-width: .95; }
@@ -733,6 +755,9 @@ body:has(> .desk.fill) { overflow: hidden; }
 
 /* proposed sources: one table, a check box a row, the buttons on a bar that stays in view while the table scrolls */
 .msgs > .sources { max-width: 920px; scroll-margin-top: 24px; }
+/* above the message box while something waits for the person's yes */
+.dock .waiting { margin: 0 0 8px 14px; font-size: 14px; }
+.dock .waiting a { color: var(--accent); font-weight: 500; }
 .sources-bar { position: sticky; top: -32px; z-index: 1; display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 12px 12px 0 0; background: var(--bar-solid); font-size: 14px; }
 .sources-count { color: var(--soft); margin-right: auto; }
 .pick-all { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 600; }
@@ -812,16 +837,18 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   /* the project's name and the person side by side, the project's parts in a row below */
   .rail { position: relative; z-index: 5; height: auto; overflow: visible; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; border-right: 0; border-bottom: 1px solid var(--rule); padding: max(10px, env(safe-area-inset-top)) 12px 8px; }
   .rail .word { padding: 4px; margin-right: auto; }
-  .rail.in-project .word, .rail-nav.projects { display: none; }
-  .switch { flex: 1; min-width: 0; margin: 0; }
   .you { margin: 0; max-width: 45%; }
-  .switch .pop { right: auto; width: min(320px, calc(100vw - 24px)); }
+  /* on a phone the rail is a bar: the name of the site and the person's menu, and in a project a second line with the
+     project's name and its archive pages in a row; the other projects are on the projects page */
+  .rail:not(.in-project) .rail-nav.projects { display: none; }
+  .rail-nav.projects { order: 3; width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+  .rail-nav.projects > .all, .rail-nav.projects > .p:not(.open) { display: none; }
+  .rail .p.open { width: auto; flex: none; padding: 6px 4px; background: none; }
+  .rail .p.open .whose { display: none; }
+  .rail .archives { flex-direction: row; flex-wrap: wrap; gap: 0 14px; margin: 0; padding: 0; }
+  .rail .archives .a { padding: 6px 0; }
   .you .pop { left: auto; bottom: auto; top: calc(100% + 4px); width: 240px; }
-  .in-project .rail-nav { order: 3; width: 100%; flex-direction: row; gap: 0; justify-content: space-between; }
-  .in-project .rail-nav .p { width: auto; flex: none; padding: 6px; font-size: 14px; }
-  @media (max-width: 374px) { .in-project .rail-nav .p { padding: 6px 3px; font-size: 12px; } }
   /* a type with more parts than fit in one row (Builder's seven) takes two, left to right */
-  .in-project .rail-nav.many { flex-wrap: wrap; justify-content: flex-start; column-gap: 6px; }
   .main > .page { padding: 24px 16px 64px; }
   .desk.fill, .desk.fill.has-side, .desk.fill.panel-open:has(> .side.info) { display: flex; flex-direction: column; }
   .desk.fill .rail { flex: none; }
@@ -1041,3 +1068,28 @@ svg .mark { stroke: var(--accent); }
 }
 [data-theme="blueprint"] svg > [data-set="blueprint"] { display: inline; }
 [data-theme="blueprint"] svg:has(> [data-set="blueprint"]) > .std { display: none; }
+/* while the agent works (site.js): three blocks in the icon's coppers hop and tumble like offcuts on a bench, and a
+   Workshop verb that changes every ten seconds. Reduced motion: they breathe in place. */
+.working { display: flex; align-items: center; gap: 14px; margin: 14px 0 0; min-height: 36px; color: var(--soft); font-size: 14px; }
+.hop { display: inline-flex; align-items: flex-end; gap: 6px; height: 34px; }
+.hop i { display: block; width: 10px; height: 10px; border-radius: 3px; background: #ee9459; transform-origin: 50% 100%; animation: hop 1.15s cubic-bezier(.33, 0, .3, 1) infinite; }
+.hop i:nth-child(2) { background: #f3ab7c; animation-delay: .15s; }
+.hop i:nth-child(3) { background: #c8692e; animation-delay: .3s; }
+@keyframes hop {
+  0%   { transform: translateY(0) scale(1.3, .7) rotate(0); }
+  14%  { transform: translateY(0) scale(.8, 1.25) rotate(0); }
+  42%  { transform: translateY(-20px) scale(1, 1) rotate(180deg); }
+  66%  { transform: translateY(0) scale(1.1, .9) rotate(360deg); }
+  76%  { transform: translateY(0) scale(1.25, .75) rotate(360deg); }
+  88%, 100% { transform: translateY(0) scale(1, 1) rotate(360deg); }
+}
+.working .verb { display: inline-block; transition: opacity .25s ease, transform .25s ease; }
+.working .verb::after { content: "…"; }
+.working .verb.out { opacity: 0; transform: translateY(-5px); }
+/* reduced motion (this iMac has it on): a small, slow hop without the tumble, so it still reads as working */
+@media (prefers-reduced-motion: reduce) {
+  .hop i { animation: hop-calm 1.6s ease-in-out infinite; }
+  .working .verb { transition: opacity .25s ease; }
+  .working .verb.out { transform: none; }
+}
+@keyframes hop-calm { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }

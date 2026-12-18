@@ -651,7 +651,9 @@ await step('a query the agent writes runs read-only', async () => {
   const res = lastCall().messages.at(-1).content.find(c => c.type === 'tool_result')
   expect(!res.is_error && /"rows":\[\[2\]\]/.test(res.content), `query result: ${res.content}`)
 })
-await step('proposed sources: one table; members approve what they tick; outsiders cannot; the agent hears of it', async () => {
+// until no answer is being written in a conversation (approving starts one)
+const quiet = async (b, url) => { for (let i = 0; i < 100; i++) { const r = await b.get(`${url}/live`); if (!JSON.parse(r.html).answering) return; await new Promise(x => setTimeout(x, 100)) } }
+await step('proposed sources: one table; members approve what they tick and that starts the collecting; outsiders cannot; the agent hears of it', async () => {
   await M.get(conv)
   const r = await M.submit(`${conv}/send`, { text: 'Propose some sources.' })
   const ids = [...r.html.matchAll(/type="checkbox" name="s(\d+)"/g)].map(m => m[1])
@@ -660,12 +662,14 @@ await step('proposed sources: one table; members approve what they tick; outside
   expect(out.status === 404, `outsider approved: ${out.status}`)
   const nothing = await M.submit(`${conv}/sources`, { table: ids[0] })
   expect(has(nothing, 'Tick the sources you want first.'), 'approving nothing is not said')
+  expect(has(await M.get(conv), 'Approve<span data-n></span> and collect'), 'the button does not say it collects')
   const a = await M.submit(`${conv}/sources`, { table: ids[0], [`s${ids[0]}`]: '1' })
   expect(has(a, '2 sources, 1 approved') && has(a, `name="s${ids[1]}"`) && !has(a, `name="s${ids[0]}"`), 'not approved, or the other row is closed')
-  await O.get(conv)
-  await O.submit(`${conv}/send`, { text: 'Thanks.' })
+  expect(has(a, 'Please collect the 1 source I approved.'), 'approving did not tell the agent to go on')
+  await quiet(M, conv)
   const told = lastCall().messages.at(-1).content.map(c => c.text || '').join(' ')
-  expect(/approved the proposed source "Quay wage books/.test(told) && /Not approved so far: "/.test(told), 'the agent was not told')
+  expect(/approved the proposed source "Quay wage books/.test(told) && /Not approved so far: "/.test(told) && /Please collect the 1 source I approved\./.test(told), 'the agent was not told')
+  expect(has(await M.get(conv), 'Waiting for you: a source to approve above'), 'no line above the message box for the source still open')
 })
 await step('collecting: the agent searches the web and proposes; only approved sources are collected, politely', async () => {
   await M.get(conv)
@@ -677,7 +681,8 @@ await step('collecting: the agent searches the web and proposes; only approved s
   expect(has(early, 'I could not start it') && has(early, 'not approved yet'), 'collected without approval')
   expect(!site.hits.includes('/records'), 'fetched before approval')
   const ok = await M.submit(`${conv}/sources`, { [`s${id}`]: '1' })
-  expect(/form="collect-\d+"/.test(ok.html) && has(ok, 'Please collect the 1 source I approved.'), 'no button to collect what was approved')
+  expect(has(ok, 'Please collect the 1 source I approved.'), 'approving did not ask the agent to collect')
+  await quiet(M, conv)
   await M.get(conv)
   const go = await M.submit(`${conv}/send`, { text: `Now collect ${id}` })
   expect(has(go, 'The collection has started') && has(go, 'Collection 1'), 'not started')
@@ -863,7 +868,7 @@ await step('the decision log: the agent logs what a person decided, plan changes
   await M.submit(`${conv}/send`, { text: 'Write a new plan.' })
   await M.submit(`${proj}/plan/sign`, { back: conv })
   const page = await M.get(`${proj}/decisions`)
-  expect(page.status === 200 && has(page, `href="${proj}/decisions" aria-current="page"><span><span class="long-form">Lab </span>Notebook</span>`), `decisions page ${page.status}, or not in the navigation`)
+  expect(page.status === 200 && has(page, `aria-current="page" href="${proj}/decisions">Lab Notebook</a>`), `decisions page ${page.status}, or not in the navigation`)
   const order = ['Approved the plan.', 'Replaced the plan.', 'Fields a record does not give', 'A file that comes in twice', 'Approved the plan.']
   let at = 0
   for (const t of order) { const i = page.html.indexOf(t, at); expect(i >= 0, `not newest first: "${t}" missing after ${at}`); at = i + 1 }
@@ -1081,11 +1086,15 @@ await step('addresses: words the site uses are refused, old addresses move, nobo
   const mine = await O.get('/olga')
   expect(mine.status === 301 && mine.location === '/olga-o', 'owner is not sent to the new handle')
 })
-await step('the sidebar: in a project only that project and its parts, other projects only in the switcher; teams, account and the look in the menu behind the name; no small labels, no edge bars', async () => {
+await step('the sidebar: every project listed, no switcher; the open one with its archive pages under it, each opening in the pane; teams, account and the look in the menu behind the name; no small labels, no edge bars', async () => {
   const r = await O.get(proj + '/library')
   const rail = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
-  const parts = [...rail.match(/<nav class="rail-nav"[\s\S]*?<\/nav>/)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1])
-  expect(parts.length === 5 && parts.every(h => h === proj || h.startsWith(`${proj}/`)), `not only this project: ${parts}`)
+  expect(!rail.includes('class="menu switch"') && rail.includes(`<a class="p open" href="${proj}"`), 'a switcher, or the open project is not marked')
+  const parts = [...rail.match(/<div class="archives"[\s\S]*?<\/div>/)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1])
+  expect(parts.join() === ['/library', '/outputs', '/decisions', '/settings'].map(x => proj + x).join() && rail.includes(`data-pane="${proj}/library?pane=1" aria-current="page" href="${proj}/library">Library</a>`), `not this project's archives: ${parts}`)
+  // an archive page asked for as the pane is only the pane
+  const pane = await O.get(`${proj}/outputs?pane=1`)
+  expect(pane.status === 200 && /<div class="desk"><aside class="side archive"/.test(pane.html) && !pane.html.includes('class="rail') && has(pane, `href="${proj}/outputs">Open as a page</a>`), 'the pane of an archive page')
   const you = rail.slice(rail.indexOf('class="menu you"'))
   expect(['href="/account"', 'href="/account#look"', 'href="/teams"', 'action="/signout"'].every(x => you.includes(x) && rail.split(x).length === 2), 'something of the person is outside their menu')
   expect(!/<h\d/.test(rail), 'a heading label is back in the sidebar')
@@ -1523,7 +1532,7 @@ await step('a Reviewer project: its page asks for the paper; its rail has the pa
   expect(r.at === '/mo-member/quay-review' && has(r, '<h1 class="page-title">The paper</h1>') && has(r, `action="${rv}/paper"`) && has(r, 'name="files" type="file"') && has(r, 'name="csrf"'), `reviewer page: ${r.at}`)
   expect(has(r, 'class="help-link" href="/help/reviewer?from='), 'no "What is this?" link')
   const side = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
-  expect(side.includes('>The paper<') && side.includes('>Library<') && side.includes('>Settings<') && !side.includes('>Conversation<'), 'the rail of a Reviewer project')
+  expect(side.includes(`<a class="p open" href="${rv}"`) && side.includes('>Library<') && side.includes('>Settings<') && !side.includes('>Conversation<') && !side.includes('>Outputs<'), 'the rail of a Reviewer project')
   expect((await M.post(`${rv}/send`, { text: 'hello' })).status === 404 && (await M.get(`${rv}/outputs`)).status === 404, 'a Reviewer project has a conversation or outputs')
   expect((await M.get(`${rv}/library`)).status === 200 && (await M.get(`${rv}/settings`)).status === 200, 'no library or settings')
   for (const u of ['', '/library', '/settings']) { const x = await N.get(rv + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`) }
@@ -1815,17 +1824,22 @@ await step('Reporter: searches proposed; one approved and one declined in the pa
   await rdo('propose_search', { label: 'OpenAlex: harbours', service: 'openalex', query: 'harbour', why: 'Wider research.' })
   const bad = await rdo('propose_search', { label: 'A feed without an address', service: 'feed', why: 'none' })
   expect(has(bad, 'That did not work:') && has(bad, 'Could not propose the search.'), 'a feed without an address was not refused')
-  rsearch = [...bad.html.matchAll(new RegExp(`action="${rproj}/searches/(\\d+)/approve"`, 'g'))].map(m => m[1])
-  expect(rsearch.length === 3 && has(bad, 'PubMed: quay work') && has(bad, 'quay workers health'), `proposed searches on the page: ${rsearch}`)
+  // each answer's searches are one table: a box a row, one button that approves the ticked ones and tells the agent
+  rsearch = [...bad.html.matchAll(/type="checkbox" name="s(\d+)" value="1" aria-label="[^"]*"/g)].map(m => m[1])
+  expect(rsearch.length === 3 && has(bad, 'PubMed: quay work') && has(bad, 'quay workers health') && (bad.html.match(new RegExp(`action="${rconv}/searches"`, 'g')) || []).length === 3, `proposed searches on the page: ${rsearch}`)
+  expect(has(bad, 'Waiting for you: 3 searches to approve above'), 'no line above the message box for the searches')
   await N.get('/account')
-  expect((await N.post(`${rproj}/searches/${rsearch[0]}/approve`, {})).status === 404, 'an outsider could approve')
+  expect((await N.post(`${rconv}/searches`, { [`s${rsearch[0]}`]: '1' })).status === 404, 'an outsider could approve')
   await O.get(rconv)
-  await O.submit(`${rproj}/searches/${rsearch[0]}/approve`, {})
+  const go = await O.submit(`${rconv}/searches`, { [`s${rsearch[0]}`]: '1' })
+  expect(has(go, 'I approved the search &quot;PubMed: quay work&quot;. Go ahead.') || has(go, 'I approved the search "PubMed: quay work". Go ahead.'), 'approving did not tell the agent to go on')
+  await quiet(O, rconv)
   await O.get(rconv)
-  await O.submit(`${rproj}/searches/${rsearch[1]}/approve`, {})
+  await O.submit(`${rconv}/searches`, { [`s${rsearch[1]}`]: '1' })
+  await quiet(O, rconv)
   await O.get(rconv)
   const d = await O.submit(`${rproj}/searches/${rsearch[2]}/decline`, {})
-  expect(has(d, 'Approved by Olga') && has(d, 'Declined by Olga'), 'the decisions do not show')
+  expect(has(d, '>Approved<') && has(d, '>Declined<') && !has(d, 'Waiting for you'), 'the decisions do not show, or the line above the box stays')
   const r = await rsay('Thanks.')
   expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /declined the proposed search "OpenAlex: harbours"/.test(c.text)), 'the agent did not hear of the decline')
   const brief = await O.get(`${rproj}/brief`)
@@ -1891,7 +1905,7 @@ await step('Reporter: an edition from a paper and its popular coverage, with the
   const r = await rdo('write_edition', { date: '2026-12-07', subject: 'Night shifts and sleep', opening: 'One study this week.', account: 'Four stories came in; one study fits the brief.',
     sections: [{ title: 'Studies', items: [{ story: rpaper, headline: 'Night shifts cost dock workers an hour of sleep', summary: 'Forty dock workers were followed for six weeks.', lines: [{ label: 'Evidence', text: 'One cohort, forty people.' }],
       coverage: [rpage], link: 'https://evil.example.org/', source: 'A made-up journal' }] }] })
-  expect(has(r, `href="${rproj}/editions/1">Wrote edition 1.</a>`), 'no step line for the edition')
+  expect(has(r, `href="${rproj}/editions/1" data-pane="${rproj}/editions/1?pane=1">Wrote edition 1.</a>`), 'no step line for the edition, opening in the pane')
   const list = await O.get(`${rproj}/editions`)
   expect(has(list, 'Edition 1') && has(list, 'Night shifts and sleep') && has(list, 'Draft'), 'the editions page is wrong')
   const e = await O.get(`${rproj}/editions/1`)
@@ -2133,12 +2147,14 @@ await step('Reporter steps: the schedule is approved in the browser\'s time zone
   const ok = await O.submit(`${fproj}/schedules/${sid}/approve`, { tz: 'America/Los_Angeles' })
   expect(has(ok, 'Every day at 7:00 AM Pacific Time, by email to owner@example.org, once the newsletter is settled'), `the line after approving: ${(ok.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
   expect(sched()?.tz === 'America/Los_Angeles' && sched().status === 'active', 'the schedule is not kept')
+  // every open search ticked in the tables and approved, each press telling the agent to go on
+  const ticks = h => Object.fromEntries([...h.matchAll(/type="checkbox" name="(s\d+)" value="1" aria-label/g)].map(m => [m[1], '1']))
   page = await O.open(fconv)
-  for (const id of [...page.html.matchAll(new RegExp(`action="${fproj}/searches/(\\d+)/approve"`, 'g'))].map(m => m[1])) { await O.get(fconv); await O.submit(`${fproj}/searches/${id}/approve`, {}) }
+  if (Object.keys(ticks(page.html)).length) { await O.submit(`${fconv}/searches`, ticks(page.html)); await quiet(O, fconv) }
   await fdo('propose_search', { label: 'The Gazette', service: 'feed', url: `${SITE}/reporter/feed.xml`, why: 'News.' })
   page = await O.open(fconv)
-  const g = page.html.match(new RegExp(`action="${fproj}/searches/(\\d+)/approve"`))?.[1]
-  await O.submit(`${fproj}/searches/${g}/approve`, {})
+  await O.submit(`${fconv}/searches`, ticks(page.html))
+  await quiet(O, fconv)
   const callsBefore = fake.calls.length
   await fsay('Thanks.')
   expect(fake.calls.some(c => c.body.messages?.at(-1)?.content?.some?.(b => b.type === 'text' && /approved the schedule: every day at 7:00 AM Pacific Time/.test(b.text))), 'the agent did not hear the schedule was set')
@@ -2570,7 +2586,7 @@ const PART_TOOLS = {
 const partAt = {}
 await step('parts: a member\'s New project page offers no part and never says Fideaux; a member cannot start one, also by a direct POST', async () => {
   const page = await M.get('/new')
-  expect(page.status === 200 && !/fideaux/i.test(page.html) && !has(page, 'Document coding') && !has(page, 'value="validation"') && !has(page, 'One part on its own'), 'a member sees the parts')
+  expect(page.status === 200 && !/fideaux/i.test(page.html) && !has(page, 'Document coding') && !has(page, 'value="validation"') && !has(page, 'Advanced project options'), 'a member sees the parts')
   for (const type of Object.keys(PART_TOOLS)) {
     const r = await M.post('/new', { type, name: `Sneaky ${type}` })
     expect(r.status === 404, `a member started a ${type} project: ${r.status}`)
@@ -2582,7 +2598,7 @@ await step('parts: a member\'s New project page offers no part and never says Fi
 })
 await step('parts: an owner starts each part as a project and runs one call through it, with that part\'s tools and the Library\'s only', async () => {
   const page = await O.get('/new')
-  expect(has(page, 'One part on its own') && has(page, 'value="fideaux"') && has(page, 'Fideaux') && has(page, 'Document coding') && has(page, 'Validation'), 'the owner does not see the parts')
+  expect(has(page, 'Advanced project options') && has(page, 'value="fideaux"') && has(page, 'Fideaux') && has(page, 'Document coding') && has(page, 'Validation'), 'the owner does not see the parts')
   for (const [type, name] of [['fideaux', 'Fideaux trial'], ['coding', 'Coding trial'], ['validation', 'Validation trial']]) {
     await O.get('/new')
     const r = await O.submit('/new', { type, name })
@@ -2615,8 +2631,8 @@ await step('parts: an owner starts each part as a project and runs one call thro
   // the pages a part has, and those it has not
   for (const sub of ['/library', '/outputs', '/settings', `/jobs/${n}`]) expect((await O.get(`${partAt.fideaux}${sub}`)).status === 200, `${sub} does not answer`)
   for (const sub of ['/decisions', '/editions', '/brief', '/refs', '/plan/sign']) expect((await O.get(`${partAt.fideaux}${sub}`)).status === 404, `${sub} answers on a part`)
-  const rail = (await O.get(`${partAt.coding}/library`)).html.match(/<nav class="rail-nav"[\s\S]*?<\/nav>/)?.[0] || ''
-  expect(rail.includes('>Conversation<') && rail.includes('>Library<') && rail.includes('>Outputs<') && !rail.includes('Notebook'), 'the rail of a part')
+  const rail = (await O.get(`${partAt.coding}/library`)).html.match(/<nav class="rail-nav[\s\S]*?<\/nav>/)?.[0] || ''
+  expect(rail.includes('class="p open"') && rail.includes('>Library<') && rail.includes('>Outputs<') && !rail.includes('Notebook'), 'the rail of a part')
 })
 await step('parts: a member added to a part\'s project still cannot see it, open it or send to it, by its address or a direct POST', async () => {
   const s = await O.get(`${partAt.coding}/settings`)
