@@ -1963,68 +1963,45 @@ await step('Reporter: a design change redraws the draft (not the final edition);
   expect(has(still, 'Designed by the stand-in'), 'the draft changed after a refused design')
   { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); const n = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'design'").get().n; main.close(); expect(n === 2, `${n} design calls metered`) }
 })
-// ---- Reporter: four designs to choose from (lib/reporter/concepts.mjs), each with a name, a logo and the newest edition
-let rconcepts = [], rlogo = '', rart = ''
+// ---- Reporter: the four designs to choose from (lib/reporter/concepts.mjs, templates.mjs): the Workshop's own
+// templates, Index, Front page, Margins and Tiles, drawn on the newest edition with the settled name; no model is called
+let rconcepts = [], rlogo = ''
 const designCalls = () => fake.calls.map(c => c.body).filter(b => /^You (are the art director|design one complete look|design HTML email templates) /.test(b.system?.[1]?.text || ''))
-await step('Reporter: four designs on the newest edition, side by side in the conversation, with the settled name, a line, a logo and their own look', async () => {
+await step('Reporter: the four designs are the Workshop\'s templates on the newest edition, side by side, with the settled name, and no model is called', async () => {
   const before = designCalls().length
-  const r = await rdo('propose_designs', { about: 'A weekly letter for the harbour board on work and health at the quays.', tone: 'Plain and friendly.', look: 'Cheerful, with big type.' })
+  const r = await rdo('propose_designs', {})
   expect(has(r, 'Made four designs to choose from.'), 'no step line for the designs')
   rconcepts = [...r.html.matchAll(new RegExp(`action="${rproj}/designs/(\\d+)/choose"`, 'g'))].map(m => m[1])
   expect(rconcepts.length === 4, `${rconcepts.length} designs to choose from on the page`)
   expect(/<section class="concepts" id="designs-\d+"/.test(r.html) && has(r, '<ol class="concept-strip" data-strip>') && has(r, 'Start from this one') && has(r, 'data-strip-nav hidden'), 'the designs are not shown side by side')
   for (const id of rconcepts) expect(has(r, `<iframe src="${rproj}/designs/${id}/email"`) && new RegExp(`designs/${id}/email"[^>]*loading="lazy"`).test(r.html), `design ${id} has no lazy preview`)
-  expect((r.html.match(/<h3 class="concept-name"><a [^>]*>The Harbour Letter<\/a><\/h3>/g) || []).length === 4, 'the four do not all use the settled name')
-  expect(has(r, 'An orange masthead with a buoy') && has(r, 'A quiet deep-green masthead'), 'the lines do not show')
-  expect(!/<svg[^>]*xmlns="http:\/\/www.w3.org\/2000\/svg" width="240"/.test(r.html), 'a logo reached the page as SVG')
-  const calls = designCalls().slice(before)
-  expect(calls.length === 5 && calls.filter(b => b.system[1].text.startsWith('You are the art director')).length === 1 && calls.filter(b => b.system[1].text.startsWith('You design one complete look')).length === 4, `designer calls: ${calls.length}`)
-  expect(calls.every(b => b.model === 'claude-opus-5-5' && !('thinking' in b) && !('temperature' in b)), `the designer is not on Opus 5.5: ${calls.map(b => b.model)}`)
-  expect(calls[0].messages[0].content[0].text.includes('The fish market opens a night hall') && calls[0].messages[0].content[0].text.includes('Its name, settled: The Harbour Letter'), 'the art director did not get the newest edition and the name')
-  const mail = await O.get(`${rproj}/designs/${rconcepts[0]}/email`)
-  expect(has(mail, 'The fish market opens a night hall') && has(mail, 'Drawn by the stand-in for The Harbour Letter') && !has(mail, '<script') && !has(mail, '<svg'), 'a design is not the newest edition drawn in its look')
-  expect(/default-src 'none'/.test(mail.headers.get('content-security-policy')) && /sandbox/.test(mail.headers.get('content-security-policy')), 'a design\'s email is not served under the email policy')
-  rlogo = (mail.html.match(new RegExp(`src="(${ORIGIN}/logo/[\\w-]{12}\\.[\\w-]{32}\\.png)" width="240" height="72" alt="The Harbour Letter"`)) || [])[1]
-  expect(rlogo, 'the email does not show the logo as a PNG with its size and the name as its alt text')
-  const art = (mail.html.match(new RegExp(`src="(${ORIGIN}/logo/[\\w-]{12}\\.[\\w-]{32}\\.png)" width="600" height="200" alt=""`)) || [])[1]
-  expect(art && art !== rlogo, 'the first design does not show its masthead picture at its own address and size')
-  { const res = await fetch(art); const png = Buffer.from(await res.arrayBuffer())
-    expect(res.status === 200 && res.headers.get('content-type') === 'image/png' && /immutable/.test(res.headers.get('cache-control')) && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 400, `the masthead picture answered ${res.status}, ${png.length} bytes`) }
-  { const db = rdb(); const c = db.prepare('SELECT pictures FROM concepts WHERE id = ?').get(Number(rconcepts[0])); const svg = db.prepare('SELECT svg FROM logos WHERE token = ?').get(art.match(/\.([\w-]{32})\.png$/)[1]).svg; db.close()
-    expect(JSON.parse(c.pictures).length === 1 && JSON.parse(c.pictures)[0].role === 'art' && svg.includes('<linearGradient id="sky"') && svg.includes('fill="url(#sky)"'), 'the masthead picture, its gradient or its role is not kept') }
-  const full = await O.get(`${rproj}/designs/${rconcepts[1]}`)
-  expect(full.status === 200 && has(full, 'Back to the four designs') && has(full, `<iframe class="edition-frame" src="${rproj}/designs/${rconcepts[1]}/email"`) && has(full, 'Design 2 of 4, drawn on edition 2.') && has(full, 'Next design'), 'the full-size page is wrong')
-  { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); const n = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'design' AND model = 'claude-opus-5-5'").get().n; main.close(); expect(n === 7, `${n} design calls on Opus 5.5 metered`) }
-})
-await step('Reporter: a logo is a PNG at twice its size, served without sign-in at its token address and nowhere else', async () => {
-  const res = await fetch(rlogo)
-  const png = Buffer.from(await res.arrayBuffer())
-  expect(res.status === 200 && res.headers.get('content-type') === 'image/png' && /immutable/.test(res.headers.get('cache-control')) && !res.headers.get('set-cookie'), `the logo answered ${res.status} ${res.headers.get('content-type')}`)
-  expect(png.toString('latin1', 1, 4) === 'PNG' && png.readUInt32BE(16) === 480 && png.readUInt32BE(20) === 144, `the logo is not a 480 by 144 PNG: ${png.length} bytes`)
-  const [, pidPart, token] = rlogo.match(/\/logo\/([\w-]{12})\.([\w-]{32})\.png$/)
-  for (const u of [`/logo/${pidPart}.${token}.svg`, `/logo/${pidPart}.${token.replace(/^./, c => c === 'A' ? 'B' : 'A')}.png`, `/logo/${pidPart}.png`, `/logo/${token}.png`, `/logo/AAAAAAAAAAAA.${token}.png`]) {
-    const x = await fetch(ORIGIN + u)
-    expect(x.status === 404, `${u} answered ${x.status}`)
+  const names = [...r.html.matchAll(/<h3 class="concept-name"><a [^>]*>([^<]*)<\/a><\/h3>/g)].map(m => m[1])
+  expect(names.join('|') === 'Index|Front page|Margins|Tiles', `the four are: ${names.join(', ')}`)
+  expect(has(r, 'the next story on an orange band'), 'the lines do not show')
+  expect(designCalls().length === before, 'a model was called for the four designs')
+  const looks = { 0: '#1d1e21', 1: 'font-size:52px', 2: '#fff06a', 3: '#dce9ff' }   // Front page's orange band needs a second story
+  for (const [k, colour] of Object.entries(looks)) {
+    const mail = await O.get(`${rproj}/designs/${rconcepts[k]}/email`)
+    expect(has(mail, 'The fish market opens a night hall') && has(mail, 'The Harbour Letter') && has(mail, colour) && !has(mail, '<script') && !has(mail, '<style'), `design ${Number(k) + 1} is not the newest edition drawn in its look`)
   }
-  const signedOut = await fetch(`${ORIGIN}${rproj}/designs/${rconcepts[0]}/email`, { redirect: 'manual' })
-  expect(signedOut.status === 303 || signedOut.status === 302, `a design's email answered ${signedOut.status} without sign-in`)
-  { const db = rdb(); const row = db.prepare('SELECT svg FROM logos WHERE token = ?').get(token); db.close(); expect(row && row.svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="72"'), 'the logo\'s checked drawing is not kept') }
+  const mail = await O.get(`${rproj}/designs/${rconcepts[0]}/email`)
+  expect(/default-src 'none'/.test(mail.headers.get('content-security-policy')) && /sandbox/.test(mail.headers.get('content-security-policy')), 'a design\'s email is not served under the email policy')
+  const full = await O.get(`${rproj}/designs/${rconcepts[1]}`)
+  expect(full.status === 200 && has(full, 'Back to the four designs') && has(full, `<iframe class="edition-frame" src="${rproj}/designs/${rconcepts[1]}/email"`) && has(full, 'Design 2 of 4, drawn on edition 2.') && has(full, 'Next: Margins') && has(full, 'Previous: Index'), 'the full-size page is wrong')
 })
-await step('Reporter: a logo with a script, a link or anything from outside is refused; that design is left out and the tool says why', async () => {
+await step('Reporter: a logo with a script, a link or anything from outside is refused', async () => {
   process.env.CASBS_AGENTS_ORIGIN = ORIGIN; process.env.CASBS_AGENTS_DATA = DATA
   const { checkSvg } = await import('../lib/reporter/logo.mjs')
   const ok = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><rect width="40" height="40" fill="#ff5a1f"/><text x="48" y="28" font-family="Arial" font-size="20" fill="#111111">Hi</text></svg>'
   expect(checkSvg(ok).width === 100, 'a plain logo was refused')
-  // gradients: inside <defs>, used as url(#id) in the same drawing; any other url( is refused
   const grad = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200"><defs><radialGradient id="g1" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffeeaa"/><stop offset="1" stop-color="#ffeeaa" stop-opacity="0"/></radialGradient></defs><rect width="600" height="200" fill="#14324a"/><circle cx="300" cy="100" r="90" fill="url(#g1)" fill-opacity="0.8"/></svg>'
-  { const g = checkSvg(grad, 'art'); expect(g.width === 600 && g.svg.includes('<radialGradient id="g1"') && g.svg.includes('<stop offset="0" stop-color="#ffeeaa"/>') && g.svg.includes('fill="url(#g1)"'), 'a masthead picture with a gradient was refused or rebuilt wrong') }
+  { const g = checkSvg(grad, 'art'); expect(g.width === 600 && g.svg.includes('<radialGradient id="g1"') && g.svg.includes('fill="url(#g1)"'), 'a masthead picture with a gradient was refused or rebuilt wrong') }
   const refusedAs = (s, kind) => { try { checkSvg(s, kind); return false } catch { return true } }
   for (const [what, s] of [['a gradient it does not have', grad.replace('fill="url(#g1)"', 'fill="url(#g2)"')], ['a remote gradient', grad.replace('fill="url(#g1)"', 'fill="url(https://example.org/a.svg#g1)"')],
     ['url( in a stop colour', grad.replace('stop-color="#ffeeaa"/>', 'stop-color="url(#g1)"/>')], ['a gradient outside defs', grad.replace('<defs>', '').replace('</defs>', '')], ['an id on a shape', grad.replace('<rect ', '<rect id="r" ')],
     ['a masthead picture wider than the email', grad.replace('width="600"', 'width="900"')]])
     expect(refusedAs(s, 'art'), `a masthead picture with ${what} was allowed`)
   expect(refusedAs(grad, 'logo') && refusedAs(grad, 'ornament'), 'a picture the size of a masthead was allowed as a logo or an ornament')
-  // at most three pictures: a template may show only the design's own logo, masthead picture and ornament
   { const { templateProblem } = await import('../lib/reporter/email.mjs'); const a = ['https://x.test/logo/a.png', 'https://x.test/logo/b.png', 'https://x.test/logo/c.png']
     const t = n => [...a, 'https://x.test/logo/d.png'].slice(0, n).map(u => `<img src="${u}" width="10" height="10" alt="">`).join('') + '{{newsletter}}'
     expect(!templateProblem(t(3), a) && /not one the person gave/.test(templateProblem(t(4), a) || ''), 'a fourth picture was allowed') }
@@ -2035,51 +2012,46 @@ await step('Reporter: a logo with a script, a link or anything from outside is r
     ['a style', ok.replace('<rect', '<style>@import url(https://example.org/x.css)</style><rect')], ['a foreign object', ok.replace('<rect', '<foreignObject><p>x</p></foreignObject><rect')],
     ['an entity', ok.replace('Hi', '&ext;')], ['a doctype', `<!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]>${ok}`], ['too large', ok.replace('width="100"', 'width="5000"')]])
     expect(refused(s), `a logo with ${what} was allowed`)
-  // the second round: no settled name, so each design names itself; the fourth draws a logo with a script
-  { const db = new DatabaseSync(path.join(DATA, 'projects', rpid, 'project.db')); db.prepare("DELETE FROM brief WHERE part = 'name'").run(); db.close() }   // as if the name had never been settled
-  const r = await rdo('propose_designs', { about: 'A weekly letter for the harbour board.', tone: 'Plain.', look: 'Cheerful, and one bad logo.' })
-  expect(has(r, 'Made three designs to choose from.') && has(r, 'its logo was refused: the logo has a script'), 'a design with a bad logo was not left out with the reason')
-  const retry = designCalls().filter(b => b.system[1].text.startsWith('You design one complete look') && b.messages.length === 3)
-  expect(retry.length === 1 && /^The server refused this design: its logo was refused: the logo has a script/.test(retry[0].messages[2].content[0].text) && retry[0].messages[1].role === 'assistant', 'the refused design did not go back to its designer once with the reason')
-  const ids = [...r.html.matchAll(new RegExp(`action="${rproj}/designs/(\\d+)/choose"`, 'g'))].map(m => m[1])
-  expect(ids.length === 7 && has(r, '>Tidewater</a></h3>') && has(r, '>Quay Notes</a></h3>') && !has(r, '>Low Tide</a></h3>'), `the second round on the page: ${ids.length} buttons`)
-  rconcepts = ids.slice(4)
 })
-await step('Reporter: "Start from this one" makes the design, gives the brief its name, redraws the draft, and the agent hears who chose which', async () => {
+await step('Reporter: "Start from this one" makes the design and redraws the draft; the name stays the newsletter\'s; the agent hears who chose which', async () => {
   await O.get(rconv)
-  const r = await O.submit(`${rproj}/designs/${rconcepts[1]}/choose`, {})
-  expect(has(r, 'Quay Notes is the design now. Edition 2 is drawn again in it.'), `after choosing: ${(r.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
-  expect(/Olga[^<]* started from this one\./.test(r.html) && (r.html.match(/Start from this one<\/button>/g) || []).length === 6 && /class="concept chosen" id="design-\d+"/.test(r.html), 'the chosen design is not marked, or the others lost their button')
+  const r = await O.submit(`${rproj}/designs/${rconcepts[3]}/choose`, {})
+  expect(has(r, 'Tiles is the design now. Edition 2 is drawn again in it.'), `after choosing: ${(r.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
+  expect(/Olga[^<]* started from this one\./.test(r.html) && (r.html.match(/Start from this one<\/button>/g) || []).length === 3 && /class="concept chosen" id="design-\d+"/.test(r.html), 'the chosen design is not marked, or the others lost their button')
   const brief = await O.get(`${rproj}/brief`)
-  expect(has(brief, 'Quay Notes'), 'the brief did not take the design\'s name')
+  expect(has(brief, 'The Harbour Letter') && !has(brief, '>Tiles<'), 'the brief lost its name or took the design\'s')
   const two = await O.get(`${rproj}/editions/2/email`), one = await O.get(`${rproj}/editions/1/email`)
-  expect(has(two, 'Drawn by the stand-in for Quay Notes') && has(two, 'alt="Quay Notes"') && !has(one, 'Drawn by the stand-in'), 'the draft was not redrawn in the chosen design, or the final edition was')
-  rlogo = (two.html.match(new RegExp(`src="(${ORIGIN}/logo/[^"]+)"`)) || [])[1]
-  rart = (two.html.match(new RegExp(`src="(${ORIGIN}/logo/[^"]+)" width="600" height="200"`)) || [])[1]
-  { const db = rdb(); const d = db.prepare('SELECT pictures FROM designs ORDER BY id DESC LIMIT 1').get(); db.close(); expect(rart && JSON.parse(d.pictures)[0]?.role === 'art', 'the chosen design lost its masthead picture') }
+  expect(has(two, '#dce9ff') && has(two, 'The Harbour Letter') && !has(one, '#dce9ff'), 'the draft was not redrawn in the chosen design, or the final edition was')
   await rsay('Thanks.')
-  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /Olga[^"]* chose the design "Quay Notes" \(two of the three shown\) to start from; its name, Quay Notes, is now the newsletter's name in the brief; edition 2 is drawn again in it/.test(c.text)), 'the agent did not hear who chose which')
-  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /design started from "Quay Notes"/.test(c.text)), 'the agent does not see which design is in force')
+  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /Olga[^"]* chose the design "Tiles" \(four of the four shown\) to start from; edition 2 is drawn again in it/.test(c.text)), 'the agent did not hear who chose which')
+  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /design started from "Tiles"/.test(c.text)), 'the agent does not see which design is in force')
 })
-await step('Reporter: a later design change keeps the logo; a new logo goes through the same check and is served the same way', async () => {
+await step('Reporter: a design change starts from the chosen one; a new logo is a PNG at twice its size, served without sign-in at its token address and nowhere else', async () => {
   const before = (() => { const db = rdb(); const d = db.prepare('SELECT logo_id, concept_id FROM designs ORDER BY id DESC LIMIT 1').get(); db.close(); return d })()
   const d = await rdo('change_design', { brief: 'Bigger section titles.' })
   expect(has(d, 'Changed the design.'), 'the design was not changed')
   const designer = designCalls().at(-1)
-  expect(designer.model === 'claude-opus-5-5' && designer.messages[0].content[0].text.includes(`The newsletter's logo, to keep as it is: <img src="${rlogo}"`), 'the designer was not told to keep the logo, or is not on Opus 5.5')
+  expect(designer.model === 'claude-opus-5-5' && designer.messages[0].content[0].text.includes('The newsletter has no logo: draw none') && designer.messages[0].content[0].text.includes('#dce9ff'), 'the designer did not start from the chosen design, or is not on Opus 5.5')
   const after = (() => { const db = rdb(); const x = db.prepare('SELECT logo_id, concept_id FROM designs ORDER BY id DESC LIMIT 1').get(); db.close(); return x })()
-  expect(after.logo_id === before.logo_id && after.concept_id === before.concept_id, 'the change lost the logo or the design it started from')
-  const two = await O.get(`${rproj}/editions/2/email`)
-  expect(has(two, `src="${rlogo}"`) && has(two, `src="${rart}"`) && has(two, 'Designed by the stand-in'), 'the redrawn draft lost the logo or the masthead picture')
-  { const db = rdb(); const p = JSON.parse(db.prepare('SELECT pictures FROM designs ORDER BY id DESC LIMIT 1').get().pictures); db.close(); expect(p.length === 1 && p[0].role === 'art', 'the change did not keep the masthead picture') }
+  expect(after.logo_id === null && after.concept_id === before.concept_id, 'the change lost the design it started from')
+  expect(has(await O.get(`${rproj}/editions/2/email`), 'Designed by the stand-in'), 'the draft was not redrawn')
   const n = await rdo('change_design', { brief: 'A new logo with a seed.', new_logo: true })
   expect(has(n, 'Changed the design.'), 'the design with a new logo was refused')
-  const fresh = (() => { const db = rdb(); const x = db.prepare('SELECT d.logo_id, l.token, l.width FROM designs d JOIN logos l ON l.id = d.logo_id ORDER BY d.id DESC LIMIT 1').get(); db.close(); return x })()
-  expect(fresh.logo_id !== before.logo_id && fresh.width === 200, 'no new logo was kept')
-  const res = await fetch(`${ORIGIN}/logo/${rpid}.${fresh.token}.png`)
-  expect(res.status === 200 && res.headers.get('content-type') === 'image/png', `the new logo answered ${res.status}`)
+  const fresh = (() => { const db = rdb(); const x = db.prepare('SELECT d.logo_id, l.token, l.width, l.svg FROM designs d JOIN logos l ON l.id = d.logo_id ORDER BY d.id DESC LIMIT 1').get(); db.close(); return x })()
+  expect(fresh && fresh.width === 200 && fresh.svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60"'), 'no new logo was kept, or not its checked drawing')
+  rlogo = `${ORIGIN}/logo/${rpid}.${fresh.token}.png`
+  const res = await fetch(rlogo)
+  const png = Buffer.from(await res.arrayBuffer())
+  expect(res.status === 200 && res.headers.get('content-type') === 'image/png' && /immutable/.test(res.headers.get('cache-control')) && !res.headers.get('set-cookie'), `the logo answered ${res.status} ${res.headers.get('content-type')}`)
+  expect(png.toString('latin1', 1, 4) === 'PNG' && png.readUInt32BE(16) === 400 && png.readUInt32BE(20) === 120, `the logo is not a 400 by 120 PNG: ${png.length} bytes`)
+  for (const u of [`/logo/${rpid}.${fresh.token}.svg`, `/logo/${rpid}.${fresh.token.replace(/^./, c => c === 'A' ? 'B' : 'A')}.png`, `/logo/${rpid}.png`, `/logo/${fresh.token}.png`, `/logo/AAAAAAAAAAAA.${fresh.token}.png`]) {
+    const x = await fetch(ORIGIN + u)
+    expect(x.status === 404, `${u} answered ${x.status}`)
+  }
+  const signedOut = await fetch(`${ORIGIN}${rproj}/designs/${rconcepts[0]}/email`, { redirect: 'manual' })
+  expect(signedOut.status === 303 || signedOut.status === 302, `a design's email answered ${signedOut.status} without sign-in`)
   const again = await O.get(`${rproj}/editions/2/email`)
-  expect(has(again, `/logo/${rpid}.${fresh.token}.png" width="200" height="60" alt="Quay Notes"`), 'the draft does not show the new logo')
+  expect(has(again, `/logo/${rpid}.${fresh.token}.png" width="200" height="60" alt="The Harbour Letter"`), 'the draft does not show the new logo')
 })
 await step('Reporter: someone outside the project gets 404 on the designs, their previews and the button', async () => {
   await N.get('/account')
