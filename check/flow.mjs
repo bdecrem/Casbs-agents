@@ -1506,7 +1506,7 @@ await step('Reviewer: fetching the cited papers through Fideaux, then the citing
   expect(linkOk('[3-5]', { label: '4' }) && linkOk('[3, 7]', { label: '7' }) && !linkOk('[3, 7]', { label: '5' }), 'numeric markers')
   expect(linkOk('(Hope, 1901)', hope) && linkOk('Hope et al. (1901)', hope) && !linkOk('(Hope, 1902)', hope) && !linkOk('(Smith, 2001)', hope), 'author-year markers')
   const page = await M.get(rv)
-  expect(has(page, 'Fetch the cited papers') && has(page, 'keeps a file only if'), 'the page does not offer the fetch')
+  expect(has(page, 'Fetch the cited papers') && has(page, 'A file is kept only when'), 'the page does not offer the fetch')
   const go = await M.submit(`${rv}/fetch`, {})
   expect(go.status === 200 && has(go, 'Fetching the cited papers'), `fetch not started: ${go.status}`)
   await waitFor(M, rv, /1 of 1 cited paper/)

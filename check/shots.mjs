@@ -240,6 +240,31 @@ for (const width of [1440, 390]) {
   }
   await look('house')
 
+  // Reviewer: one paper, its four steps, the result (made-up paper; the stand-in model answers each step)
+  await a.goto(ORIGIN + '/new')
+  await a.check('input[name="type"][value="reviewer"]', { force: true })
+  await a.fill('[name="name"]', 'Quay review')
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Start project")')])
+  const vbase = new URL(a.url()).pathname
+  await shot(a, `90-reviewer-new${w}`)
+  const vdir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-review-'))
+  fs.writeFileSync(path.join(vdir, 'quay.pdf'), tinyPdf([['Ships and wages on the quay', 'Ships sail at dawn [1]. Wages rose (Hope, 1901).'], ['The tide sets the hours of work.'],
+    ['References', '[1] A. Hope (1901). Ships of the harbour. Harbour Notes 3, 10-20.']]))
+  await a.setInputFiles('#f-files', path.join(vdir, 'quay.pdf'))
+  await Promise.all([a.waitForURL(u => !u.search.includes('upload'), { waitUntil: 'load' }), a.click('button:has-text("Upload the paper")')])
+  const step = async (button, until) => {
+    await a.goto(ORIGIN + vbase)
+    await Promise.all([a.waitForLoadState('load'), a.click(`button:has-text("${button}")`)])
+    for (let i = 0; i < 80 && !(await a.content()).includes(until); i++) { await new Promise(r => setTimeout(r, 500)); await a.goto(ORIGIN + vbase) }
+  }
+  await shot(a, `91-reviewer-paper${w}`, vbase)
+  await step('List its references', 'List the references again')
+  await shot(a, `92-reviewer-references${w}`, vbase)
+  await step('Find the citing sentences', 'Find the citing sentences again')
+  await step('Check each citation', 'Check each citation again')
+  await shot(a, `93-reviewer-result${w}`, vbase)
+  await shot(a, `94-reviewer-job${w}`, `${vbase}/jobs/1`)
+
   // Reporter: a newsletter from the first words to a designed edition
   await a.goto(ORIGIN + '/new')
   await a.check('input[name="type"][value="reporter"]', { force: true })
