@@ -16,7 +16,7 @@ case "$P" in
        EXTRA="<key>installerSigningCertificate</key><string>$INSTALLER</string>" ;;
   *) echo "ios or mac" >&2; exit 2 ;;
 esac
-[ -z "$(git status --porcelain .)" ] || { echo "commit apps/workshop first" >&2; exit 1; }
+[ -z "$(git status --porcelain -uno .)" ] || { echo "commit apps/workshop first" >&2; exit 1; }
 BUILD=$(sed -n 's/^ *CURRENT_PROJECT_VERSION: *"\([0-9]*\)".*/\1/p' project.yml)
 OUT=$(mktemp -d "${TMPDIR:-/tmp}/workshop-ship.XXXXXX"); trap 'rm -rf "$OUT"/*.xcarchive "$OUT"/export' EXIT
 xcodegen generate -q
