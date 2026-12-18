@@ -60,10 +60,10 @@ shot() { xcrun simctl io "$U" screenshot "$OUT/$1.png" >/dev/null 2>&1; }
 # the colour of one point of a picture, as rrggbb (x y in pixels)
 pixel() { ffmpeg -loglevel error -i "$OUT/$1.png" -vf "crop=1:1:$2:$3" -frames:v 1 -f rawvideo -pix_fmt rgb24 - | xxd -p; }
 # how red that point is, 0 to 255. On a 1206-pixel-wide screenshot in Night: the page is 11, the opening's wall above
-# the house 58 (at 600, 300), the selected first row of the list 36 (at 900, 470)
+# the house 58 (at 600, 300), the copper new-project button at the bottom of the list 243 (at 1030, 2400)
 red() { echo $((16#$(pixel "$1" "$2" "$3" | cut -c1-2))); }
 opening_gone() { [ "$(red "$1" 600 300)" -lt 30 ]; }
-list_there() { local r; r=$(red "$1" 900 470); [ "$r" -gt 25 ] && [ "$r" -lt 50 ]; }
+list_there() { [ "$(red "$1" 1030 2400)" -gt 200 ]; }
 # the app has stored the site's answer (it is signed in and has its list)
 remembered() { xcrun simctl spawn "$U" defaults read "$P" me.cache >/dev/null 2>&1; }
 alive() {

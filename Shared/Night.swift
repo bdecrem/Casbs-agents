@@ -120,32 +120,25 @@ struct DipStyle: ButtonStyle {
 ///   0.70-1.20  the book on the desk, #3a1806 to #ee9459
 ///   1.00-1.45  "Workshop" fades in, rising 8
 ///   1.45-1.85  a hold to read it
-///   1.85-2.45  the scene shrinks into the header's mark, the brown fades to the look's page (1.90-2.40), the word goes
-///   2.20-      the rows rise, 14 points, 0.40 s each, 0.07 apart (the first six; below that with the sixth)
-///   2.25-2.60  the header's word slides in beside the mark
-///   2.30-2.75  the bar at the bottom slides up 16
-/// With three projects the list is in place at 2.74 s, with six or more at 2.95. Every value is a function of the time,
-/// so a frame at any time can be drawn (WorkshopOpeningAt, WorkshopOpeningFrames).
+///   1.85-2.45  the scene shrinks onto the header's mark while the brown fades to the list under it (1.90-2.40), the
+///              word goes
+/// The opening is a picture over the app and nothing more (Bart, Dec 18: the app froze on a restart, twice, after two
+/// fixes): it knows the time and where the mark is, it never waits for the app, the app never waits for it, and nothing
+/// in the app is drawn in step with it. Every value is a function of the time, so a frame at any time can be drawn
+/// (WorkshopOpeningAt).
 enum Opening {
   static let glass = (0.20, 0.85), book = (0.70, 1.20), word = (1.00, 1.45), wordOut = (1.85, 2.10)
   static let hold = 1.85
-  /// how long the scene waits at its hold for the list before it fades away over whatever is there
-  static let patience = 2.0
   static let shrink = (1.85, 2.45), backdrop = (1.90, 2.40)
-  static let title = (2.25, 2.60), bar = (2.30, 2.75)
-  static let rowsStart = 2.20, rowGap = 0.07, rowRise = 0.40, rowCap = 6
-  static let end = rowsStart + Double(rowCap - 1) * rowGap + rowRise
+  /// when the scene is on the mark and the layer goes
+  static let over = 2.50
+  /// the header's mark on the screen (ProjectList.header): 32 square, 22 from the left, 12 under the safe area's top
+  static func mark(top: CGFloat) -> CGRect { CGRect(x: 22, y: top + 12, width: 32, height: 32) }
 
   /// a light coming on at t: eased in and out, so it is seen to start, grow and settle
   static func lit(_ t: Double, _ r: (Double, Double)) -> Double { Motion.inOut((t - r.0) / (r.1 - r.0)) }
   /// how far a step has gone at t, on the curve
   static func p(_ t: Double, _ r: (Double, Double)) -> Double { Motion.ease((t - r.0) / (r.1 - r.0)) }
-  /// a row's rise (0 to 1) at t
-  static func row(_ i: Int, _ t: Double) -> Double {
-    let s = rowsStart + Double(min(i, rowCap - 1)) * rowGap
-    return Motion.ease((t - s) / rowRise)
-  }
-
   /// where the scene is at the start, in a screen of this size: the mockup's 300-point square, centred across, its middle
   /// 82 above the screen's (190 of 844 from the top, the middle at 340); the word's middle 151.5 below it
   static func startRect(_ screen: CGSize) -> CGRect {
@@ -157,35 +150,6 @@ enum Opening {
 
   static let brown = RGB(0x3a1806), ground = RGB(0x2a1104)
   static let glassFrom = RGB(0x5c2a0f), glassTo = RGB(0xfdebdb), bookFrom = RGB(0x3a1806), bookTo = RGB(0xee9459)
-}
-
-/// The opening's clock. The scene over the app and the projects' list each read it inside their own TimelineView, so
-/// only those two are drawn again every frame: never the app's whole content, and never the open project beside the
-/// list (build 6 pushed the time down as an environment value from one TimelineView round everything; Bart, Dec 18:
-/// "App freezes on launch for me").
-@MainActor @Observable
-final class OpeningClock {
-  /// the opening is on: the list follows the clock (false: the list is simply there)
-  var running: Bool
-  var started = Date()
-  /// when the list was there and the scene left its hold for the mark
-  var resumed: Date?
-  /// pictures: the opening held at this time
-  var frozen: Double?
-  init(running: Bool, frozen: Double? = nil) { self.running = running; self.frozen = frozen }
-
-  /// seconds since the first frame; it stops at the hold until `resumed`
-  func time(_ now: Date) -> Double {
-    if let frozen { return frozen }
-    if let resumed { return Opening.hold + now.timeIntervalSince(resumed) }
-    return min(now.timeIntervalSince(started), Opening.hold)
-  }
-}
-
-/// where the header's mark is on the screen, for the scene to land on
-struct MarkFrameKey: PreferenceKey {
-  static let defaultValue: CGRect = .zero
-  static func reduce(value: inout CGRect, nextValue: () -> CGRect) { let n = nextValue(); if n != .zero { value = n } }
 }
 
 /// The opening's own layer, over the list: the page in the icon's brown with its darker ground, the scene, the word.

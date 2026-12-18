@@ -101,54 +101,35 @@ struct ProjectList: View {
   // The list is laid out in its own width: with a project resting at the right, 43 less (PhoneShell).
   static let rowHeight: CGFloat = 56, margin: CGFloat = 22, rowInset: CGFloat = 12, control: CGFloat = 54
   @FocusState private var searching: Bool
-  @Environment(OpeningClock.self) private var clock: OpeningClock?
 
   var body: some View {
-    // the list follows the opening frame by frame on its own timeline, which stands still once the opening is over
-    TimelineView(.animation(paused: !(clock?.running ?? false))) { ctx in
-      listBody(clock.flatMap { $0.running ? $0.time(ctx.date) : nil })
-    }
-  }
-
-  func listBody(_ opening: Double?) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      header(opening)
+      header
         .padding(.leading, Self.margin).padding(.top, 12)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
           if app.projects.isEmpty { quiet("You have no projects yet.") }
           else if shown.isEmpty { quiet("No project has that in its name.") }
-          ForEach(Array(shown.enumerated()), id: \.element.id) { n, p in
-            let rise = opening.map { Opening.row(n, $0) } ?? 1
+          ForEach(shown) { p in
             Button { openProject(p.path) } label: { phoneRow(p) }
               .buttonStyle(.plain)
               .accessibilityAddTraits(p.path == current ? .isSelected : [])
-              .opacity(rise)
-              .offset(y: 14 * (1 - rise))
           }
         }
         .padding(.horizontal, Self.rowInset)
         .padding(.top, 24).padding(.bottom, 12)
       }
       .scrollDismissesKeyboard(.immediately)
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        let up = opening.map { Opening.p($0, Opening.bar) } ?? 1
-        bottomBar.opacity(up).offset(y: 16 * (1 - up))
-      }
+      .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
     }
     .refreshable { await app.load() }
   }
 
-  /// the mark and the name; the mark is where the opening's scene lands, so it shows only once it has
-  func header(_ opening: Double?) -> some View {
-    let landed = opening.map { $0 >= Opening.shrink.1 } ?? true
-    let word = opening.map { Opening.p($0, Opening.title) } ?? 1
-    return HStack(spacing: 11) {
+  /// the mark and the name; the opening's scene lands on the mark (Opening.mark has its place: keep the two the same)
+  var header: some View {
+    HStack(spacing: 11) {
       WorkshopMark(size: 32)
-        .opacity(landed ? 1 : 0)
-        .background(GeometryReader { g in Color.clear.preference(key: MarkFrameKey.self, value: g.frame(in: .global)) })
       Text("Workshop").font(WFont.sans(28, .semibold)).tracking(-0.42).foregroundStyle(look.head)
-        .opacity(word).offset(x: -8 * (1 - word))
     }
     .frame(height: 32)
     .accessibilityElement(children: .combine)

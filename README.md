@@ -80,25 +80,26 @@ in UserDefaults); after that the person's pick holds. If the server refuses `nig
 kept on the device only (`look.localOnly`) and the account's look is not applied over it. The site's default stays
 House.
 
-**The opening** (iPhone, cold start only, about 2.8 s; Bart, Dec 18: slow enough to watch the light come on): the
-icon's scene full size on #3a1806, dark for a beat, the glass lights over 0.65 s, the book lights, "Workshop" fades
-in, a 0.4 s hold, then the scene shrinks onto the header mark while the rows rise 0.07 s apart (first 6) and the
-bottom bar slides up. Every time is in `Opening` in `Night.swift`; the scene is
-vectors (`WorkshopScene`), a pure function of time, so any frame can be drawn. The hold waits for the list (the
-last `/api/me` is cached as `me.cache`, so the list is there at once). The launch screen is the opening's first
-frame: `Workshop -WorkshopLaunchImages <dir>` on the Mac renders `iOS/Assets.xcassets/LaunchScene.imageset`, rerun
-it after changing the scene. Reduce Motion: no opening, sway, breathing or rise; cross-fades instead of slides.
-All curves are `Motion.curve` (cubic-bezier .3,.7,.2,1).
+**The opening** (iPhone, cold start only, 2.5 s; Bart, Dec 18: slow enough to watch the light come on): the icon's
+scene full size on #3a1806, dark for a beat, the glass lights over 0.65 s, the book lights, "Workshop" fades in, a
+0.4 s hold, then the scene shrinks onto the header mark while the brown fades to the list under it. Every time is in
+`Opening` in `Night.swift`; the scene is vectors (`WorkshopScene`), a pure function of time. It is a picture over the
+app and nothing more (`OpeningOverlay` in `iOS/WorkshopPhoneApp.swift`): it never waits for the app, nothing in the
+app is drawn in step with it, it takes no touches, and it lands on a fixed place (`Opening.mark`, which must match
+`ProjectList.header`). The last `/api/me` is cached as `me.cache`, so the list is under it at once. The launch screen
+is the opening's first frame: `Workshop -WorkshopLaunchImages <dir>` on the Mac renders
+`iOS/Assets.xcassets/LaunchScene.imageset`, rerun it after changing the scene. Reduce Motion: no opening, sway or
+breathing; cross-fades instead of slides. All curves are `Motion.curve` (cubic-bezier .3,.7,.2,1).
 
 **The lamp**: an empty Researcher conversation shows the desk lamp (`DeskLamp`) at 44% of the screen height,
 swaying over 7 s, its beam and book breathing over 5.2 s; it lifts away on the first message. In other looks it
 takes that look's colours.
 
-Launch lands on the list. Reopening the last project is kept behind `PhoneRoot.reopenLastProject` (false).
+Launch lands on the list alone, with no project loaded beside it, exactly as after signing in. Reopening the last
+project is kept behind `PhoneRoot.reopenLastProject` (false).
 
 **Checking it without a server**: `-WorkshopDemo 1 -WorkshopBase http://localhost:1` answers `/api/*` from made-up
-data (`Shared/Demo.swift`). On the simulator: `-WorkshopNoOpening 1`, `-WorkshopOpeningAt <s>` (freeze one frame),
-`-WorkshopOpeningFrames 1` (writes every frame at 60/s to the app's `tmp/frames`), `-WorkshopOpen /bea/birds`
+data (`Shared/Demo.swift`). On the simulator: `-WorkshopNoOpening 1`, `-WorkshopOpeningAt <s>` (freeze one frame), `-WorkshopOpen /bea/birds`
 (the lamp), `-WorkshopOpen /bea/sleep` (designs), `-WorkshopSlide 0.5`. On the Mac, the same demo arguments with
 `-WorkshopSnapshot <dir>` draw every look.
 
@@ -142,9 +143,12 @@ is busy when it should sit still, or the opening or a blank page is on the scree
 `sheet.png` to look at. No upload without "launch check passed" on the commit being uploaded, and a look at the sheet.
 When a build changes what a phone stores (a new key, a moved default), add that state to the check's first case.
 
-The opening (Night.swift, `OpeningClock`; iOS/WorkshopPhoneApp.swift, `runOpening`) is a layer that takes no touches
-and always ends: keep it that way. Nothing that runs at launch may wait on the site without a time limit, and no
-`TimelineView` may wrap the app's content (only the scene and the list follow the clock).
+Builds 6 and 7 froze on Bart's phone on a restart (Dec 18) and never right after a fresh install and sign-in; no
+simulator showed it, with his own data or TestFlight's compiler, and the cause was not found. What a restart had and a
+sign-in did not was taken out in build 9: the list drawn frame by frame in step with the opening, the opening waiting
+for the list and reading where its mark was, and the last project loaded beside the list from the first frame. Do not
+bring any of those back without his phone at hand. Nothing that runs at launch may wait on the site without a time
+limit, and no `TimelineView` may wrap any of the app's content.
 
 ## The TestFlight archive is compiled by an older Xcode
 
