@@ -143,6 +143,20 @@ A third job for Fideaux, beside the paper search and the story search, usable fr
 
 Researcher's collecting still fetches the sources it proposes one by one and follows a listing page's links to files; this job takes long lists with an outcome row per address and follows nothing. In a Builder project the files would also go into its computer's folder; that waits for Builder.
 
+## Refreshing the FDA study
+
+*Built Dec 18, 2026.* Bart: "Bring over the FDA fetchers/loaders from hilma (apps/fda-study/ingest) and make them run through Fideaux, so a later refresh of the data (for example in February) runs from the Workshop project, with no separate script."
+
+A fourth job, only in a project whose library holds the FDA study (loaded once by `ops/import-fda-study.mjs`; the project's meta `fda_study_import`). A person asks the assistant to refresh or update the FDA data; the assistant starts it with `refresh_fda_study`. No proposal to approve: the sources are fixed, public and FDA's or the NLM's own.
+
+- **Steps** (one job item each, job kind `fdarefresh` on the web lane, accounts migration 17): FDA's yearly lists of novel approvals (from the latest drug's year to this one: new drugs added) and FDA's compilation since 1985 (`fda_approvals`, replaced whole when FDA's copy differs); drugs@FDA through openFDA's one download (each drug's application found by brand name and approval date as `ingest/fda.py` did; applications, submissions and document links); clinicaltrials.gov (a drug never searched gets the name search of `ingest/trials.py`; every other drug its own search again, the condition search of the 2026 drugs included, asking only for records changed since the last refresh); FDA's approval letters, labels and reviews the library does not have (`ingest/documents.py`: review packages' contents pages read while a drug has no reviews, at most once a week; PDFs read with `pdftotext -layout`); then worked out with no fetching: `boxed_at_approval` / `boxed_warning_about` from the labels (`ingest/boxed.py`) and the sheet `drug_trial_timing` (the study's view of the same name), made again.
+- **In place**: rows are found by their keys and added, changed or left alone; the drugs' search pages are rewritten with them. A second run in a row adds nothing and downloads nothing again: an address already in the library, or one FDA said it does not have (`document_fetches`, a sheet), is never asked again.
+- **Left as it is**: Robert's spreadsheet (`sheet_rows`) and the committee votes read by hand from it (`ac_*` on drugs). A new spreadsheet comes in as an upload. The 2026 loader's reading of each drug's condition was not ported: a new drug gets the name search, and its search is recorded in `trial_search`.
+- **No OCR**: a page without a text layer is stored empty and the document's note says how many.
+- **Politeness**: FDA's pages and files through the polite fetcher (robots, 3 s a site, a refusal stops the step); clinicaltrials.gov's API at one request every 1.3 s (its robots file names no API path for us; the API is meant for this use); openFDA's download is one 9 MB file.
+- **Limits**: `FDA_FILE_MB` (300 MB a file: some review packages are large), `FDA_MAX_FILES` and `FDA_TOTAL_MB` (the fetch list's 2,000 files and 2,000 MB a run), `FETCH_MAX_HOURS`. A step cut short says so and a second refresh carries on.
+- **Where**: `lib/research/fdastudy.mjs` (the job), `lib/research/sources/fda.mjs` and `lib/research/sources/clinicaltrials.mjs` (the two sources, usable by any job). The tool is offered through `fideaux.toolsFor(project)`, not in `TOOLS`, so no other project sees it. In checks, `CASBS_AGENTS_FDA_SOURCES_URL` points all three services at a stand-in.
+
 ## Open question
 
 - Should "Fideaux" become the name in the interface and the agent's vocabulary (so "have Fideaux get these" works in chat), or only in docs? That is for Luke and Bart.

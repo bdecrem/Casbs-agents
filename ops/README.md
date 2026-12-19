@@ -27,6 +27,10 @@
   2,782 documents, 202,643 pages, 10 sheets; the project file is about 2.2 GB, which every nightly backup copies
   and checks (6 kept copies on each drive, about 13 GB). Its Library page lists every document (900 KB of page) and
   library_overview lists the newest 300 (the sheets come first); keyword search stays under 0.1 s.
+  After that the data is refreshed from the project, with no script: a person asks the assistant to refresh the FDA
+  data, and a job brings in what FDA and clinicaltrials.gov have added (`docs/FIDEAUX.md`, "Refreshing the FDA
+  study"). The importer is needed again only for a new project; a project loaded before Dec 18 gets the list of what
+  FDA was asked for with `--continue`.
 - The FDA study's 2026 report spreadsheets (Dec 18, 2026), in a project the import filled:
   `node --no-warnings ops/fda-reports.mjs --owner <email> --name "FDA study"` (or `--project <handle>/<slug>`), with the
   server's settings. Makes "FDA novel drugs 2026" and "FDA novel drugs 2026, Robert's layout" as outputs from the
