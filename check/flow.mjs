@@ -262,6 +262,11 @@ const A = browser('a'), B = browser('b'), C = browser('c')
 const PW_A = 'correct horse battery', PW_B = 'second-person-pass', PW_C = 'third person pass'
 let teamUrl = '', inviteUrl = ''
 
+await step("the Workshop's two hard rules hold (check/rules.mjs)", async () => {
+  const r = spawnSync(process.execPath, ['--no-warnings', path.join(ROOT, 'check/rules.mjs'), '--root', ROOT], { encoding: 'utf8' })
+  expect(r.status === 0, `\n${r.stdout}${r.stderr}`)
+})
+
 await step('landing page answers, with the security headers', async () => {
   const r = await A.get('/')
   expect(r.status === 200, `status ${r.status}`)
