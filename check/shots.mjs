@@ -68,7 +68,10 @@ const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS
   CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50',
   CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'),
   CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup`, CASBS_AGENTS_MAIL_URL: `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`, CASBS_AGENTS_SENDGRID_KEY_FILE: path.join(DATA, 'sendgrid-key'),
-  CASBS_AGENTS_BOX: 'stand-in' }
+  CASBS_AGENTS_BOX: 'stand-in', CASBS_AGENTS_NETWORK_TICK_MS: '300' }
+// Builder's network switch: the sockets in a short folder (a socket's path is limited), News Check from the repo
+const BOXES = fs.mkdtempSync('/tmp/cas-')
+env.CASBS_AGENTS_BOXES_DIR = BOXES
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: 'ignore' })
 for (let i = 0; i < 50; i++) { try { if ((await fetch(`${ORIGIN}/health`)).ok) break } catch {} await new Promise(r => setTimeout(r, 100)) }
 
@@ -462,18 +465,20 @@ for (const width of [1440, 390]) {
   await shot(a, `9b-builder-runs${w}`, `${bbase}/runs`)
   await shot(a, `9c-builder-files${w}`, `${bbase}/files`)
   await shot(a, `9d-builder-file${w}`, `${bbase}/files/view?path=scripts%2Fscores.py`)
-  // News Check, a one-off made by the admin command in Margaret's account: a claim checked in the conversation, a story
-  // added by hand, Stories, one story with a review and her rating, Known knowledge with a brief, the settings' key
-  const made = execFileSync(process.execPath, ['--no-warnings', 'server.mjs', 'make-project', 'newscheck', `margaret.${tag}@example.edu`, 'Calm Filter'], { cwd: ROOT, env, encoding: 'utf8' })
-  const nbase = new URL(made.match(/at (http\S+)/)[1]).pathname
-  await a.goto(ORIGIN + nbase)
-  await shot(a, `9e-newscheck-empty${w}`)
-  await say('check The harbour crane lifts forty tons')
-  await say('check The moon over the quay is made of cheese')
-  await a.evaluate(() => window.scrollTo(0, 0))
-  await shot(a, `9f-newscheck-chat${w}`)
-  await say('brief on Harbour bridge')
-  await a.goto(`${ORIGIN}${nbase}/claims`)
+  // News Check, a Builder project's own app (apps/newscheck), installed by the admin command in Margaret's project: the
+  // switch in Settings, the site signed out and in, a story added by hand with a review and her rating, Known knowledge
+  // with a brief asked for, the extension's key
+  await a.goto(ORIGIN + '/new')
+  await a.check('input[name="type"][value="builder"]', { force: true })
+  await a.fill('[name="name"]', 'Calm Filter')
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Start project")')])
+  const nproj = new URL(a.url()).pathname.split('/').slice(0, 3).join('/')
+  await shot(a, `9e-network-off${w}`, `${nproj}/settings`)
+  const made = execFileSync(process.execPath, ['--no-warnings', 'server.mjs', 'install-app', nproj.slice(1), 'newscheck'], { cwd: ROOT, env, encoding: 'utf8' })
+  const nbase = new URL(made.match(/site is (http\S+)/)[1]).pathname.replace(/\/$/, '')
+  for (let t = Date.now(); (await fetch(ORIGIN + nbase + '/')).status !== 200; ) { if (Date.now() - t > 20000) throw new Error('News Check never started'); await a.waitForTimeout(300) }
+  await shot(a, `9f-network-on${w}`, `${nproj}/settings`)
+  await a.goto(`${ORIGIN}${nbase}/`)
   await a.click('.nc-add summary')
   await a.fill('[name="claim"]', 'Half of the quay was flooded on Monday')
   await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Check it")')])
@@ -484,14 +489,20 @@ for (const width of [1440, 390]) {
   await a.fill('[name="reason"]', 'The harbour office reports the north quay flooded, not half the quay.')
   await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Set the rating")')])
   await shot(a, `9g-newscheck-story${w}`)
-  await shot(a, `9h-newscheck-stories${w}`, `${nbase}/claims`)
-  await shot(a, `9i-newscheck-briefs${w}`, `${nbase}/briefs`)
+  await shot(a, `9h-newscheck-stories${w}`, `${nbase}/`)
+  await a.goto(`${ORIGIN}${nbase}/briefs`)
+  await a.fill('[name="topic"]', 'Harbour bridge')
+  await Promise.all([a.waitForLoadState('load'), a.click('form[action$="/briefs"] button[type="submit"]')])
+  for (let t = Date.now(); !/Harbour bridge<\/a>/.test(await a.content()) && Date.now() - t < 20000; ) { await a.waitForTimeout(300); await a.reload() }
+  await shot(a, `9i-newscheck-briefs${w}`)
   await a.click('.stories .story-title a')
   await a.waitForLoadState('load')
   await shot(a, `9j-newscheck-brief${w}`)
-  await a.goto(`${ORIGIN}${nbase}/settings`)
-  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Make a key")')])
+  await a.goto(`${ORIGIN}${nbase}/extension`)
+  await Promise.all([a.waitForLoadState('load'), a.click('form[action$="/extension/key"] button')])
   await shot(a, `9k-newscheck-key${w}`)
+  { const ctx = await a.context().browser().newContext({ viewport: a.viewportSize() }), anon = await ctx.newPage()
+    await shot(anon, `9l-newscheck-signed-out${w}`, `${nbase}/`); await ctx.close() }
   // the parts on their own (the site's owners only): the member's New project page has none; Margaret's lists them
   // under their own heading; one part's conversation
   await shot(b, `80-new-project-member${w}`, '/new')
@@ -533,5 +544,6 @@ site.close()
 mailbox.close()
 inkling.close()
 fs.rmSync(DATA, { recursive: true, force: true })
+fs.rmSync(BOXES, { recursive: true, force: true })
 console.log(`${shots.length} screenshots in ${OUT}`)
 if (wide.length) { console.error(`\nOn a phone these pages are wider than the screen:\n  ${wide.join('\n  ')}`); process.exit(1) }
