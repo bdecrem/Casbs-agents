@@ -43,17 +43,22 @@ mkdir -p "$WORK/_computers"
 for pid in $(sqlite3 "$DATA/casbs-agents.db" "SELECT public_id FROM projects WHERE type = 'builder'" </dev/null); do
   name="workshop-$(printf 'casbs-agents:%s' "$pid" | shasum -a 256 | cut -c1-16)"
   /usr/local/bin/container volume ls 2>/dev/null | awk 'NR>1 {print $1}' | grep -qx "$name" || continue
-  state="$(/usr/local/bin/container ls -a 2>/dev/null | awk -v n="$name" '$1 == n {print $5}')"
-  if [ "$state" = running ]; then
-    /usr/local/bin/container exec --user 1000:1000 "$name" tar -C /work --exclude ./lost+found -cf - . > "$WORK/_computers/$pid.tar" || echo "$STAMP could not copy the computer of $pid"
+  # with the network switch on, the computer that uses the disk is <name>-net (lib/builder/box.mjs)
+  running=""
+  for n in "$name" "$name-net"; do
+    [ "$(/usr/local/bin/container ls -a 2>/dev/null | awk -v n="$n" '$1 == n {print $5}')" = running ] && running="$n"
+  done
+  if [ -n "$running" ]; then
+    /usr/local/bin/container exec --user 1000:1000 "$running" tar -C /work --exclude ./lost+found -cf - . > "$WORK/_computers/$pid.tar" || echo "$STAMP could not copy the computer of $pid"
   else
-    /usr/local/bin/container run --rm --network none --no-dns --user 1000:1000 --entrypoint /bin/tar -v "$name:/work" workshop-box:1 -C /work --exclude ./lost+found -cf - . > "$WORK/_computers/$pid.tar" || echo "$STAMP could not copy the computer of $pid"
+    /usr/local/bin/container run --rm --network none --no-dns --user 1000:1000 --entrypoint /bin/tar -v "$name:/work" workshop-box:2 -C /work --exclude ./lost+found -cf - . > "$WORK/_computers/$pid.tar" || echo "$STAMP could not copy the computer of $pid"
   fi
 done
 mkdir -p "${DESTS[@]}"
 OUT="$DEST/casbs-agents-$STAMP.tar.age"
-# the live database files are left out (*.db): their checked copies are in _databases
-tar -cf - --exclude '*.db' --exclude '*.db-wal' --exclude '*.db-shm' -C "$DATA" . -C "$WORK" _databases _computers | age -r "$(cat "$PUB")" -o "$OUT.part"
+# the live database files are left out (*.db): their checked copies are in _databases; boxes/ holds only the sockets
+# of the network switch, made again at start
+tar -cf - --exclude '*.db' --exclude '*.db-wal' --exclude '*.db-shm' --exclude './boxes' -C "$DATA" . -C "$WORK" _databases _computers | age -r "$(cat "$PUB")" -o "$OUT.part"
 test -s "$OUT.part" && mv "$OUT.part" "$OUT"
 for d in "${DESTS[@]}"; do # the other drives take the same file, compared byte for byte
   [ "$d" != "$DEST" ] || continue

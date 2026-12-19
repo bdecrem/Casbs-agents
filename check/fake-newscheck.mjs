@@ -1,7 +1,5 @@
-// The stand-in Claude's answers for News Check (check/fake-claude.mjs sends its requests here): the assistant in the
-// conversation, and the calls lib/newscheck/model.mjs makes. Made-up claims and addresses only.
-//   the assistant: "do <tool> <json>" -> that tool; "check <claim>" -> check_claim; "brief on <topic>" -> write_brief;
-//     after a tool result, one line with the rating and summary, or the result; otherwise a question back
+// The stand-in Claude's answers for News Check (check/fake-claude.mjs sends its requests here): the calls
+// apps/newscheck/model.mjs makes through the Workshop's door. Made-up claims and addresses only.
 //   the web check ("You check one factual claim"): a web search with one result at news.example.org, then the verdict
 //     tool, naming that page and one page the search never showed (the app must drop it). A claim with "moon" is
 //     contradicted, one with "rumour" unconfirmed, one with "half" missing context, anything else supported; a claim
@@ -11,7 +9,6 @@
 //   the brief judge: settles a claim with "closed" as contradicted from the brief's first fact; else not settled
 //   the trends finder: two stories, one of them the brief given as id 1 when there is one
 //   the brief writer: a search with two results, and a brief citing them and one page it never saw
-export const isNewsCheck = s => s.startsWith('You are the assistant in News Check')
 export const isFcModel = s => /^You (check one factual claim|compare factual claims|answer whether a claim holds up|find the ten news stories|write a short brief on one news story)/.test(s)
 
 const id = () => `toolu_${Math.random().toString(36).slice(2, 12)}`
@@ -66,29 +63,4 @@ export function fakeFcModel(system, msgs) {
       misleading: [{ version: 'The bridge was closed for a week', sources_say: 'It stayed open; one lane was shut for two hours.', outlet: 'Example Fact Check', url: b }] })]
   }
   return [{ type: 'text', text: 'No rule for this.' }]
-}
-
-// the opening text of the turn now under way (the person's message, not a tool result)
-const turnOpening = msgs => {
-  for (let i = msgs.length - 1; i >= 0; i--) {
-    const c = msgs[i].role === 'user' && Array.isArray(msgs[i].content) ? msgs[i].content : null
-    if (c && c.some(b => b.type === 'text')) return c.filter(b => b.type === 'text').map(b => b.text).join('\n')
-  }
-  return ''
-}
-export function fakeNewsCheck(msgs, result) {
-  const said = turnOpening(msgs).split('\n').reverse().find(l => /^[^:\n]{1,100}: /.test(l) && !/^(Claims this project|Briefs in)/.test(l)) || ''
-  if (result) {
-    if (result.is_error) return [{ type: 'text', text: `That did not work: ${result.content}` }]
-    const r = JSON.parse(result.content)
-    if (r.rating) return [{ type: 'text', text: `**${r.rating}.** ${r.summary} From ${r.from}. ${r.sources.map(s => `[${s.outlet}](${s.url})`).join(', ')}` }]
-    return [{ type: 'text', text: `Done: ${String(result.content).slice(0, 300)}` }]
-  }
-  const doIt = /^[^:\n]{1,100}: do (\w+) (\{[\s\S]*\})\s*$/.exec(said)
-  if (doIt) return [call(doIt[1], JSON.parse(doIt[2]))]
-  const check = /^[^:\n]{1,100}: check (.+)$/i.exec(said)
-  if (check) return [call('check_claim', { claim: check[1].trim() })]
-  const brief = /^[^:\n]{1,100}: brief on (.+)$/i.exec(said)
-  if (brief) return [call('write_brief', { topic: brief[1].trim() })]
-  return [{ type: 'text', text: 'Paste the claim or the post you want checked.' }]
 }

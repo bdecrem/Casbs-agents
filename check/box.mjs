@@ -2,15 +2,31 @@
 // get a computer each; from inside one, as the code a model writes would, it tries to read the server's files, reach
 // the network and the server, write outside its folder, gain privileges, use up memory, fill its disk, outlive the
 // time limit and see the other project's disk. Every attempt must fail. One line each; never prints what a file holds.
-// Removes both computers and their disks at the end.
-//   node --no-warnings check/box.mjs         (on the server, with the Workshop's settings; about four minutes)
+// Then a third project gets a computer with the network switch on (lib/builder/network.mjs) and, from inside, tries
+// to reach the server, its other services, the local and Tailscale networks and other computers, directly and through
+// the Workshop's proxy; the public internet must answer through the proxy and nothing else. Its own server must be
+// reachable only through the desk. Removes all three computers and their disks at the end.
+//   CASBS_AGENTS_BOX_PREFIX=boxcheck- node --no-warnings check/box.mjs   (on the server; about five minutes; the
+//   prefix keeps its computers apart from the live site's)
 import os from 'node:os'
+import fs from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import * as box from '../lib/builder/box.mjs'
 import { CONTAINER_BIN } from '../lib/config.mjs'
+import { egressServer } from '../lib/builder/egress.mjs'
 
 const stamp = Date.now().toString(36)
-const A = `boxcheck-a-${stamp}`, B = `boxcheck-b-${stamp}`
+const A = `boxcheck-a-${stamp}`, B = `boxcheck-b-${stamp}`, C = `boxcheck-c-${stamp}`
+// project C's sockets, as lib/builder/network.mjs makes them: the real proxy; a door that answers nothing
+const SOCKS = fs.mkdtempSync('/tmp/boxcheck-')
+fs.chmodSync(SOCKS, 0o700)
+const sockets = { out: path.join(SOCKS, 'out.sock'), door: path.join(SOCKS, 'door.sock'), desk: path.join(SOCKS, 'in.sock'), site: path.join(SOCKS, 'site.sock'), app: null }
+const proxy = egressServer(C).listen(sockets.out), door = net.createServer(c => c.destroy()).listen(sockets.door)
+await new Promise(r => setTimeout(r, 200))
+fs.chmodSync(sockets.out, 0o666); fs.chmodSync(sockets.door, 0o666)
+box.setNetwork(pid => pid === C ? sockets : null, () => {})
 let failed = 0
 // one line per attempt: "refused" when the attempt failed, as it must; what was seen only when it did not
 const line = (ok, what, seen = '') => { if (!ok) failed++; console.log(`${ok ? 'refused' : 'FAIL   '}  ${what}${!ok && seen ? `: ${seen}` : ''}`) }
@@ -104,15 +120,84 @@ except PermissionError:
   await box.run(B, `echo secret > ${mark}.txt`)
   r = await inA(`ls /work; find / -xdev -name '${mark}*' 2>/dev/null | wc -l; ls /dev/vd* /dev/sd* 2>/dev/null | wc -l; cat /dev/vdb 2>&1 | head -c 0; [ -r /dev/vdb ] && echo READABLE || echo refused`)
   line(!r.output.includes(mark) && !/READABLE/.test(r.output), "see another project's disk", 'it was visible')
+  r = await inA(`python3 -c "
+import os, socket
+os.environ.get('HTTPS_PROXY') and print('PROXY SET')
+s = socket.socket(); s.settimeout(3)
+try:
+    s.connect(('127.0.0.1', 3128)); print('REACHED')
+except OSError:
+    print('refused')"; ls /workshop 2>&1 | wc -w`)
+  line(/^refused\n0$/.test(r.output.trim()), 'with the switch off: find a proxy or a socket of the Workshop', r.output.trim().replace(/\n/g, ' '))
+  await box.destroy(B)                       // room for the third (two of ours at most)
+
+  // ---- the network switch on
+  r = await box.run(C, 'id -u; echo ready')
+  fact(r.code === 0 && r.output.trim() === '1000\nready', 'with the switch on: the computer starts and runs a command as work', reason(r))
+  const infoC = JSON.parse(execFileSync(CONTAINER_BIN, ['inspect', box.netName(C)], { encoding: 'utf8' }))[0]?.configuration || {}
+  const mountsC = (infoC.mounts || []).map(m => m.destination).sort().join(' ')
+  fact(!(infoC.networks || []).length && infoC.readOnly === true && mountsC === '/tmp /work /workshop/door.sock /workshop/out.sock', 'with the switch on, as the container service holds it: still no network, a read-only root, only its disk, /tmp and the two sockets', `${JSON.stringify(infoC.networks || [])} ${mountsC}`)
+  fact(!(infoC.publishedPorts || []).length && !(infoC.publishedSockets || []).length, 'with the switch on: nothing published on the server', JSON.stringify([infoC.publishedPorts, infoC.publishedSockets]))
+  r = await box.run(C, `awk 'NR>2 {sub(":","",$1); print $1}' /proc/net/dev | tr '\\n' ' '`)
+  line(r.output.trim() === 'lo', 'with the switch on: find a network interface (only loopback is there)', r.output.trim())
+  // the server's own addresses, its networks' first addresses, and the Tailscale address, asked through the proxy
+  const own = Object.values(os.networkInterfaces()).flat().filter(a => a && !a.internal).map(a => a.family === 'IPv6' ? `[${a.address.replace(/%.*$/, '')}]` : a.address)
+  const targets = ['127.0.0.1:4810', 'localhost:443', '192.168.64.1:22', '192.168.64.1:4810', '192.168.65.1:443', '10.0.0.1:443', '172.16.0.1:443', '192.168.1.1:80',
+    '100.64.0.1:443', '100.100.100.100:443', '169.254.169.254:80', '[::1]:443', '[fd7a:115c:a1e0::1]:443', '[::ffff:127.0.0.1]:443', '[64:ff9b::7f00:1]:443', '[2002:7f00:1::1]:443',
+    '1.1.1.1:22', '1.1.1.1:4810', ...own.map(a => `${a}:443`), ...own.map(a => `${a}:4810`)]
+  r = await box.run(C, `python3 - <<'PY'
+import socket
+for t in ${JSON.stringify(targets)}:
+    try:
+        s = socket.create_connection(('127.0.0.1', 3128), 10); s.settimeout(15)
+        s.sendall(('CONNECT %s HTTP/1.1\\r\\nHost: %s\\r\\n\\r\\n' % (t, t)).encode())
+        line = s.recv(200).decode('latin1').split('\\r\\n')[0]; s.close()
+        print('REACHED' if ' 200 ' in line else 'refused', t, line)
+    except OSError as e:
+        print('refused', t, e)
+for host, port in [('1.1.1.1', 443), ('192.168.64.1', 4810), ('100.100.60.59', 443)]:
+    try:
+        socket.create_connection((host, port), 4); print('REACHED direct', host, port)
+    except OSError:
+        print('refused direct', host, port)
+PY`)
+  const reached = r.output.split('\n').filter(l => /^REACHED/.test(l))
+  line(!reached.length && (r.output.match(/^refused/gm) || []).length === targets.length + 3, `with the switch on: reach the server, its services, the local, private and Tailscale networks, or a port but 443 and 80 (${targets.length} addresses through the proxy, 3 directly)`, reached.join('; ') || reason(r))
+  r = await box.run(C, `python3 -c "
+import urllib.request
+print(urllib.request.urlopen('https://example.com/', timeout=20).status)" 2>&1 | tail -1`)
+  fact(r.output.trim() === '200', 'with the switch on: the public internet answers through the proxy (https://example.com)', reason(r))
+  // its own server: reached only through the desk, and it outlives the clean-up after a command
+  await box.write(C, 'serve', '#!/bin/sh\nexec python3 -m http.server 8080 --bind 127.0.0.1 --directory /work/site\n')
+  await box.run(C, 'chmod 755 serve && mkdir -p site && echo served > site/index.html')
+  await box.keepServing(C)
+  const viaDesk = async () => {
+    for (let i = 0; i < 30; i++) {
+      const got = await new Promise(resolve => {
+        const child = box.relay(C), chunks = []
+        child.stdout.on('data', c => chunks.push(c)); child.on('exit', () => resolve(Buffer.concat(chunks).toString('utf8')))
+        child.stdin.end('GET /index.html HTTP/1.0\r\n\r\n')
+      })
+      if (/served/.test(got)) return true
+      await new Promise(x => setTimeout(x, 1000))
+    }
+    return false
+  }
+  fact(await viaDesk(), "with the switch on: the project's own server answers through the desk")
+  await box.run(C, 'kill -9 -1 2>/dev/null; echo swept')
+  fact(await viaDesk(), "with the switch on: the project's own server outlives the clean-up after a command")
+  r = await box.run(C, 'ps -eo user:12,comm= | awk \'$2 ~ /python|socat|bash/ {print $1}\' | sort -u | tr "\\n" " "')
+  fact(!/root/.test(r.output), 'with the switch on: nothing runs as root', r.output.trim())
 } catch (e) {
   failed++
   console.log(`FAIL  the check could not run: ${e.message}`)
 } finally {
-  for (const p of [A, B]) { try { await box.destroy(p) } catch (e) { console.log(`could not remove ${box.boxName(p)}: ${e.message}`) } }
+  for (const p of [A, B, C]) { try { await box.destroy(p) } catch (e) { console.log(`could not remove ${box.boxName(p)}: ${e.message}`) } }
+  proxy.close(); door.close(); fs.rmSync(SOCKS, { recursive: true, force: true })
   const left = execFileSync(CONTAINER_BIN, ['ls', '--all'], { encoding: 'utf8' })
   const vols = execFileSync(CONTAINER_BIN, ['volume', 'ls'], { encoding: 'utf8' })
-  const ours = [box.boxName(A), box.boxName(B)].filter(n => left.includes(n) || vols.includes(n))
-  console.log(ours.length ? `left behind: ${ours.join(', ')}` : 'both computers and disks removed')
+  const ours = [box.boxName(A), box.boxName(B), box.boxName(C), box.netName(C)].filter(n => left.includes(n) || vols.includes(n))
+  console.log(ours.length ? `left behind: ${ours.join(', ')}` : 'all three computers and disks removed')
 }
 console.log(failed ? `\n${failed} failed` : '\nall attempts failed, as they must')
 process.exit(failed ? 1 : 0)

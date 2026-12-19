@@ -26,8 +26,8 @@ import * as builderv from './lib/views/builder.mjs'
 import * as box from './lib/builder/box.mjs'
 import * as boxRuns from './lib/builder/runs.mjs'
 import * as reporterRoutes from './lib/reporter/routes.mjs'
-import * as ncRoutes from './lib/newscheck/routes.mjs'
-import * as ncv from './lib/views/newscheck.mjs'
+import * as network from './lib/builder/network.mjs'
+import { forward, PREFIX as SITE_PREFIX } from './lib/builder/forward.mjs'
 import * as schedule from './lib/reporter/schedule.mjs'
 import { csv as outputCsv, evaluate as evaluateOutput, xlsxOf } from './lib/research/outputs.mjs'
 import { recipeSpec } from './lib/research/recipes.mjs'
@@ -79,8 +79,21 @@ if (cmd === 'users') {
   storeFor(p.public_id)
   console.log(`Made ${p.name} (${projects.TYPES[type].label}) at ${ORIGIN}${p.path}`)
   process.exit(0)
+} else if (cmd === 'install-app') {
+  // an app from apps/ installed into a Builder project (Bart, Dec 18: News Check as a Builder project's own code): turns
+  // the project's network switch on with that app, which the running server then copies into the project's computer
+  // and keeps running (lib/builder/network.mjs). For a project of an owner of the site only.
+  const [where, app] = process.argv.slice(3)
+  const m = /^\/?([\w-]+)\/([\w-]+)$/.exec(where || '')
+  const owner = m && auth.userByHandle(m[1])
+  const p = owner && projects.projectsOf(owner.id).find(x => x.path === `/${m[1]}/${m[2]}`)
+  const full = p && projects.projectByPid(p.public_id)
+  if (!full || full.type !== 'builder' || !projects.isOwner(owner) || !network.appExists(app)) { console.error(!m || !app ? 'Usage: node server.mjs install-app <handle>/<project> <app>' : !full ? 'No such project.' : full.type !== 'builder' ? 'That project is not a Builder project.' : !projects.isOwner(owner) ? "The project's owner is not an owner of the site." : `There is no app ${app} in apps/.`); process.exit(1) }
+  network.recordNetwork(full, true, null, app)
+  console.log(`Installed ${app} in ${full.name}. The running server starts it within a minute; its site is ${ORIGIN}${SITE_PREFIX}${full.public_id}/`)
+  process.exit(0)
 } else if (cmd) {
-  console.error(`Unknown command "${cmd}". Commands: users, reset-password <email>, make-project <type> <email> "<name>"`)
+  console.error(`Unknown command "${cmd}". Commands: users, reset-password <email>, make-project <type> <email> "<name>", install-app <handle>/<project> <app>`)
   process.exit(1)
 }
 
@@ -464,7 +477,7 @@ const RESEARCH = ['researcher', 'builder']     // the types with Researcher's li
 const ONLY = { library: [...RESEARCH, 'reviewer', ...PARTS], decisions: RESEARCH, outputs: [...RESEARCH, ...PARTS], uploads: [...RESEARCH, 'reviewer', ...PARTS], upload: [...RESEARCH, ...PARTS], keys: [...RESEARCH, 'reviewer', 'fideaux'],
   plan: RESEARCH, sources: [...RESEARCH, ...PARTS], editions: 'reporter', stories: 'reporter', brief: 'reporter', searches: 'reporter', designs: ['reporter', 'designer'], schedule: 'reporter', schedules: 'reporter', formats: 'reporter',
   paper: 'reviewer', refs: 'reviewer', 'refs.bib': 'reviewer', fetch: 'reviewer', cites: 'reviewer', checks: 'reviewer', 'result.csv': 'reviewer',
-  files: 'builder', runs: 'builder', claims: 'newscheck', briefs: 'newscheck' }
+  files: 'builder', runs: 'builder' }
 const onlyFor = rest => ONLY[rest[0]] || (rest[0] === 'chat' && rest[2] === 'sources' ? RESEARCH : rest[0] === 'chat' && ['upload', 'uploads'].includes(rest[2]) ? [...RESEARCH, ...PARTS] : rest.join('/') === 'settings/steps' ? RESEARCH : null)
 // the project for a member at /:person/:project, or 404; at a former name, a permanent redirect to the current one
 const projectOf = ctx => {
@@ -522,12 +535,6 @@ function projectPage(ctx, p, conv, status = 200, extra = {}) {
     const help = m && helpText(m[1]) !== null ? { title: HELP[m[1]], text: helpText(m[1]) } : null
     return page(ctx, status, repv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], ...reporterRoutes.designsIn(store, conv),
       connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, running: jobsView(p).some(j => ['waiting', 'queued', 'running'].includes(j.status)), help, ...extra }))
-  }
-  if (p.type === 'newscheck') {
-    const m = /^help:([a-z]+)$/.exec(String(ctx.url.searchParams.get('open') || ''))
-    const help = m && helpText(m[1]) !== null ? { title: HELP[m[1]], text: helpText(m[1]) } : null
-    return page(ctx, status, ncv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [],
-      connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, help, ...extra }))
   }
   if (conv) extra = { open: openOf(ctx, p, store), ...(p.type === 'designer' ? reporterRoutes.designsIn(store, conv) : {}), ...extra }
   // the overview beside the conversation is closed until the person opens it; the page's script keeps that in a cookie
@@ -872,8 +879,6 @@ route('POST', `${B}/jobs/:n/cancel`, ctx => {
 
 // Reporter's own pages and buttons (lib/reporter/routes.mjs)
 reporterRoutes.register({ route, B, projectOf, page, view: c => view(c), done, redirect, conversationOf, startTurn, connected: () => connected(), finish })
-// News Check's (lib/newscheck/routes.mjs)
-ncRoutes.register({ route, B, projectOf, page, view: c => view(c), done, settingsPage: (...a) => settingsPage(...a) })
 
 // the decision log: read only. There is no route that changes or removes an entry (the table refuses it as well).
 route('GET', `${B}/decisions`, ctx => { const p = projectOf(ctx); page(ctx, 200, rv.decisions({ ...view(ctx), project: p, decisions: storeFor(p.public_id).decisions() })) }, { signedIn: true })
@@ -991,7 +996,7 @@ function settingsPage(ctx, p, status = 200, extra = {}) {
   const setBy = fresh.claude_set_by ? auth.userById(fresh.claude_set_by)?.name : null
   page(ctx, status, rv.settings({ ...view(ctx), project: fresh, members: projects.membersOf(p.id), candidates: p.is_owner_of_project ? projects.candidatesFor(fresh) : [],
     canEdit: p.is_owner_of_project, canSetClaude: projects.isOwner(ctx.user), setBy, used: projects.projectUsedThisMonth(p.id), keys: keys.keysOf(p.id),
-    more: p.type === 'newscheck' ? ncRoutes.extension(ctx, fresh, extra.newKey) : '', ...extra }))
+    network: fresh.type === 'builder' ? { ...network.networkOf(fresh), address: `${ORIGIN}${SITE_PREFIX}${fresh.public_id}/` } : null, canSetNetwork: projects.isOwner(ctx.user), ...extra }))
 }
 route('GET', `${B}/settings`, ctx => settingsPage(ctx, projectOf(ctx)), { signedIn: true })
 route('POST', `${B}/settings/steps`, ctx => {
@@ -1011,6 +1016,22 @@ route('POST', `${B}/members`, ctx => {
   const id = Number(ctx.form.user)
   if (!projects.addMember(projects.projectById(p.id), id)) throw new HttpError(404, 'not found')
   done(ctx, `${p.path}/settings`, `${auth.userById(id).name} is now in the project.`)
+}, { signedIn: true })
+// a member's role below the owner: member or editor (Bart, Dec 18: "Add an editor role"), by the project's owner
+route('POST', `${B}/members/role`, ctx => {
+  const p = ownerOfProject(ctx)
+  const who = projects.membersOf(p.id).find(m => m.id === Number(ctx.form.user))
+  if (!who || !projects.setRole(p, who.id, ctx.form.role)) throw new HttpError(404, 'not found')
+  done(ctx, `${p.path}/settings`, ctx.form.role === 'editor' ? `${who.name} is now an editor.` : `${who.name} is now a member.`)
+}, { signedIn: true })
+// Builder's network switch (lib/builder/network.mjs): an owner of the site only, never a project member or the agent
+route('POST', `${B}/settings/network`, async ctx => {
+  const p = projectOf(ctx)
+  if (p.type !== 'builder' || !projects.isOwner(ctx.user)) throw new HttpError(404, 'not found')
+  const on = ctx.form.on === '1'
+  await network.setNetwork(projects.projectById(p.id), on, ctx.user.id)
+  log('network', p.public_id, on ? 'on' : 'off')
+  done(ctx, `${p.path}/settings`, on ? "The project's computer can reach the internet, and its site is open." : "The project's computer is sealed again.")
 }, { signedIn: true })
 route('POST', `${B}/members/remove`, ctx => {
   const p = ownerOfProject(ctx)
@@ -1101,8 +1122,11 @@ async function handle(req, res, here) {
   here.pane = req.method !== 'POST' && url.searchParams.get('pane') === '1'
   const method = req.method === 'HEAD' ? 'GET' : req.method
   const ctx = { req, res, url, ip: clientIp(req), params: {}, setCookies: [] }
-  // the Chrome extension's address of a News Check project: its own key, no cookie, no session, no form token
-  if (ncRoutes.isApi(url)) return ncRoutes.api(req, res, url)
+  // a Builder project's own site (lib/builder/forward.mjs): forwarded to its computer with no cookie and no form token
+  if (url.pathname.startsWith(SITE_PREFIX)) {
+    const found = auth.sessionFor(readCookies(req)[SESSION_COOKIE])
+    try { if (forward(req, res, url, found && found.user.status === STATUS_OK ? found.user : null)) return } catch (e) { log('error', 'forward', url.pathname, e?.stack || e); if (!res.headersSent) return sendText(res, 500, 'Something went wrong.') }
+  }
   try {
     if (!['GET', 'POST'].includes(method)) return sendText(res, 405, 'Method not allowed', { Allow: 'GET, HEAD, POST' })
     // who is asking
@@ -1167,5 +1191,4 @@ parts.sweep()
 jobs.registerRunner('read', runReading)
 jobs.registerRunner('make', runMaking)
 schedule.register()
-ncRoutes.start()
-server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs(); box.startSleeper(); schedule.start() })
+server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs(); box.startSleeper(); schedule.start(); network.start() })

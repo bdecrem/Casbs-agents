@@ -1,17 +1,15 @@
-// News Check's calls to Claude, each through lib/research/claude.mjs on the server's plan token and metered by the
-// caller's `meter` (recordUsage in lib/projects.mjs). Ported from Calm Filter's check server (hilma
-// apps/calm-filter/server/lib/model.mjs), where they ran through the Agent SDK; here they are plain Messages API calls:
+// News Check's calls to Claude, each through the Workshop's door (door.mjs: on the Workshop's sign-in, recorded against
+// the member it is for). Ported from Calm Filter's check server (hilma apps/calm-filter/server/lib/model.mjs):
 //   sameClaim   Haiku says whether one of a few stored claims states the same fact (no tools but its answer);
 //   fromBrief   Haiku answers a claim from a brief, or says the brief does not settle it (no tools but its answer);
 //   checkClaim  Sonnet looks the claim up with Claude's own web search and web fetch (web_search_20250305,
-//               web_fetch_20250910: the versions the plan token takes) and answers with one tool call;
-//   findTrends, writeBrief  the daily briefs (lib/newscheck/trending.mjs) and a brief asked for in the conversation.
+//               web_fetch_20250910) and answers with one tool call;
+//   findTrends, writeBrief  the morning briefs (trending.mjs) and a brief an editor asks for.
 // A source is kept only when its address appeared in what the web tools gave back (or in the brief it came from).
 // Forced tool_choice is refused on these models: the system prompt names the tool, and a reply without it is asked once
-// more.
-import { callClaude } from '../research/claude.mjs'
-import { VERDICTS } from './store.mjs'
-import { nowIso } from '../clock.mjs'
+// more. `user` is the Workshop id of the member a call is recorded against.
+import { claude } from './door.mjs'
+import { VERDICTS, nowIso } from './store.mjs'
 
 export const MATCH_MODEL = 'claude-haiku-5-5'
 export const CHECK_MODEL = 'claude-sonnet-5-5'
@@ -25,17 +23,16 @@ const pacificDay = () => new Date(Date.parse(nowIso())).toLocaleDateString('en-C
 const bare = u => String(u || '').replace(/\/+$/, '')
 
 /**
- * One answer by one tool call. { model, effort, system, user, tool: { name, description, input_schema }, web, meter,
+ * One answer by one tool call. { model, effort, system, user, tool: { name, description, input_schema }, web, who,
  * rounds }. Returns { input, seen }: the tool's input and every text the web tools gave back. Throws with plain words.
  */
-export async function answer({ model, effort = 'low', system, user, tool, web = 0, meter, rounds = 10 }) {
+export async function answer({ model, effort = 'low', system, user, tool, web = 0, who, rounds = 10 }) {
   const tools = [...(web ? WEB(web) : []), tool]
   const messages = [{ role: 'user', content: [{ type: 'text', text: user }] }]
   const seen = []
   let nudged = false
   for (let i = 0; i < rounds; i++) {
-    const r = await callClaude({ model, effort, system: `${system}\n\nAnswer by calling ${tool.name} once.`, tools, messages, maxTokens: 16000 })
-    meter(r.model || model, r.usage)
+    const r = await claude(who, { model, effort, system: `${system}\n\nAnswer by calling ${tool.name} once.`, tools, messages, maxTokens: 16000 })
     for (const b of r.content) if (/_tool_result$/.test(b.type)) seen.push(JSON.stringify(b.content))
     const content = r.content.map(({ _bad, ...b }) => b)
     const call = r.content.find(b => b.type === 'tool_use' && b.name === tool.name && !b._bad)
@@ -54,9 +51,9 @@ const SOURCE = { type: 'object', properties: { outlet: { type: 'string' }, title
 
 const MATCH_SYSTEM = 'You compare factual claims. You get a new claim and a numbered list of stored claims. Say which stored claim states the same fact about the world as the new one: the same event, number or quote, even in other words or another language. A claim about a different event, a different number, a different person or a different date is not the same.'
 /** The stored claim that states the same fact, or null. */
-export async function sameClaim(text, rows, meter) {
+export async function sameClaim(text, rows, who) {
   const list = rows.map((r, i) => `${i + 1}. ${r.claim}`).join('\n')
-  const { input } = await answer({ model: MATCH_MODEL, system: MATCH_SYSTEM, user: `New claim: ${text}\n\nStored claims:\n${list}`, meter, rounds: 2,
+  const { input } = await answer({ model: MATCH_MODEL, system: MATCH_SYSTEM, user: `New claim: ${text}\n\nStored claims:\n${list}`, who, rounds: 2,
     tool: { name: 'same', description: 'The number of the stored claim that states the same fact, or 0 when none does.', input_schema: { type: 'object', properties: { same: { type: 'integer' } }, required: ['same'], additionalProperties: false } } })
   const n = Number(input.same)
   return Number.isInteger(n) && n >= 1 && n <= rows.length ? rows[n - 1] : null
@@ -78,12 +75,12 @@ const VERDICT_TOOL = { name: 'verdict', description: 'Your verdict on the claim,
   verdict: { type: 'string', enum: VERDICTS }, summary: { type: 'string' }, sources: { type: 'array', items: SOURCE } }, required: ['verdict', 'summary', 'sources'], additionalProperties: false } }
 
 /** { verdict, summary, sources, dropped } for a claim, from the web; a brief on its topic, when there is one, is where it starts. */
-export async function checkClaim(text, post, brief, meter) {
+export async function checkClaim(text, post, brief, who) {
   const context = post && (post.text || post.quoted)
     ? `\n\nThe post it came from${post.time ? ` (posted ${post.time})` : ''}${post.author ? `, by ${post.author}` : ''}:\n${[post.text, post.quoted && `Quoting: ${post.quoted}`].filter(Boolean).join('\n').slice(0, 3000)}`
     : ''
   const known = brief ? `\n\nWhat reliable sources had reported on this story when a brief was written (${brief.updated_at.slice(0, 10)}); start from it and search for what it does not cover:\n${briefText(brief)}` : ''
-  const { input, seen } = await answer({ model: CHECK_MODEL, system: CHECK_SYSTEM, user: `Today is ${today()}.\n\nClaim: ${text}${context}${known}`, tool: VERDICT_TOOL, web: 6, meter })
+  const { input, seen } = await answer({ model: CHECK_MODEL, system: CHECK_SYSTEM, user: `Today is ${today()}.\n\nClaim: ${text}${context}${known}`, tool: VERDICT_TOOL, web: 6, who })
   if (!VERDICTS.includes(input.verdict)) throw new Error('the check gave no verdict')
   const shown = seen + (brief ? `\n${briefUrls(brief).join('\n')}` : '')
   const all = Array.isArray(input.sources) ? input.sources : []
@@ -123,8 +120,8 @@ const BRIEF_TOOL = { name: 'judge', description: 'Whether the brief settles the 
   required: ['settled', 'verdict', 'summary', 'urls'], additionalProperties: false } }
 
 /** { verdict, summary, sources } when the brief settles the claim, else null. */
-export async function fromBrief(text, brief, meter) {
-  const { input } = await answer({ model: MATCH_MODEL, system: BRIEF_SYSTEM, user: `Today is ${today()}.\n\nClaim: ${text}\n\nThe brief:\n${briefText(brief)}`, tool: BRIEF_TOOL, meter, rounds: 2 })
+export async function fromBrief(text, brief, who) {
+  const { input } = await answer({ model: MATCH_MODEL, system: BRIEF_SYSTEM, user: `Today is ${today()}.\n\nClaim: ${text}\n\nThe brief:\n${briefText(brief)}`, tool: BRIEF_TOOL, who, rounds: 2 })
   if (!input.settled || !['supported', 'contradicted', 'missing_context'].includes(input.verdict)) return null
   const items = [
     ...brief.established.map(f => ({ outlet: f.outlet || '', title: f.fact, url: f.url, published: f.date || null })),
@@ -146,9 +143,9 @@ const TRENDS_TOOL = { name: 'stories', description: 'The day\'s ten stories.', i
   required: ['topic', 'trends', 'story', 'same_as'], additionalProperties: false } } }, required: ['stories'], additionalProperties: false } }
 
 /** The day's ten stories: [{ topic, trends, story, same_as }]. existing: [{ id, topic }] of the current briefs. */
-export async function findTrends(existing, meter) {
+export async function findTrends(existing, who) {
   const list = existing.length ? existing.map(b => `${b.id}: ${b.topic}`).join('\n') : '(none)'
-  const { input } = await answer({ model: TREND_MODEL, effort: 'medium', system: TRENDS_SYSTEM, user: `Today is ${pacificDay()}.\n\nBriefs we already have (id: topic):\n${list}`, tool: TRENDS_TOOL, web: 12, meter, rounds: 16 })
+  const { input } = await answer({ model: TREND_MODEL, effort: 'medium', system: TRENDS_SYSTEM, user: `Today is ${pacificDay()}.\n\nBriefs we already have (id: topic):\n${list}`, tool: TRENDS_TOOL, web: 12, who, rounds: 16 })
   const stories = Array.isArray(input.stories) ? input.stories.filter(s => s && s.topic) : []
   if (!stories.length) throw new Error('no stories came back')
   return stories.slice(0, 10).map(s => ({ topic: String(s.topic).slice(0, 200), trends: (s.trends || []).map(String).slice(0, 12), story: String(s.story || '').slice(0, 500), same_as: Number(s.same_as) || 0 }))
@@ -172,10 +169,10 @@ const BRIEF_WRITE_TOOL = { name: 'brief', description: 'The brief, once, when do
   required: ['topic', 'story', 'names', 'established', 'unknown', 'misleading'], additionalProperties: false } }
 
 /** A brief on one story ({ topic, story, trends }); old is the brief being refreshed, if any. Facts without a seen source are dropped. */
-export async function writeBrief(about, old, meter) {
+export async function writeBrief(about, old, who) {
   const prior = old ? `\n\nOur brief from ${old.updated_at.slice(0, 10)}, to bring up to date (keep what still holds, correct what changed, add what is new):\n${briefText(old)}` : ''
   const trending = about.trends?.length ? `\nTrending on X as: ${about.trends.join(', ')}` : ''
-  const { input: b, seen } = await answer({ model: TREND_MODEL, effort: 'medium', system: BRIEF_WRITE_SYSTEM, user: `Today is ${pacificDay()}.\n\nThe story: ${about.topic}.${about.story ? ` ${about.story}` : ''}${trending}${prior}`, tool: BRIEF_WRITE_TOOL, web: 10, meter, rounds: 14 })
+  const { input: b, seen } = await answer({ model: TREND_MODEL, effort: 'medium', system: BRIEF_WRITE_SYSTEM, user: `Today is ${pacificDay()}.\n\nThe story: ${about.topic}.${about.story ? ` ${about.story}` : ''}${trending}${prior}`, tool: BRIEF_WRITE_TOOL, web: 10, who, rounds: 14 })
   const shown = seen + (old ? `\n${briefUrls(old).join('\n')}` : '')
   const ok = u => /^https?:\/\//.test(u || '') && shown.includes(bare(u))
   const established = (b.established || []).filter(f => ok(f.url)).slice(0, 10)

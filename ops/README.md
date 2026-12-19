@@ -30,3 +30,21 @@
   server's settings. Makes "FDA novel drugs 2026" and "FDA novel drugs 2026, Robert's layout" as outputs from the
   project's sheets (recipes `fda-2026`, `fda-2026-layout` in `lib/research/recipes/fda.mjs`); run again after the data
   changed and they are made again in place. The first run leaves the assistant a note about them.
+- Builder's network switch and News Check (Dec 18, 2026). Before deploying this change: `bash ops/box/build.sh`
+  on the Studio (image `workshop-box:2`: node, socat and the CA bundle for a computer with the switch on). Then
+  update and, after a backup, move any News Check project of the old shape once:
+
+      cd ~/casbs-agents && set -a && . ~/.casbs-agents.env && set +a && /opt/homebrew/bin/node --no-warnings ops/move-newscheck.mjs
+
+  It brings the accounts database up to date, renames each such project's `nc_*` tables to `app_*` in its own file,
+  copies its extension key's hash and its morning-briefs setting there, makes its members editors, makes it a
+  Builder project with the switch on and the app `newscheck`, and stops its pending trending jobs. Safe to run twice
+  ("No News Check project to move."). Restart the server after it (`update.sh` does); it installs News Check in each
+  within a minute. The site is then at https://casbs.ola.cx/site/<project id>/ (the old /newscheck/<id> is gone).
+- A new News Check (or another app in `apps/`) in a Builder project of an owner of the site:
+  `node server.mjs install-app <handle>/<project> <app>`, with the server's settings. The switch alone is in the
+  project's Settings, for owners of the site.
+- Sockets of computers with the switch on are in `<data>/boxes/<project id>/` (not backed up; made again at start).
+  A computer with the switch on is `workshop-<16 hex>-net` beside its disk `workshop-<16 hex>`.
+- `check/box.mjs` on the Studio: `CASBS_AGENTS_BOX_PREFIX=boxcheck- node --no-warnings check/box.mjs` (its own names,
+  removed at the end). Dec 18: every attempt refused, 46 addresses through the proxy and 3 directly.

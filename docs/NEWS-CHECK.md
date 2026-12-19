@@ -1,27 +1,35 @@
 # News Check
 
-Bart, Dec 18: Calm Filter's check server (hilma `apps/calm-filter/server`) as a project in the Workshop. It rates claims in news and social posts against reliable reporting. It is not Fact Checker, which will check a writer's own draft against their sources. It is a one-off (CLAUDE.md, "One-off projects"): never offered at New project, made with
+Bart, Dec 18: Calm Filter's check server (hilma `apps/calm-filter/server`) in the Workshop. It rates claims in news and social posts against reliable reporting. It is not Fact Checker, which will check a writer's own draft against their sources.
 
-    node server.mjs make-project newscheck <email> "<name>"
+Since Dec 18 ("reshape News Check ... so it fits the Workshop's modular approach") it is not part of the Workshop's server. It is an app in `apps/newscheck/` that runs in a Builder project's sealed computer with the network switch on (CLAUDE.md, "The network switch and a project's own server"). Put it in a Builder project of an owner of the site with
 
-on the Studio, in that person's account. From then on it is their project: they add members in Settings.
+    node server.mjs install-app <handle>/<project> newscheck
+
+on the Studio, with the server's settings. That turns the project's switch on; the running server copies the app to `/work/newscheck/`, writes `/work/serve` and keeps it running. Running it again after an update of `apps/newscheck` is not needed: the server compares a hash of the folder and installs again when it changed.
 
 ## What it does
 
-- **The conversation** (`lib/newscheck/agent.mjs`). A person pastes a claim, a post's text or a link. The assistant states the one checkable claim, calls `check_claim`, and answers with the rating, one sentence and the sources. It can read a link (`web_fetch`), look through earlier checks, and write a brief when asked.
-- **How a claim is answered** (`lib/newscheck/check.mjs`), the same for the conversation, a story added by hand and the extension: an exact repeat of a checked claim; else a stored claim Haiku says states the same fact; else a brief that settles it (Haiku, from the brief only, never Unconfirmed); else a web check (Sonnet 5.5, low effort, Claude's own `web_search_20250305` and `web_fetch_20250910` through `lib/research/claude.mjs` on the server's token), started from the brief when one matches. Sources whose address the web tools never showed are dropped. An Unconfirmed answer older than ten minutes is checked again when asked, unless a person rated it. At most two web checks run at once across the site; checks a restart cut off are queued again.
-- **Ratings**: Contradicted, Unconfirmed, Missing context, Supported (`contradicted`, `unconfirmed`, `missing_context`, `supported`). The words "fake" and "false" never appear.
-- **Stories** (`/claims`): every claim checked, with rating, summary, sources and date; search and a filter by rating. Any member adds a story (it is checked) and reviews. The project's owner sets a rating with one sentence; it is the one shown and returned to the extension, the AI's is kept beside it, and every change is kept (`nc_rating_changes`, never changed).
-- **Known knowledge** (`/briefs`): briefs per news story. The owner can turn on the morning briefs: soon after 6:10 Pacific a job (`trending`, claude lane) finds the ten stories trending on X and writes or refreshes a brief for each, metered to whoever turned it on. The day is claimed before the job starts, so it runs once. Briefs are kept two weeks after their last update.
-- **The Chrome extension's address**: `https://casbs.ola.cx/newscheck/<project id>` with `POST /check {claim, post}`, `GET /check/:id`, `POST /feedback {id, note}` (a reader's note lands as a review) and `GET /stats`, the contract of the mini's server. The key goes in the header `x-calm-key`. The owner makes it in Settings; it is shown once and kept only as a SHA-256 (`newscheck_keys`). These requests are answered before the site's routes, with no cookie or session, so the Origin and form-token rules of the site's forms are unchanged. Any origin may call them (CORS `*`). The checks are metered to the person who made the key. To use it, set `CALM_CHECK` and `CALM_KEY` in the extension's `config.js`.
+- **How a claim is answered** (`check.mjs`), the same for a story added by hand and the extension: an exact repeat of a checked claim; else a stored claim Haiku says states the same fact; else a brief that settles it (Haiku, from the brief only, never Unconfirmed); else a web check (Sonnet 5.5, low effort, Claude's own web search and fetch), started from the brief when one matches. Sources whose address the web tools never showed are dropped. Claude is reached only through the door (`POST /claude` on `/workshop/door.sock`), on the Workshop's sign-in, metered to the person the check is for; no key is in the computer. At most two web checks at once; checks a restart cut off are queued again.
+- **Ratings**: Contradicted, Unconfirmed, Missing context, Supported. The words "fake" and "false" never appear.
+- **The website** at `https://casbs.ola.cx/site/<project id>/`: Stories (search, a filter by rating, one page per story), Known knowledge (briefs). Anyone can read it, signed out too. Editors and the project's owner add stories and reviews; only the owner sets a rating (it is the one shown and sent to the extension; the AI's is kept beside it; every change is kept in `app_rating_changes`), makes the extension's key and turns on the morning briefs. The site learns who is signed in from the headers the Workshop's forward adds (`x-workshop-role`); a form from another site counts as signed out.
+- **The morning briefs**: soon after 6:10 Pacific, once a day, the ten stories trending on X get a brief each, metered to whoever turned it on. Briefs are kept two weeks after their last update.
+- **The Chrome extension's address**: `https://casbs.ola.cx/site/<project id>` with `POST /check {claim, post}`, `GET /check/:id`, `POST /feedback {id, note}`, `GET /stats`, `GET /health`, the contract of the mini's server, key in the header `x-calm-key`. The owner makes the key on the site's Extension page; it is shown once and kept only as a SHA-256. Any origin may call these (CORS `*`). Set `CALM_CHECK` and `CALM_KEY` in the extension's `config.js` to use it. The extension today still points at the mini; the old address `/newscheck/<id>` is gone.
+
+## Data
+
+Everything is in the project's own file (`projects/<id>/project.db`), in tables named `app_*` (`schema.mjs`): `app_claims` (+ full-text), `app_reviews`, `app_rating_changes`, `app_briefs` (+ full-text), `app_keys`, `app_daily`, `app_trend`. So it is in the nightly backup and in the project's "Download the database". The app reaches it only through the door (`POST /db`), which refuses any other table.
+
+## Moving a project of the old shape
+
+`ops/move-newscheck.mjs` (see `ops/README.md`) turns a project of the old type `newscheck` into a Builder project with this app: renames its `nc_*` tables to `app_*`, copies the key's hash and the morning-briefs setting into the project's file, makes its members editors and turns the switch on. Safe to run twice.
 
 ## Where things are
 
-- `lib/newscheck/`: `store.mjs` (project tables, migration 22 in `lib/research/store.mjs`), `model.mjs` (every Claude call and its prompt), `check.mjs` (the order above and the queue), `agent.mjs`, `routes.mjs`, `api.mjs` (the extension's address), `keys.mjs`, `trending.mjs` (accounts migration 16: `newscheck_keys`, `newscheck_daily`, job kind `trending`).
-- `lib/views/newscheck.mjs`, `docs/help/newscheck.md`.
+- `apps/newscheck/`: `server.mjs` (routes and the extension's API), `views.mjs`, `style.css`, `store.mjs`, `schema.mjs`, `model.mjs` (every Claude call and its prompt), `check.mjs`, `keys.mjs`, `trending.mjs`, `door.mjs` (the client of the door).
 - Checks: the News Check steps at the end of `check/flow.mjs`; the stand-in answers in `check/fake-newscheck.mjs`.
 
 ## Not done
 
+- No conversation with an assistant any more (it was the old project's page); the Builder agent can work on the app's code in the project like any other.
 - The extension and the mini's server are unchanged; the mini keeps answering until the extension is pointed here.
-- The mini's team accounts and editor roles are not carried over: here a project's owner rates, members review.
