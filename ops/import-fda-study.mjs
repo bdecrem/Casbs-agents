@@ -13,8 +13,17 @@
 //   search, row by row; the others are for queries (the trials would crowd the reviews out of every search).
 // - one upload report and one note to the assistant saying what is where and how the tables join.
 //
+// - the list of every file the study's loader asked FDA for (document_fetches: added, missing, failed), so a refresh
+//   does not ask FDA again for a file it does not have, and the sheet that times each trial against its drug's approval.
+//
 // Safe to run again: a document or sheet already there is left alone. It refuses a project whose Library is not
-// empty, unless --continue is given and the project was filled by an earlier run of this script.
+// empty, unless --continue is given and the project was filled by an earlier run of this script. A project loaded
+// before document_fetches came along gets it with --continue.
+//
+// After the load, the data is kept up to date from the Workshop itself, with no script: a person in the project asks
+// the assistant to refresh the FDA data, and Fideaux runs it as a job (refresh_fda_study, lib/research/fdastudy.mjs):
+// FDA's lists of novel approvals, drugs@FDA through openFDA, clinicaltrials.gov and FDA's documents, only what is new.
+// A new version of Robert's spreadsheet comes in as an upload; the refresh never reads or changes the sheet.
 //
 // Run on the server with the server's settings (it opens the data folder the server uses):
 //   set -a; . ~/.casbs-agents.env; set +a
@@ -28,8 +37,8 @@ import { userByEmail } from '../lib/auth.mjs'
 import { createProject, projectByPid, TYPES } from '../lib/projects.mjs'
 import { storeFor, closeStore } from '../lib/research/store.mjs'
 import { addTextDocument, addTable } from '../lib/research/ingest.mjs'
+import { MARK, fetchesSheet, buildTiming } from '../lib/research/fdastudy.mjs'
 
-const MARK = 'fda_study_import'          // the project's meta key: this script filled the Library
 const BY = 'FDA study import'
 const n = x => Number(x).toLocaleString('en-US')
 
@@ -147,6 +156,12 @@ for (const s of SHEETS) {
   console.log(`  ${s.key}: ${r.table}, ${n(r.rows)} rows (${Math.round((Date.now() - t1) / 1000)} s)`)
 }
 console.log(`Sheets: ${SHEETS.map(s => `${s.key} ${made[s.key].table} (${n(made[s.key].rows)} rows${made[s.key].already ? ', already there' : ''})`).join(', ')}.`)
+// what the study's loader asked FDA for, and the trials timed against each approval (both made again by a refresh)
+if (have.has('document_fetches') && !sheetOf.has('FDA study database: document_fetches')) {
+  const f = fetchesSheet(store, rowsOf('SELECT url, drug_id, status, note, at FROM document_fetches ORDER BY at, url'))
+  console.log(`  document_fetches: ${f.t}, ${n(f.doc.pages)} rows`)
+}
+console.log(`  drug_trial_timing: ${n(buildTiming(store))} rows`)
 
 // ---- the report and the note to the assistant, once
 const m = JSON.parse(store.get(MARK).value)
@@ -164,8 +179,10 @@ How it fits together:
 - ${T('applications')} and ${T('submissions')} (application_number; submissions holds the original approval and every supplement since), ${T('application_docs')} (what FDA lists for each submission).
 - ${T('fda_approvals')}: FDA's own list of every novel approval since 1985; application_number is digits only (drugs.application_number without NDA/BLA). The years before 2016 are the baseline. It ends with 2022, so orphan, accelerated approval, breakthrough and fast track are empty for 2023-2024; review priority (in drugs) covers every year.
 - ${T('trials')} (nct_id), ${T('drug_trials')} (drug_id, nct_id: every trial that names the drug, for any use, before or after approval; which ones FDA relied on is in the reviews), ${T('trial_results')} (nct_id, results as JSON). To time a trial against the approval, compare trials.primary_completion_date with drugs.approval_date.
+- The sheet of each drug's trials timed against its approval (drug_trial_timing): started, primary completion and results posted, each before the approval (1) or not (0).
 - ${T('sheet_rows')}: the spreadsheet exactly as handed over. Its boxed-warning and withdrawn columns sit one row off from sheet row 159 down; ${T('drugs')} has the corrected values. The 2026 drugs are not in it.
-Only the documents, the drugs and the spreadsheet are in the keyword search; the other sheets are for queries.`)
+Only the documents, the drugs and the spreadsheet are in the keyword search; the other sheets are for queries.
+To bring the study up to date from FDA and clinicaltrials.gov, a person asks for it and you start refresh_fda_study.`)
   store.set(MARK, JSON.stringify({ ...m, done_at: new Date().toISOString() }), BY)
   console.log('Wrote the upload report and the note to the assistant.')
 }
