@@ -260,6 +260,16 @@ for (const width of [1440, 390]) {
   await shot(a, `51-output-table${w}`, `${base}/outputs/2`)
   await shot(a, `52-output-chart${w}`, `${base}/outputs/3`)
   await shot(a, `53-output-page${w}`, `${base}/outputs/4`)
+  // a spreadsheet (output 5): where it was made, and its page
+  await a.goto(ORIGIN + proj)
+  await say(`do make_workbook ${JSON.stringify({ title: 'The library, in a spreadsheet', tabs: [
+    { name: 'Documents', query: `SELECT title AS "Document", kind AS "Kind", pages AS "Pages" FROM documents ORDER BY title`, freeze_columns: 1 },
+    { name: 'By kind', query: 'SELECT kind AS "Kind", count(*) AS "Documents" FROM documents GROUP BY kind ORDER BY kind' }],
+    about: 'What this holds\nEvery document in the library, and how many there are of each kind.' })}`)
+  await a.goto(ORIGIN + proj)
+  await a.evaluate(() => { const t = document.getElementById('thread'); t.scrollTop = t.scrollHeight })
+  await shot(a, `53a-chat-spreadsheet${w}`)
+  await shot(a, `53b-output-spreadsheet${w}`, `${base}/outputs/5`)
 
   // the looks: the conversation, with a source open beside it, the reader, an output and the settings, as the
   // window shows them (not the whole page)

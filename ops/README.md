@@ -25,3 +25,8 @@
   2,782 documents, 202,643 pages, 10 sheets; the project file is about 2.2 GB, which every nightly backup copies
   and checks (6 kept copies on each drive, about 13 GB). Its Library page lists every document (900 KB of page) and
   library_overview lists the newest 300 (the sheets come first); keyword search stays under 0.1 s.
+- The FDA study's 2026 report spreadsheets (Dec 18, 2026), in a project the import filled:
+  `node --no-warnings ops/fda-reports.mjs --owner <email> --name "FDA study"` (or `--project <handle>/<slug>`), with the
+  server's settings. Makes "FDA novel drugs 2026" and "FDA novel drugs 2026, Robert's layout" as outputs from the
+  project's sheets (recipes `fda-2026`, `fda-2026-layout` in `lib/research/recipes/fda.mjs`); run again after the data
+  changed and they are made again in place. The first run leaves the assistant a note about them.
