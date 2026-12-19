@@ -2,6 +2,25 @@
 
 Read README.md first for what this is, how to run it and the layout.
 
+## Rules of engagement
+
+Bart, Dec 18, 2026, so the next bespoke project does not make the same mess.
+
+Before building anything, sort the work into three buckets:
+
+1. Data goes in a normal project (its library, its sheets, its outputs).
+2. Project code goes in a Builder box: a folder `apps/<name>/` that runs in its Builder project's computer.
+3. Anything that changes the Workshop itself (a new role, a Builder switch, a new primitive, a new type, a new folder in `lib/`) is a platform change: say so out loud and run it through the checks.
+
+Two hard rules, checked by `check/rules.mjs` before every commit (`.githooks/pre-commit`; turn it on in a checkout with `git config core.hooksPath .githooks`), before every deploy (`ops/update.sh` checks the commit it is about to run and stops) and in `check/flow.mjs`:
+
+- All fetching from the web goes through Fideaux. No private fetchers. The few files that may open a connection, and why, are listed at the top of `check/rules.mjs`.
+- No project code runs inside the main server. `server.mjs` and `lib/` never import `apps/` or `lab/`, hold only the platform's folders and types (listed in the script), and no type is a one-off.
+
+When work hits one of these rules, stop and tell Bart which rule and why. If he says to do it anyway, add a line to `check/exceptions.txt` naming the exception and that Bart approved it, with the date; never switch the check off or loosen its lists to get past it. A line without the approval is refused.
+
+When a request needs something the Workshop does not have yet (for example a moderator role), say so and ask before adding it.
+
 ## The repo is public
 
 No secrets, keys, passwords, real people's data or database files in it. Settings come from the environment; the data folder is gitignored. Test data in checks is made up.
