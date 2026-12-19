@@ -29,7 +29,9 @@ import * as reporterRoutes from './lib/reporter/routes.mjs'
 import * as ncRoutes from './lib/newscheck/routes.mjs'
 import * as ncv from './lib/views/newscheck.mjs'
 import * as schedule from './lib/reporter/schedule.mjs'
-import { csv as outputCsv, evaluate as evaluateOutput } from './lib/research/outputs.mjs'
+import { csv as outputCsv, evaluate as evaluateOutput, xlsxOf } from './lib/research/outputs.mjs'
+import { recipeSpec } from './lib/research/recipes.mjs'
+import { XLSX_TYPE } from './lib/research/xlsx.mjs'
 import { drawChart, shape as chartShape } from './lib/research/chart.mjs'
 import { storeFor, closeStore } from './lib/research/store.mjs'
 import { ingest } from './lib/research/ingest.mjs'
@@ -939,8 +941,19 @@ const fileName = (p, o, ext) => `${p.slug}-${o.kind}-${o.id}-${o.title.toLowerCa
 route('GET', `${B}/outputs/:n/data.csv`, ctx => {
   const p = projectOf(ctx)
   const o = outputOf(ctx, p, storeFor(p.public_id))
-  if (!o.result) throw new HttpError(404, 'not found')
+  if (!o.result || (o.kind !== 'table' && o.kind !== 'chart')) throw new HttpError(404, 'not found')
   download(ctx, 'text/csv; charset=utf-8', fileName(p, o, 'csv'), '\ufeff' + outputCsv(o.result.columns, o.result.rows))
+}, { signedIn: true })
+// a table or a spreadsheet as an Excel file (lib/research/xlsx.mjs); a spreadsheet is named after its title
+route('GET', `${B}/outputs/:n/data.xlsx`, ctx => {
+  const p = projectOf(ctx)
+  const o = outputOf(ctx, p, storeFor(p.public_id))
+  if (!o.result || (o.kind !== 'table' && o.kind !== 'workbook')) throw new HttpError(404, 'not found')
+  const buf = xlsxOf(o)
+  const name = o.kind === 'workbook' ? `${o.title.replace(/[\u0000-\u001f/\\:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'spreadsheet'}.xlsx` : fileName(p, o, 'xlsx')
+  ctx.res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': XLSX_TYPE, 'Content-Length': buf.length, 'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="${name.replace(/[^\w.\- ,()']+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}` })
+  ctx.res.end(buf)
 }, { signedIn: true })
 route('GET', `${B}/outputs/:n/chart.svg`, ctx => {
   const p = projectOf(ctx)
@@ -960,9 +973,13 @@ route('POST', `${B}/outputs/:n/rerun`, async ctx => {
   const p = projectOf(ctx)
   const store = storeFor(p.public_id)
   const o = outputOf(ctx, p, store)
-  if (o.kind !== 'table' && o.kind !== 'chart') throw new HttpError(404, 'not found')
-  const r = await evaluateOutput(store, o.kind, o.spec)
+  if (o.kind !== 'table' && o.kind !== 'chart' && o.kind !== 'workbook') throw new HttpError(404, 'not found')
+  // a spreadsheet from a recipe is made from the recipe again: its queries follow the library as it is now
+  let spec = o.spec, r
+  if (o.kind === 'workbook' && o.spec.recipe) { try { spec = await recipeSpec(store, o.spec.recipe) } catch (e) { r = { error: e.message } } }
+  r ??= await evaluateOutput(store, o.kind, spec)
   if (r.error && !r.result) store.setOutputResult(o.id, o.result, r.error)          // keep the rows from the run before
+  else if (JSON.stringify(spec) !== JSON.stringify(o.spec)) store.reviseOutput(o.id, { title: o.title, spec, result: r.result, error: r.error || null }, ctx.user.name)
   else store.setOutputResult(o.id, r.result, r.error || null)
   log('output rerun', p.public_id, o.id, r.error ? 'failed' : 'ok')
   done(ctx, `${p.path}/outputs/${o.id}`, r.error ? 'The query ran, but did not work. The reason is shown below.' : 'Ran it again on the library as it is now.')

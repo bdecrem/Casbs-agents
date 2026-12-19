@@ -489,6 +489,9 @@ input[type="file"] { font: inherit; font-size: 15px; max-width: 100%; }
 .made .cell.long { min-width: 220px; }
 .made .output-table tbody tr:last-child td { border-bottom: 0; }
 .made-more { margin: 8px 0 0; color: var(--soft); font-size: 14px; }
+.made-tabs { list-style: none; margin: 0; padding: 0; color: var(--paper-ink); }
+.made-tabs li + li { margin-top: 4px; }
+.made-tabs + .made-more { margin-top: 12px; }
 .made-doc { max-height: 280px; overflow: hidden; margin-bottom: -20px; mask-image: linear-gradient(#000 70%, transparent); -webkit-mask-image: linear-gradient(#000 70%, transparent); }
 .made-doc .doc > :first-child { margin-top: 0; }
 .made .made-doc .output-doc h2 { font-size: 18px; margin-top: 0; }
