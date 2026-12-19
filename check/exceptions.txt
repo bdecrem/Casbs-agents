@@ -1,0 +1,4 @@
+# Exceptions to the Workshop's two hard rules (check/rules.mjs), each one approved by Bart. One a line:
+#   <rule> | <file, or a pattern with *> | <what it does and why> | approved by Bart <YYYY-MM-DD>
+# <rule> is fetching or project-code. A line without "approved by Bart" and the date is refused, and the check fails.
+# Only Bart approves an exception: add a line only after he said yes to doing it anyway, never to get past the check.
