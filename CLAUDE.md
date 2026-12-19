@@ -17,7 +17,7 @@ Two hard rules, checked by `check/rules.mjs` before every commit (`.githooks/pre
 - All fetching from the web goes through Fideaux. No private fetchers. The few files that may open a connection, and why, are listed at the top of `check/rules.mjs`.
 - No project code runs inside the main server. `server.mjs` and `lib/` never import `apps/` or `lab/`, hold only the platform's folders and types (listed in the script), and no type is a one-off.
 
-When work hits one of these rules, stop and tell Bart which rule and why. If he says to do it anyway, add a line to `check/exceptions.txt` naming the exception and that Bart approved it, with the date; never switch the check off or loosen its lists to get past it. A line without the approval is refused.
+When work hits one of these rules, stop and tell Bart which rule and why, and say how the work can be done inside the rule: that is the default answer. Exceptions are rare, and Claude argues against them (Bart, Dec 18: "exceptions should be rare AND YOU CLAUDE should argue against them, not callously propose them"). Never propose an exception and never ask Bart whether to record one; an exception exists only when Bart himself says to do it anyway, after hearing the case against. Code a project runs in its own Builder box, with the network switch on, is not an exception: it is where project code belongs ("no - from its own box!!"). If he says to do it anyway, add a line to `check/exceptions.txt` naming the exception and that Bart approved it, with the date; never switch the check off or loosen its lists to get past it. A line without the approval is refused.
 
 When a request needs something the Workshop does not have yet (for example a moderator role), say so and ask before adding it.
 

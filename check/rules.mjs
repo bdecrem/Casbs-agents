@@ -192,7 +192,8 @@ if (breaks.length) {
     console.log(`\n${rule}: ${WHAT[rule]}`)
     for (const v of of) console.log(`  ${v.file}${v.line ? `:${v.line}` : ''}  ${v.what}${v.code ? `\n      ${v.code}` : ''}`)
   }
-  console.log(`\nStop and tell Bart which rule this hits and why the work needs it. If he says to do it anyway, add a line to
+  console.log(`\nStop and tell Bart which rule this hits, and how the work can be done inside the rule. Do not propose an exception: they are rare
+and you argue against them. Only if Bart himself says to do it anyway, add a line to
 check/exceptions.txt ("<rule> | <file> | <what and why> | approved by Bart <YYYY-MM-DD>"); do not change this check to let it through.
 A new part of the platform (a type, a folder in lib/, a way to the web) is a platform change: say so, and ask before adding it.`)
 }
