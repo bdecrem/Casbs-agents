@@ -3,7 +3,9 @@
 - The site: launchd `cx.casbs-agents.server`, port 4810, checkout `~/casbs-agents`, data in `~/casbs-agents-data`
   (outside the checkout), settings in `~/.casbs-agents.env`. Public address: https://casbs-agents.tunn3l.sh
   (launchd `sh.tunn3l.casbs-agents`).
-- First time: `bash ops/install.sh`. After a push: `bash ~/casbs-agents/ops/update.sh` on the Studio.
+- First time: `bash ops/install.sh`. After a push: `bash ~/casbs-agents/ops/update.sh` on the Studio. It first runs
+  `check/rules.mjs` (the version being deployed) on the commit it is about to run; when that fails it stops before
+  pulling, and the site runs on as it was.
 - Logs: `~/Library/Logs/casbs-agents/`.
 - Backup: launchd `cx.casbs-agents.backup`, 4:10 every night, `ops/backup.mjs` → `ops/backup.sh`. An encrypted copy
   of everything in the data folder (databases, papers, uploads) goes to `casbs-agents-backups/` on every backup drive plugged in; 3 nightly, 2 weekly and 1 monthly copy are kept (`ops/keep.mjs`). It is
