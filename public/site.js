@@ -533,7 +533,6 @@ const ARCHIVES = {
   builder: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/files', 'Files'], ['/runs', 'Runs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
   reviewer: [['/library', 'Library'], ['/settings', 'Settings']],
   reporter: [['/editions', 'Editions'], ['/stories', 'Stories'], ['/brief', 'Brief'], ['/settings', 'Settings']],
-  newscheck: [['/claims', 'Stories'], ['/briefs', 'Known knowledge'], ['/settings', 'Settings']],
   part: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/settings', 'Settings']],
   later: [['/settings', 'Settings']],
 }
