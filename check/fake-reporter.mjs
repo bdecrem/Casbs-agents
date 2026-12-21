@@ -7,7 +7,7 @@
 //     "test the supply"               -> find_stories over 1 to 7 December 2026, as a trial
 //     "keep <url>"                    -> keep_page
 //     "write the edition"             -> list_stories, then write_edition from the paper, its coverage and a news item
-//     "four designs"                  -> propose_designs
+//     "five designs"                  -> propose_designs
 //     "every weekday at 7"            -> propose_schedule, weekdays at 07:00, in the approver's zone
 //     "skip the format and the design" -> skip_step for those two, with those words
 //   Bart's first message ("a daily newsletter with 3-5 stories ...") -> the about part, a daily schedule and two searches
@@ -36,7 +36,7 @@ const PLAIN = {
   change_design: 'I changed the design: Georgia throughout and the section titles in deep green. The draft is drawn again in it.',
   propose_schedule: 'I proposed it: every weekday at 7:00 in the morning, in your time zone. Approve it, and each edition then comes to you by email.',
   skip_step: 'Noted: we pass over the format and the design for now. Now the edition.',
-  propose_designs: 'Four designs are above, each drawn on this week\'s edition. Which one do you want to start from?',
+  propose_designs: 'Five designs are above, each drawn on this week\'s edition. Which one do you want to start from?',
 }
 
 // the opening text of the turn now under way (the person's or the app's message, not a tool result)
@@ -94,7 +94,7 @@ export function fakeReporter(msgs, result) {
   if (/test the supply/i.test(said)) return [call('find_stories', { since: '2026-12-01', until: '2026-12-07', trial: true })]
   if ((x = /keep (https?:\/\/\S+?)\.?$/i.exec(said))) return [call('keep_page', { url: x[1] })]
   if (/write the edition/i.test(said)) return [call('list_stories', { since: '2026-12-01', until: '2026-12-07' })]
-  if (/four designs/i.test(said)) return [call('propose_designs', { about: 'A weekly letter for the harbour board on work and health at the quays.', tone: 'Plain and friendly.', look: 'Something cheerful.' })]
+  if (/five designs/i.test(said)) return [call('propose_designs', { about: 'A weekly letter for the harbour board on work and health at the quays.', tone: 'Plain and friendly.', look: 'Something cheerful.' })]
   if (/design/i.test(said)) return [call('change_design', { brief: 'Georgia throughout, section titles in deep green, generous space between items.' })]
   return text('Who reads it, and how often should it come out? Tell me too what a good week looks like: how many studies, how much local news.')
 }

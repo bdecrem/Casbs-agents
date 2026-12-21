@@ -338,8 +338,8 @@ for (const width of [1440, 390]) {
   await say('Just make one now, skip the format and the design.')
   await say('Write the edition for 7 December.')
   await shot(a, `71-reporter-chat${w}`)
-  // the four designs to choose from, side by side in the conversation; one at full size; then one chosen
-  await say('Show me four designs to choose from.')
+  // the five designs to choose from, side by side in the conversation; one at full size; then one chosen
+  await say('Show me five designs to choose from.')
   const strip = a.locator('.concepts').last()
   await strip.scrollIntoViewIfNeeded()
   await a.waitForTimeout(1500)

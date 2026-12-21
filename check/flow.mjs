@@ -1898,10 +1898,10 @@ await step('Reporter: a page from the open web is kept through the polite fetche
   expect(s && s.title === 'Dock workers on nights lose an hour of sleep' && s.source === 'The Example Daily' && s.date === '2026-12-03', `the page story: ${JSON.stringify(s)}`)
   rpage = s.id
 })
-await step('Reporter: four designs and an edition are refused before their steps are settled, naming the step, with no call to the designer', async () => {
+await step('Reporter: five designs and an edition are refused before their steps are settled, naming the step, with no call to the designer', async () => {
   const before = fake.calls.length
   const r = await rdo('propose_designs', { about: 'A weekly letter for the harbour board.', tone: 'Plain.', look: '' })
-  expect(has(r, 'The designs were not made.') && has(r, 'not yet: the four designs come only after the steps are settled'), 'four designs were not refused before their steps')
+  expect(has(r, 'The designs were not made.') && has(r, 'not yet: the five designs come only after the steps are settled'), 'five designs were not refused before their steps')
   expect(!fake.calls.slice(before).some(c => /art director|one complete look/.test(c.body.system?.[1]?.text || '')), 'the designer was called before the steps')
   const e = await rdo('write_edition', { date: '2026-12-07', subject: 'Too early', account: 'none', sections: [{ title: 'A', items: [{ story: rpaper, headline: 'h', summary: 's' }] }] })
   expect(has(e, 'Could not write the edition.') && /What it is and who reads it\\?(&quot;|&#34;|")? is not settled/.test(e.html), 'an edition was not refused before the steps, with the step named')
@@ -1977,31 +1977,37 @@ await step('Reporter: a design change redraws the draft (not the final edition);
   expect(has(still, 'Designed by the stand-in'), 'the draft changed after a refused design')
   { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); const n = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'design'").get().n; main.close(); expect(n === 2, `${n} design calls metered`) }
 })
-// ---- Reporter: the four designs to choose from (lib/reporter/concepts.mjs, templates.mjs): the Workshop's own
-// templates, Index, Front page, Margins and Tiles, drawn on the newest edition with the settled name; no model is called
+// ---- Reporter: the five designs to choose from (lib/reporter/concepts.mjs, templates.mjs): the Workshop's own
+// templates, Picked, Line, Lights On, Index and Front page, drawn on the newest edition with the settled name; no model is called
 let rconcepts = [], rlogo = ''
 const designCalls = () => fake.calls.map(c => c.body).filter(b => /^You (are the art director|design one complete look|design HTML email templates) /.test(b.system?.[1]?.text || ''))
-await step('Reporter: the four designs are the Workshop\'s templates on the newest edition, side by side, with the settled name, and no model is called', async () => {
+await step('Reporter: the five designs are the Workshop\'s templates on the newest edition, side by side, with the settled name, and no model is called', async () => {
   const before = designCalls().length
   const r = await rdo('propose_designs', {})
-  expect(has(r, 'Made four designs to choose from.'), 'no step line for the designs')
+  expect(has(r, 'Made five designs to choose from.'), 'no step line for the designs')
   rconcepts = [...r.html.matchAll(new RegExp(`action="${rproj}/designs/(\\d+)/choose"`, 'g'))].map(m => m[1])
-  expect(rconcepts.length === 4, `${rconcepts.length} designs to choose from on the page`)
+  expect(rconcepts.length === 5, `${rconcepts.length} designs to choose from on the page`)
   expect(/<section class="concepts" id="designs-\d+"/.test(r.html) && has(r, '<ol class="concept-strip" data-strip>') && has(r, 'Start from this one') && has(r, 'data-strip-nav hidden'), 'the designs are not shown side by side')
   for (const id of rconcepts) expect(has(r, `<iframe src="${rproj}/designs/${id}/email"`) && new RegExp(`designs/${id}/email"[^>]*loading="lazy"`).test(r.html), `design ${id} has no lazy preview`)
   const names = [...r.html.matchAll(/<h3 class="concept-name"><a [^>]*>([^<]*)<\/a><\/h3>/g)].map(m => m[1])
-  expect(names.join('|') === 'Index|Front page|Margins|Tiles', `the four are: ${names.join(', ')}`)
+  expect(names.join('|') === 'Picked|Line|Lights On|Index|Front page', `the five are: ${names.join(', ')}`)
   expect(has(r, 'the next story on an orange band'), 'the lines do not show')
-  expect(designCalls().length === before, 'a model was called for the four designs')
-  const looks = { 0: '#1d1e21', 1: 'font-size:52px', 2: '#fff06a', 3: '#dce9ff' }   // Front page's orange band needs a second story
+  expect(designCalls().length === before, 'a model was called for the five designs')
+  const looks = { 0: '#ffc9cf', 1: '/static/reporter/line-top.png', 2: '#1d2358', 3: '#0c4a3e', 4: 'font-size:52px' }   // Front page's orange band needs a second story
   for (const [k, colour] of Object.entries(looks)) {
     const mail = await O.get(`${rproj}/designs/${rconcepts[k]}/email`)
     expect(has(mail, 'The fish market opens a night hall') && has(mail, 'The Harbour Letter') && has(mail, colour) && !has(mail, '<script') && !has(mail, '<style'), `design ${Number(k) + 1} is not the newest edition drawn in its look`)
   }
   const mail = await O.get(`${rproj}/designs/${rconcepts[0]}/email`)
+  // the templates' pictures are files anyone may fetch, as an email program does
+  const { TEMPLATES } = await import('../lib/reporter/templates.mjs')
+  const { picturesIn } = await import('../lib/reporter/pictures.mjs')
+  const shown = TEMPLATES.flatMap(t => picturesIn(t.template)).flatMap(u => u.includes('{{turn}}') ? [1, 2, 3, 4].map(n => u.replace('{{turn}}', n)) : [u])
+  expect(shown.length === 20, `${shown.length} pictures in the templates`)
+  for (const u of shown) { const p = await fetch(u); expect(p.status === 200 && p.headers.get('content-type') === 'image/png', `${u} answered ${p.status}`) }
   expect(/default-src 'none'/.test(mail.headers.get('content-security-policy')) && /sandbox/.test(mail.headers.get('content-security-policy')), 'a design\'s email is not served under the email policy')
   const full = await O.get(`${rproj}/designs/${rconcepts[1]}`)
-  expect(full.status === 200 && has(full, 'Back to the four designs') && has(full, `<iframe class="edition-frame" src="${rproj}/designs/${rconcepts[1]}/email"`) && has(full, 'Design 2 of 4, drawn on edition 2.') && has(full, 'Next: Margins') && has(full, 'Previous: Index'), 'the full-size page is wrong')
+  expect(full.status === 200 && has(full, 'Back to the five designs') && has(full, `<iframe class="edition-frame" src="${rproj}/designs/${rconcepts[1]}/email"`) && has(full, 'Design 2 of 5, drawn on edition 2.') && has(full, 'Next: Lights On') && has(full, 'Previous: Picked'), 'the full-size page is wrong')
 })
 await step('Reporter: a logo with a script, a link or anything from outside is refused', async () => {
   process.env.CASBS_AGENTS_ORIGIN = ORIGIN; process.env.CASBS_AGENTS_DATA = DATA
@@ -2029,23 +2035,23 @@ await step('Reporter: a logo with a script, a link or anything from outside is r
 })
 await step('Reporter: "Start from this one" makes the design and redraws the draft; the name stays the newsletter\'s; the agent hears who chose which', async () => {
   await O.get(rconv)
-  const r = await O.submit(`${rproj}/designs/${rconcepts[3]}/choose`, {})
-  expect(has(r, 'Tiles is the design now. Edition 2 is drawn again in it.'), `after choosing: ${(r.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
-  expect(/Olga[^<]* started from this one\./.test(r.html) && (r.html.match(/Start from this one<\/button>/g) || []).length === 3 && /class="concept chosen" id="design-\d+"/.test(r.html), 'the chosen design is not marked, or the others lost their button')
+  const r = await O.submit(`${rproj}/designs/${rconcepts[0]}/choose`, {})
+  expect(has(r, 'Picked is the design now. Edition 2 is drawn again in it.'), `after choosing: ${(r.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
+  expect(/Olga[^<]* started from this one\./.test(r.html) && (r.html.match(/Start from this one<\/button>/g) || []).length === 4 && /class="concept chosen" id="design-\d+"/.test(r.html), 'the chosen design is not marked, or the others lost their button')
   const brief = await O.get(`${rproj}/brief`)
-  expect(has(brief, 'The Harbour Letter') && !has(brief, '>Tiles<'), 'the brief lost its name or took the design\'s')
+  expect(has(brief, 'The Harbour Letter') && !has(brief, '>Picked<'), 'the brief lost its name or took the design\'s')
   const two = await O.get(`${rproj}/editions/2/email`), one = await O.get(`${rproj}/editions/1/email`)
-  expect(has(two, '#dce9ff') && has(two, 'The Harbour Letter') && !has(one, '#dce9ff'), 'the draft was not redrawn in the chosen design, or the final edition was')
+  expect(has(two, '#ffc9cf') && has(two, 'The Harbour Letter') && !has(one, '#ffc9cf'), 'the draft was not redrawn in the chosen design, or the final edition was')
   await rsay('Thanks.')
-  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /Olga[^"]* chose the design "Tiles" \(four of the four shown\) to start from; edition 2 is drawn again in it/.test(c.text)), 'the agent did not hear who chose which')
-  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /design started from "Tiles"/.test(c.text)), 'the agent does not see which design is in force')
+  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /Olga[^"]* chose the design "Picked" \(one of the five shown\) to start from; edition 2 is drawn again in it/.test(c.text)), 'the agent did not hear who chose which')
+  expect(lastCall().messages.at(-1).content.some(c => c.type === 'text' && /design started from "Picked"/.test(c.text)), 'the agent does not see which design is in force')
 })
 await step('Reporter: a design change starts from the chosen one; a new logo is a PNG at twice its size, served without sign-in at its token address and nowhere else', async () => {
   const before = (() => { const db = rdb(); const d = db.prepare('SELECT logo_id, concept_id FROM designs ORDER BY id DESC LIMIT 1').get(); db.close(); return d })()
   const d = await rdo('change_design', { brief: 'Bigger section titles.' })
   expect(has(d, 'Changed the design.'), 'the design was not changed')
   const designer = designCalls().at(-1)
-  expect(designer.model === 'claude-opus-5-5' && designer.messages[0].content[0].text.includes('The newsletter has no logo: draw none') && designer.messages[0].content[0].text.includes('#dce9ff'), 'the designer did not start from the chosen design, or is not on Opus 5.5')
+  expect(designer.model === 'claude-opus-5-5' && designer.messages[0].content[0].text.includes('The newsletter has no logo: draw none') && designer.messages[0].content[0].text.includes('#ffc9cf'), 'the designer did not start from the chosen design, or is not on Opus 5.5')
   const after = (() => { const db = rdb(); const x = db.prepare('SELECT logo_id, concept_id FROM designs ORDER BY id DESC LIMIT 1').get(); db.close(); return x })()
   expect(after.logo_id === null && after.concept_id === before.concept_id, 'the change lost the design it started from')
   expect(has(await O.get(`${rproj}/editions/2/email`), 'Designed by the stand-in'), 'the draft was not redrawn')
@@ -2560,7 +2566,7 @@ await step('the apps\' data, as the pages show it: the overview (Researcher only
   expect(strips.length && strips.every(d => d.list.length && d.list.every(c => c.name && c.email === `${rproj}/designs/${c.id}/email` && c.choose === `${rproj}/designs/${c.id}/choose`)), 'the designs are not in the conversation')
   expect(strips.flatMap(d => d.list).filter(c => c.chosen).length === 1 && strips.flatMap(d => d.list).find(c => c.chosen).chosenBy, 'the design in force is not marked once, with who chose it')
   const at = rt.items.findIndex(i => i.t === 'designs')
-  expect(rt.items.slice(0, at).some(i => i.t === 'steps' && i.steps.some(s => /four designs/.test(s.text))), 'the designs do not follow the steps that made them')
+  expect(rt.items.slice(0, at).some(i => i.t === 'steps' && i.steps.some(s => /five designs/.test(s.text))), 'the designs do not follow the steps that made them')
 })
 
 // ---- the parts on their own, for the site's owners only (lib/parts.mjs; Luke, Dec 17)
@@ -2649,7 +2655,7 @@ await step('Designer: one definition of change_design for Reporter and the part;
   expect(door.DESIGN_GUIDE.includes('including purple, a cream page with a serif') && door.DESIGN_GUIDE.includes('an unthinking default'), 'the guide bans a style instead of an unthinking default')
 })
 let dproj = '', dconv = ''
-await step('Designer: offered to an owner as a part; the four templates come in a round of four on a sample edition, with no model called', async () => {
+await step('Designer: offered to an owner as a part; the five templates come in a round of five on a sample edition, with no model called', async () => {
   const page = await O.get('/new')
   expect(has(page, 'value="designer"') && has(page, 'Designer'), 'the owner is not offered the Designer')
   const r = await O.submit('/new', { type: 'designer', name: 'Design trial' })
@@ -2662,23 +2668,24 @@ await step('Designer: offered to an owner as a part; the four templates come in 
   expect(call && JSON.stringify(call.tools.map(x => x.name)) === JSON.stringify(PART_TOOLS.designer), `the Designer's tools: ${call?.tools.map(x => x.name).join(', ')}`)
   expect(designCalls().length === before, 'a model was called for the templates')
   const ids = [...t.html.matchAll(new RegExp(`action="${dproj}/designs/(\\d+)/choose"`, 'g'))].map(m => m[1])
-  expect(ids.length === 4 && has(t, 'Showed four designs to choose from.') && has(t, '<ol class="concept-strip" data-strip>'), `${ids.length} designs on the page`)
+  expect(ids.length === 5 && has(t, 'Showed five designs to choose from.') && has(t, '<ol class="concept-strip" data-strip>'), `${ids.length} designs on the page`)
   const mail = await O.get(`${dproj}/designs/${ids[0]}/email`)
   expect(mail.status === 200 && has(mail, 'Night shifts cost dock workers an hour of sleep') && has(mail, 'Design trial'), 'a template is not drawn on the sample edition')
   const full = await O.get(`${dproj}/designs/${ids[0]}`)
   expect(full.status === 200 && has(full, 'drawn on a sample edition with made-up stories'), 'the full-size page of a design')
   const api = JSON.parse((await O.get(`/api/p${dconv}`)).html)
-  expect(api.items.filter(i => i.t === 'designs').length === 1 && api.items.find(i => i.t === 'designs').list.length === 4, 'the apps do not get the round of four')
+  expect(api.items.filter(i => i.t === 'designs').length === 1 && api.items.find(i => i.t === 'designs').list.length === 5, 'the apps do not get the round of five')
   for (const sub of [`/designs/${ids[0]}`, `/designs/${ids[0]}/email`]) expect((await M.get(`${dproj}${sub}`)).status === 404, `${sub} answers to someone who is not an owner`)
   expect((await M.post(`${dproj}/designs/${ids[0]}/choose`, {})).status === 404, 'a non-owner could choose a design')
   const c = await O.submit(`${dproj}/designs/${ids[1]}/choose`, {})
-  expect(has(c, 'Front page is the design now.'), 'choosing a design')
+  expect(has(c, 'Line is the design now.'), 'choosing a design')
 })
 await step('Designer: a change goes through the designer under the guide, starts from the chosen design, and shows in the conversation as the design now', async () => {
   const { DESIGN_GUIDE } = await import('../lib/designer/index.mjs')
   const r = await O.submit(`${dconv}/send`, { text: 'do change_design {"brief":"Make the masthead deep green and the headlines a little smaller."}' })
   const d = designCalls().at(-1)
-  expect(d.system[1].text.includes(DESIGN_GUIDE) && d.messages[0].content[0].text.includes('deep green') && d.messages[0].content[0].text.includes('font-size:52px'), 'the designer was not asked under the guide, from the chosen design')
+  expect(d.system[1].text.includes(DESIGN_GUIDE) && d.messages[0].content[0].text.includes('deep green') && d.messages[0].content[0].text.includes('#13204f'), 'the designer was not asked under the guide, from the chosen design')
+  expect(/own pictures, which you may keep or leave out[^\n]*line-top\.png/.test(d.messages[0].content[0].text), 'the designer was not told which of the template\'s pictures it may keep')
   expect(has(r, 'Changed the design.') && has(r, 'This is the design now.'), 'the change does not show in the conversation')
   const api = JSON.parse((await O.get(`/api/p${dconv}`)).html)
   const strips = api.items.filter(i => i.t === 'designs')
