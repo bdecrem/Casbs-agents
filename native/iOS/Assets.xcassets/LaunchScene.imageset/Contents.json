@@ -1,0 +1,8 @@
+{
+  "images" : [
+    { "idiom" : "iphone", "scale" : "2x", "filename" : "launch-phone@2x.png" },
+    { "idiom" : "iphone", "scale" : "3x", "filename" : "launch-phone@3x.png" },
+    { "idiom" : "ipad", "scale" : "2x", "filename" : "launch-pad@2x.png" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}

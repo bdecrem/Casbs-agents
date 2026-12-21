@@ -1,0 +1,198 @@
+import Foundation
+
+// What /api/* answers (lib/api.mjs on the server).
+
+struct Me: Decodable {
+  var signedIn: Bool
+  var csrf: String
+  var connected: Bool?
+  var user: User?
+  var looks: [String: String]?
+  var types: [ProjectType]?
+  var projects: [ProjectRow]?
+
+  struct User: Decodable { var name: String; var handle: String; var email: String; var look: String; var owner: Bool }
+}
+
+struct ProjectType: Decodable, Identifiable, Hashable {
+  var key: String
+  var label: String
+  var what: String
+  var ready: Bool
+  var conversation: Bool
+  var id: String { key }
+}
+
+struct ProjectRow: Decodable, Identifiable, Hashable {
+  var id: String
+  var name: String
+  var type: String
+  var path: String
+  var owner: String
+  var mine: Bool
+  var members: Int
+  var createdAt: String
+}
+
+struct ProjectInfo: Decodable {
+  var project: Project
+  var pages: [Page]
+  var conversations: [Conversation]
+  var jobs: [Job]
+  var question: String
+  var plan: String
+  var planStatus: String
+  var signedBy: String?
+  var signedAt: String?
+  /// whether the type has the overview beside its conversation (Researcher; not Reporter); older servers: by type
+  var overview: Bool?
+  /// the "What is this?" page of the conversation (/help/<key>)
+  var help: String?
+  /// Reporter's first words before anything is said
+  var greeting: String?
+  /// the plan's lines the assistant named as steps, by their text, with done, here or todo
+  var planSteps: [PlanStep]?
+  /// the step the work is at ("step 1 of 5" on the Overview button)
+  var step: StepAt?
+  /// what "Talk about this" puts in the box (question, plan, change)
+  var say: [String: String]?
+
+  struct PlanStep: Decodable, Hashable { var text: String; var rank: Int?; var state: String }
+  struct StepAt: Decodable, Hashable { var at: Int; var of: Int }
+  var hasOverview: Bool { overview ?? (project.conversation && project.type != "reporter") }
+
+  struct Project: Decodable { var id: String; var name: String; var type: String; var typeLabel: String; var path: String; var ready: Bool; var conversation: Bool; var mine: Bool }
+  struct Page: Decodable, Hashable { var label: String; var path: String }
+  struct Conversation: Decodable, Identifiable, Hashable { var id: Int; var title: String; var said: Int; var lastAt: String; var answering: Bool; var startedBy: String? }
+  struct Job: Decodable, Identifiable, Hashable { var n: Int; var name: String; var state: String; var status: String; var path: String; var id: Int { n } }
+}
+
+struct ChatThread: Decodable {
+  var id: Int
+  var title: String
+  var path: String
+  var items: [Item]
+  var live: Live?
+  var connected: Bool
+  /// sources still waiting for a decision (the plan's button then says "Approve plan")
+  var waiting: Bool?
+}
+
+struct Live: Decodable, Equatable {
+  var by: String
+  var parts: [Part]
+  struct Part: Decodable, Equatable { var t: String; var d: String }
+
+  var text: String { parts.filter { $0.t == "text" }.map(\.d).joined() }
+  var steps: [String] { parts.filter { $0.t == "step" }.map(\.d) }
+  var error: String? { parts.last { $0.t == "error" }?.d }
+}
+
+struct Step: Decodable, Hashable { var text: String; var title: String?; var href: String? }
+
+struct Proposal: Decodable, Identifiable, Hashable {
+  var id: Int
+  var kind: String          // source, search (a paper search), key
+  var title: String
+  var status: String        // proposed, approved, declined
+  var decidedBy: String?
+  var decidedAt: String?
+  var about: String
+  var why: String
+  var area: String
+  var links: [String]
+  var service: String?
+  var steps: [String]?
+  // what the page shows of it (lib/api.mjs proposal)
+  var unlocks: String?
+  var use: String?
+  var link: String?
+  /// "Approved by Ada, Dec 17, 2026", "Retired by ...", empty while proposed
+  var decided: String?
+  var retired: Bool?
+  /// where Approve and Decline post: decide + "/approve" or "/decline"
+  var decide: String?
+  /// a source after collecting: "In the library", "Not collected", ... and why
+  var state: String?
+  var stateWhy: String?
+  var missed: Bool?
+  /// a story search (Reporter): its label, the service's name, the query or feed address, the search it replaces
+  var label: String?
+  var serviceName: String?
+  var query: String?
+  var replaces: Int?
+  /// a list of addresses to fetch: its sites, ticked one by one, and where the ticked ones are approved
+  struct Site: Decodable, Hashable { var field: String; var origin: String; var count: String }
+  var sites: [Site]?
+  var decideSites: String?
+  /// a paper search: what it will do, in words; the muted lines above it
+  var detail: String?
+  var lines: [String]?
+}
+
+/// the designs to choose from, where they were made (Reporter)
+struct Design: Decodable, Identifiable, Hashable {
+  var id: Int
+  var name: String
+  var line: String
+  var chosen: Bool
+  var chosenBy: String
+  var path: String
+  var email: String
+  var choose: String
+}
+
+/// a table of proposed sources: the line above it and what "Collect N approved" sends
+struct SourcesBar: Hashable { var count: String?; var ready: Int; var collect: String? }
+
+/// one turn of a conversation, as the page shows it
+enum Item: Decodable, Hashable {
+  case person(id: Int, who: String, text: String)
+  case answer(String)
+  case steps([Step])
+  case event(String, href: String?, linkText: String?)
+  case error(String)
+  case proposals([Proposal], SourcesBar)
+  case made(Made)
+  case designs(round: Int, [Design])
+
+  private enum K: String, CodingKey { case t, id, who, text, steps, list, href, linkText, count, ready, collect, round }
+  init(from d: Decoder) throws {
+    let c = try d.container(keyedBy: K.self)
+    switch try c.decode(String.self, forKey: .t) {
+    case "person": self = .person(id: try c.decode(Int.self, forKey: .id), who: try c.decode(String.self, forKey: .who), text: try c.decode(String.self, forKey: .text))
+    case "answer": self = .answer(try c.decode(String.self, forKey: .text))
+    case "steps": self = .steps(try c.decode([Step].self, forKey: .steps))
+    case "event": self = .event(try c.decode(String.self, forKey: .text), href: try c.decodeIfPresent(String.self, forKey: .href), linkText: try c.decodeIfPresent(String.self, forKey: .linkText))
+    case "error": self = .error(try c.decode(String.self, forKey: .text))
+    case "proposals": self = .proposals(try c.decode([Proposal].self, forKey: .list),
+      SourcesBar(count: try c.decodeIfPresent(String.self, forKey: .count), ready: try c.decodeIfPresent(Int.self, forKey: .ready) ?? 0, collect: try c.decodeIfPresent(String.self, forKey: .collect)))
+    case "designs": self = .designs(round: try c.decode(Int.self, forKey: .round), try c.decode([Design].self, forKey: .list))
+    case "made": self = .made(try Made(from: d))
+    default: self = .event("", href: nil, linkText: nil)
+    }
+  }
+}
+
+/// an output the assistant made, shown where it was made, as on the site: a chart (the server's own SVG), the first
+/// rows of a table, or the start of a document or page
+struct Made: Decodable, Hashable {
+  var id: Int
+  var kind: String
+  var title: String
+  var path: String
+  var svg: String?
+  var svgNarrow: String?
+  var note: String?
+  var columns: [String]?
+  var rows: [[String]]?
+  var more: Int?
+  var text: String?
+}
+
+/// a page of the site, opened in the app's web view
+struct WebRef: Hashable, Identifiable {
+  var path: String
+  var title: String
+  var id: String { path }
+}
