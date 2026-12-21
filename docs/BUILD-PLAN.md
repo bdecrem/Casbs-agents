@@ -19,7 +19,7 @@ as the project chooses. Five slices, each ending with something a person can try
 - Project settings: Inkling 2 Mini or Claude for each of five steps (the conversation, finding sources, reading
   each source, analysis, charts and pages; Inkling by default only for reading), changed by the project's owner.
   As built, only reading each source can be switched; the other four run on Claude and the page says so.
-  The Claude model and effort per project (Opus 5.5 at medium by default) are changed only by site owners, and
+  The Claude model and effort per project (Opus 5.6 at medium by default) are changed only by site owners, and
   shown read-only to members with who changed them and when.
 - An approvals screen for owners: a job estimated above 50 million tokens waits there. The `jobs` table exists;
   nothing creates jobs until slice D.

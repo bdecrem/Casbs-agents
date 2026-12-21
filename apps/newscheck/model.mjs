@@ -12,8 +12,8 @@ import { claude } from './door.mjs'
 import { VERDICTS, nowIso } from './store.mjs'
 
 export const MATCH_MODEL = 'claude-haiku-5-5'
-export const CHECK_MODEL = 'claude-sonnet-5-5'
-export const TREND_MODEL = 'claude-sonnet-5-5'
+export const CHECK_MODEL = 'claude-sonnet-5-6'
+export const TREND_MODEL = 'claude-sonnet-5-6'
 const WEB = (n = 6) => [
   { type: 'web_search_20250305', name: 'web_search', max_uses: n },
   { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: n, max_content_tokens: 20000 },

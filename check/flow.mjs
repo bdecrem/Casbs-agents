@@ -545,7 +545,7 @@ await step('the project owner adds a team member; the member cannot change setti
   const list = await M.get('/mo-member')
   expect(has(list, 'Harbour wages'), 'member does not see the project')
   const ms = await M.get(`${proj}/settings`)
-  expect(ms.status === 200 && has(ms, 'Claude Opus 5.5') && has(ms, 'Medium') && !has(ms, 'name="model"') && !has(ms, 'Download the database'), 'member settings view wrong')
+  expect(ms.status === 200 && has(ms, 'Claude Opus 5.6') && has(ms, 'Medium') && !has(ms, 'name="model"') && !has(ms, 'Download the database'), 'member settings view wrong')
   for (const [u, f] of [['/settings/steps', { step_conversation: 'inkling', step_sources: 'claude', step_reading: 'inkling', step_analysis: 'claude', step_artifacts: 'claude' }],
     ['/settings/claude', { model: 'claude-fable-5-2', effort: 'high' }], ['/rename', { name: 'Mine now' }], ['/delete', { confirm: 'Harbour wages' }]]) {
     const x = await M.post(proj + u, f); expect(x.status === 404, `member ${u}: ${x.status}`)
@@ -2051,7 +2051,7 @@ await step('Reporter: a design change starts from the chosen one; a new logo is 
   const d = await rdo('change_design', { brief: 'Bigger section titles.' })
   expect(has(d, 'Changed the design.'), 'the design was not changed')
   const designer = designCalls().at(-1)
-  expect(designer.model === 'claude-opus-5-5' && designer.messages[0].content[0].text.includes('The newsletter has no logo: draw none') && designer.messages[0].content[0].text.includes('#ffc9cf'), 'the designer did not start from the chosen design, or is not on Opus 5.5')
+  expect(designer.model === 'claude-opus-5-6' && designer.messages[0].content[0].text.includes('The newsletter has no logo: draw none') && designer.messages[0].content[0].text.includes('#ffc9cf'), 'the designer did not start from the chosen design, or is not on Opus 5.6')
   const after = (() => { const db = rdb(); const x = db.prepare('SELECT logo_id, concept_id FROM designs ORDER BY id DESC LIMIT 1').get(); db.close(); return x })()
   expect(after.logo_id === null && after.concept_id === before.concept_id, 'the change lost the design it started from')
   expect(has(await O.get(`${rproj}/editions/2/email`), 'Designed by the stand-in'), 'the draft was not redrawn')
@@ -2904,7 +2904,7 @@ await step('News Check: the extension\'s contract: check on the web, the finishe
   expect(fin.status === 'done' && fin.verdict === 'contradicted' && fin.sources.length === 1 && fin.sources[0].url.startsWith('https://news.example.org/') && fin.checked_at && fin.claim === 'The moon rises over the harbour at noon', `finished: ${JSON.stringify(fin)}`)
   expect(!/\bfalse\b|\bfake\b/i.test(fin.summary), `the summary: ${fin.summary}`)
   const check = fake.calls.slice(before).map(c => c.body).find(b => /^You check one factual claim/.test(b.system[1].text))
-  expect(check && check.model === 'claude-sonnet-5-5' && check.tools.some(t => t.type === 'web_search_20250305') && check.tools.some(t => t.type === 'web_fetch_20250910'), 'the check did not search the web')
+  expect(check && check.model === 'claude-sonnet-5-6' && check.tools.some(t => t.type === 'web_search_20250305') && check.tools.some(t => t.type === 'web_fetch_20250910'), 'the check did not search the web')
   const n = fake.calls.length
   const rep = await (await kapiKeyed('POST', '/check', { claim: 'The moon rises over the harbour at noon.' })).json()
   expect(rep.id === j1.id && rep.status === 'done' && fake.calls.length === n, 'an exact repeat was checked again')
@@ -2918,7 +2918,7 @@ await step('News Check: the extension\'s contract: check on the web, the finishe
   expect(stats.claims.contradicted === 1, `stats: ${JSON.stringify(stats)}`)
   const main = mainDb()
   const use = main.prepare('SELECT u.step, u.model, u.user_id, x.email FROM usage u JOIN users x ON x.id = u.user_id WHERE u.project_id = (SELECT id FROM projects WHERE public_id = ?)').all(kpid); main.close()
-  expect(use.length && use.every(u => u.email === 'owner@example.org' && u.step === 'sources') && use.some(u => u.model === 'claude-sonnet-5-5'), `the checks were not metered to the key's maker: ${JSON.stringify(use)}`)
+  expect(use.length && use.every(u => u.email === 'owner@example.org' && u.step === 'sources') && use.some(u => u.model === 'claude-sonnet-5-6'), `the checks were not metered to the key's maker: ${JSON.stringify(use)}`)
   const db = kdb(), id = db.prepare('SELECT id FROM app_claims WHERE uid = ?').get(j1.id).id; db.close()
   const story = await (await siteGet(`${kpid}/claims/${id}`)).text()
   expect(story.includes('A reader, through the extension') && story.includes('The almanac says it rises at noon in June.') && story.includes('From the Chrome extension') && !story.includes('Add a review'), 'the story signed out')
