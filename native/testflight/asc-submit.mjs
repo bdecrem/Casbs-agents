@@ -1,6 +1,8 @@
 // After an upload: wait until App Store Connect has processed the build, add it to "Public beta" and submit it for
 // Apple's beta review ("Internal" gets every build by itself).   node asc-submit.mjs <build> IOS|MAC_OS
-import { api, sleep } from '../../activist-ai/apple/testflight/asc.mjs'
+// Apple's API is called by the helper Ola's apps use, in the hilma checkout beside this one (HILMA to point elsewhere)
+import { fileURLToPath, pathToFileURL } from 'node:url'
+const { api, sleep } = await import(new URL('apps/activist-ai/apple/testflight/asc.mjs', pathToFileURL((process.env.HILMA || fileURLToPath(new URL('../../../hilma', import.meta.url))) + '/')))
 const [, , VER, PLAT = 'IOS'] = process.argv
 const app = (await api('GET', '/v1/apps?filter[bundleId]=cx.ola.workshop')).data.find(a => a.attributes.bundleId === 'cx.ola.workshop')
 let build

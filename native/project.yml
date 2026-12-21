@@ -1,5 +1,5 @@
 # The Workshop's own apps (casbs.ola.cx), for the iPhone and the Mac. Forked from Ola's apps
-# (apps/activist-ai/apple) on 2026-12-17: the same build and signing path, the Markdown view, the
+# (hilma apps/activist-ai/apple) on 2026-12-17: the same build and signing path, the Markdown view, the
 # SwiftUI layout; the data and the work are the Workshop's (its server, bdecrem/Casbs-agents, lib/api.mjs).
 # `xcodegen generate` makes Workshop.xcodeproj (not committed); this file is the truth.
 name: Workshop

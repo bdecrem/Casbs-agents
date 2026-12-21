@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Workshop's apps (the way Ola's apps/activist-ai/apple/tools/build.sh does), without touching the screen.
+# Builds the Workshop's apps (the way hilma's apps/activist-ai/apple/tools/build.sh does for Ola's), without touching the screen.
 #
 #   tools/build.sh mac [shots]     the Mac app, signed with this Mac's Apple Development identity (a stable
 #                                  signature, so macOS remembers it); with "shots", walks the app against a local

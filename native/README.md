@@ -1,7 +1,8 @@
 # The Workshop: iPhone and Mac apps
 
-The Workshop (casbs.ola.cx, repo `bdecrem/Casbs-agents`) as native apps, forked from Ola's apps
-(`apps/activist-ai/apple`) on 2026-12-17. "Workshop" on the iPhone's home screen (`cx.ola.workshop`), and on the
+The Workshop (casbs.ola.cx, this repo) as native apps, forked from Ola's apps (hilma
+`apps/activist-ai/apple`) on 2026-12-17; moved here from hilma `apps/workshop` on 2026-12-21, with their history. The
+TestFlight scripts use Ola's App Store Connect helper from the hilma checkout beside this one (`HILMA` to point elsewhere). "Workshop" on the iPhone's home screen (`cx.ola.workshop`), and on the
 Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
 
 - **Sign-in** is the site's own account: the app posts the site's sign-in form and keeps its session cookie.
@@ -172,6 +173,6 @@ ternary's branches the same spelled-out type.
 
 ### The Workshop apps (iPhone + Mac)
 
-**The Workshop apps (iPhone + Mac)**: `apps/workshop/`. Deploy: Mac: `tools/build.sh mac` then `install-mac`; iPhone: `tools/build.sh device` then `install-phone <udid>`.
+**The Workshop apps (iPhone + Mac)**: `native/`. Deploy: Mac: `tools/build.sh mac` then `install-mac`; iPhone: `tools/build.sh device` then `install-phone <udid>`.
 
-Native apps for The Workshop (casbs.ola.cx, repo `bdecrem/Casbs-agents`), forked from Ola's apps 2026-12-17, "Workshop" on the springboard: the site's sign-in, projects of every type, the conversation with the agent loop, approvals, uploads; the site's other pages in an in-app web view. The looks are the site's, and a look may bring its own icons for the types of project (Blueprint, 2026-12-17, is the first: `Shared/Blueprint.swift`, `Shared/LookIcons.swift`). Read `apps/workshop/README.md`
+Native apps for The Workshop (casbs.ola.cx), forked from Ola's apps 2026-12-17, "Workshop" on the springboard: the site's sign-in, projects of every type, the conversation with the agent loop, approvals, uploads; the site's other pages in an in-app web view. The looks are the site's, and a look may bring its own icons for the types of project (Blueprint, 2026-12-17, is the first: `Shared/Blueprint.swift`, `Shared/LookIcons.swift`).

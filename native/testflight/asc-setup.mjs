@@ -5,9 +5,11 @@
 //   3. the external group "Public beta" with its public link
 //   4. what testers and Apple's beta review read; the review contact is copied from Takt's record and never printed.
 //      WORKSHOP_REVIEW_EMAIL / WORKSHOP_REVIEW_PASSWORD, when set, are stored as the reviewer's sign-in.
-//   node apps/workshop/testflight/asc-setup.mjs
+//   node native/testflight/asc-setup.mjs
 import { execSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
-import { api, TEAM } from '../../activist-ai/apple/testflight/asc.mjs'
+// Apple's API is called by the helper Ola's apps use, in the hilma checkout beside this one (HILMA to point elsewhere)
+import { fileURLToPath, pathToFileURL } from 'node:url'
+const { api, TEAM } = await import(new URL('apps/activist-ai/apple/testflight/asc.mjs', pathToFileURL((process.env.HILMA || fileURLToPath(new URL('../../../hilma', import.meta.url))) + '/')))
 const BUNDLE = 'cx.ola.workshop', TAG = process.env.PROFILE_TAG ?? 'm4'
 const DESCRIPTION = 'The Workshop gives CASBS fellows assistants for scholarly work. The Researcher collects and reads sources, and answers with quotes and page numbers. The Reviewer checks whether the works a paper cites say what it says they do. The Reporter makes an email newsletter with you.'
 const find = async (p, f) => (await api('GET', p)).data.find(f)

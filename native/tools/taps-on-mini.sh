@@ -5,18 +5,18 @@
 # (the test runner cannot reach a simulator under this Mac's beta Xcode). tools/launch-check.sh runs it as its case 4.
 #   tools/taps-on-mini.sh [dir]     pictures and taps.log go to dir/taps
 set -uo pipefail
-W="$(cd "$(dirname "$0")/.." && pwd)"; OUT="${1:-$(mktemp -d "${TMPDIR:-/tmp}/workshop-taps.XXXXXX")}/mini"; MINI=${MINI:-admin@171.66.240.175}
-SITE=$HOME/Documents/coding2025/casbs-agents; PORT=4817; BASE=http://localhost:$PORT; PW=made-up-pass-$PORT
+W="$(cd "$(dirname "$0")/.." && pwd)"; OUT="${1:-$(mktemp -d "${TMPDIR:-/tmp}/workshop-taps.XXXXXX")}/mini"; MINI=${MINI:-admin@100.95.51.98}
+SITE="$(cd "$W/.." && pwd)"; PORT=4817; BASE=http://localhost:$PORT; PW=made-up-pass-$PORT
 rm -rf "$OUT"; mkdir -p $OUT/data; DATA=$OUT/data
 printf 'made-up-token\n' > $DATA/claude-token; chmod 600 $DATA/claude-token
-(cd $SITE; env -i PATH="$PATH" HOME="$HOME" PORT=$PORT CASBS_AGENTS_DATA="$DATA" CASBS_AGENTS_ORIGIN="$BASE" CASBS_AGENTS_OWNERS=owner@example.org CASBS_AGENTS_CLAUDE_URL=http://127.0.0.1:9 CASBS_AGENTS_CLAUDE_TOKEN_FILE="$DATA/claude-token" CASBS_AGENTS_BOX=stand-in nohup node --no-warnings server.mjs > $OUT/server.log 2>&1 & echo $! > $OUT/server.pid)
+(cd "$SITE"; env -i PATH="$PATH" HOME="$HOME" PORT=$PORT CASBS_AGENTS_DATA="$DATA" CASBS_AGENTS_ORIGIN="$BASE" CASBS_AGENTS_OWNERS=owner@example.org CASBS_AGENTS_CLAUDE_URL=http://127.0.0.1:9 CASBS_AGENTS_CLAUDE_TOKEN_FILE="$DATA/claude-token" CASBS_AGENTS_BOX=stand-in nohup node --no-warnings server.mjs > $OUT/server.log 2>&1 & echo $! > $OUT/server.pid)
 trap 'kill $(cat $OUT/server.pid) 2>/dev/null; rm -rf $DATA' EXIT
 J=$OUT/jar; H="Origin: $BASE"
-for i in $(seq 1 20); do curl -s -o /dev/null $BASE/signup && break; sleep 0.5; done
-CS=$(curl -s -c $J -b $J $BASE/signup | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
-curl -s -c $J -b $J -H "$H" -o /dev/null $BASE/signup --data-urlencode "csrf=$CS" --data-urlencode "name=Bea Dale" --data-urlencode "email=owner@example.org" --data-urlencode "password=$PW" --data-urlencode "fellowship_year=2026-27" --data-urlencode "affiliation=Somewhere"
-CS=$(curl -s -b $J $BASE/api/me | python3 -c "import sys,json; print(json.load(sys.stdin)['csrf'])")
-for n in "Bird songs:researcher" "Sleep and screens:reporter" "Tide pools:researcher"; do curl -s -c $J -b $J -H "$H" -o /dev/null $BASE/new --data-urlencode "csrf=$CS" --data-urlencode "type=${n#*:}" --data-urlencode "name=${n%:*}"; done
+for i in $(seq 1 20); do curl -s -o /dev/null http://localhost:$PORT/signup && break; sleep 0.5; done
+CS=$(curl -s -c $J -b $J http://localhost:$PORT/signup | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -c $J -b $J -H "$H" -o /dev/null http://localhost:$PORT/signup --data-urlencode "csrf=$CS" --data-urlencode "name=Bea Dale" --data-urlencode "email=owner@example.org" --data-urlencode "password=$PW" --data-urlencode "fellowship_year=2026-27" --data-urlencode "affiliation=Somewhere"
+CS=$(curl -s -b $J http://localhost:$PORT/api/me | python3 -c "import sys,json; print(json.load(sys.stdin)['csrf'])")
+for n in "Bird songs:researcher" "Sleep and screens:reporter" "Tide pools:researcher"; do curl -s -c $J -b $J -H "$H" -o /dev/null http://localhost:$PORT/new --data-urlencode "csrf=$CS" --data-urlencode "type=${n#*:}" --data-urlencode "name=${n%:*}"; done
 cd $W && xcodegen generate -q && rsync -a --delete --exclude brand --exclude 'out-*.xcarchive' ./ $MINI:workshop-ship/
 ssh -R $PORT:localhost:$PORT $MINI "bash -s" <<REMOTE
 set -uo pipefail

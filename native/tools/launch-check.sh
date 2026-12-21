@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:-$(mktemp -d "${TMPDIR:-/tmp}/workshop-launch.XXXXXX")}"; mkdir -p "$OUT"
-SITE="${CASBS_AGENTS_REPO:-$HOME/Documents/coding2025/casbs-agents}"
+SITE="$(cd .. && pwd)"
 PORT=4817; BASE="http://localhost:$PORT"; B=cx.ola.workshop; PW="made-up-pass-$PORT"
 DD="$OUT/dd"; DATA="$OUT/data"; mkdir -p "$DATA"
 fail() { echo "FAILED: $1"; exit 1; }
@@ -44,15 +44,15 @@ lsof -tiTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1 && fail "port $PORT is taken: som
   CASBS_AGENTS_OWNERS=owner@example.org CASBS_AGENTS_CLAUDE_URL=http://127.0.0.1:9 CASBS_AGENTS_CLAUDE_TOKEN_FILE="$DATA/claude-token" \
   CASBS_AGENTS_BOX=stand-in nohup node --no-warnings server.mjs > "$OUT/server.log" 2>&1 & echo $! > "$OUT/server.pid")
 J="$OUT/jar"; H="Origin: $BASE"; rm -f "$J"
-for i in $(seq 1 20); do curl -s -o /dev/null "$BASE/signup" && break; sleep 0.5; done
-CS=$(curl -s -c "$J" -b "$J" "$BASE/signup" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
-curl -s -c "$J" -b "$J" -H "$H" -o /dev/null "$BASE/signup" --data-urlencode "csrf=$CS" --data-urlencode "name=Bea Dale" \
+for i in $(seq 1 20); do curl -s -o /dev/null "http://localhost:$PORT/signup" && break; sleep 0.5; done
+CS=$(curl -s -c "$J" -b "$J" "http://localhost:$PORT/signup" | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//')
+curl -s -c "$J" -b "$J" -H "$H" -o /dev/null "http://localhost:$PORT/signup" --data-urlencode "csrf=$CS" --data-urlencode "name=Bea Dale" \
   --data-urlencode "email=owner@example.org" --data-urlencode "password=$PW" --data-urlencode "fellowship_year=2026-27" --data-urlencode "affiliation=Somewhere"
-CS=$(curl -s -b "$J" "$BASE/api/me" | python3 -c "import sys,json; print(json.load(sys.stdin)['csrf'])")
+CS=$(curl -s -b "$J" "http://localhost:$PORT/api/me" | python3 -c "import sys,json; print(json.load(sys.stdin)['csrf'])")
 for n in "Bird songs:researcher" "Sleep and screens:reporter" "Tide pools:researcher"; do
-  curl -s -c "$J" -b "$J" -H "$H" -o /dev/null "$BASE/new" --data-urlencode "csrf=$CS" --data-urlencode "type=${n#*:}" --data-urlencode "name=${n%:*}"
+  curl -s -c "$J" -b "$J" -H "$H" -o /dev/null "http://localhost:$PORT/new" --data-urlencode "csrf=$CS" --data-urlencode "type=${n#*:}" --data-urlencode "name=${n%:*}"
 done
-ME=$(curl -s -b "$J" "$BASE/api/me")
+ME=$(curl -s -b "$J" "http://localhost:$PORT/api/me")
 case "$ME" in *bird-songs*) ;; *) fail "the throwaway Workshop has no projects" ;; esac
 
 xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" >/dev/null 2>&1
