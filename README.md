@@ -167,3 +167,11 @@ the iMac: a build that succeeds here can still fail there with "ambiguous use of
 each lost one line to it). In view code, and always inside `.opacity()`, `.scaleEffect()` and `.offset()`: write a
 `CGFloat` as `Double(p)` and literals as `1.0`, `0.0`, e.g. `max(0.0, 1.0 - Double(p) / 0.3)`, and keep a
 ternary's branches the same spelled-out type.
+
+## Overview (moved from the root CLAUDE.md, 2026-12-21)
+
+### The Workshop apps (iPhone + Mac)
+
+**The Workshop apps (iPhone + Mac)**: `apps/workshop/`. Deploy: Mac: `tools/build.sh mac` then `install-mac`; iPhone: `tools/build.sh device` then `install-phone <udid>`.
+
+Native apps for The Workshop (casbs.ola.cx, repo `bdecrem/Casbs-agents`), forked from Ola's apps 2026-12-17, "Workshop" on the springboard: the site's sign-in, projects of every type, the conversation with the agent loop, approvals, uploads; the site's other pages in an in-app web view. The looks are the site's, and a look may bring its own icons for the types of project (Blueprint, 2026-12-17, is the first: `Shared/Blueprint.swift`, `Shared/LookIcons.swift`). Read `apps/workshop/README.md`
