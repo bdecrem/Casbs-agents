@@ -1,4 +1,4 @@
-// Draws the pictures of the newsletter templates Picked, Line and Lights On (lib/reporter/templates.mjs) into
+// Draws the pictures of the newsletter templates (lib/reporter/templates.mjs) into
 // public/reporter/, as PNGs at twice their shown size, with Playwright (see check/shots.mjs for where it comes from).
 // They are fixed files, public like the rest of public/: email programs fetch them. Editions already sent keep pointing
 // at these names, so a drawing that changes its meaning or size gets a new name; never remove a file.
@@ -107,12 +107,58 @@ const art={w_top:sky(),w_room:room,
  w_street:street}
 return art }
 
+// ---- Catalog: a library's card catalog, one drawer open
+function catalog() {
+const DARK = '#0c4f45', BRASS = '#ffd36b'
+const svg = (w, h, b, bg) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${bg ? `<rect width="${w}" height="${h}" fill="${bg}"/>` : ''}${b}</svg>`
+const C = ['#17806f', '#ff7a5c', '#17806f', '#ffb3c1', '#1f9a86', '#8fd0ff', '#17806f', '#1f9a86', '#ffc24a']
+const pull = (x, y, k = 1, c = BRASS) => `<path d="M${x - 13 * k},${y} h${26 * k} a${13 * k},${11 * k} 0 0 1 ${-26 * k},0Z" fill="${c}"/><rect x="${x - 15 * k}" y="${y - 3 * k}" width="${30 * k}" height="${4 * k}" rx="${2 * k}" fill="#c98f1e"/>`
+const label = (x, y, w, h) => `<rect x="${x - w / 2 - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="4" fill="${BRASS}"/><rect x="${x - w / 2}" y="${y}" width="${w}" height="${h}" rx="2" fill="#fffdf6"/><rect x="${x - w / 2 + 7}" y="${y + h / 2 - 2}" width="${w * 0.55}" height="4" rx="2" fill="#17443d"/>`
+const drawer = (x, y, c) => `<rect x="${x}" y="${y}" width="92" height="68" rx="6" fill="${c}"/>${label(x + 46, y + 13, 52, 16)}${pull(x + 46, y + 46, 1, c === '#ffc24a' ? '#fff0c2' : BRASS)}`
+const wall = (rows, at, skip = () => false) => { let o = '', n = 0; for (let r = 0; r < rows; r++) for (let c = 0; c < 6; c++, n++) if (!skip(r, c)) o += drawer(9 + c * 98, at + r * 74, C[(c * 4 + r * 7 + 1) % 9]); return o }
+// the open drawer stands out over its neighbours: its cards behind, its front below them, larger
+const card = (x, y, w, h, tab, c, at) => `<path d="M${x},${y + 14} H${x + at} l5,-14 h${tab} l5,14 H${x + w} V${y + h} H${x}Z" fill="${c}"/>`
+const open = `<rect x="296" y="92" width="196" height="120" rx="6" fill="#083a33"/>
+${card(312, 34, 164, 150, 40, '#8fd0ff', 104)}${card(308, 52, 172, 140, 40, '#ffb3c1', 14)}${card(304, 72, 180, 130, 40, '#ffc24a', 66)}${card(300, 92, 188, 120, 44, '#fffdf6', 12)}
+<rect x="312" y="122" width="150" height="3" fill="#ff7a5c"/><rect x="312" y="133" width="164" height="2" fill="#a9d8ee"/><rect x="312" y="143" width="164" height="2" fill="#a9d8ee"/>
+<rect x="280" y="152" width="228" height="96" rx="9" fill="#ff7a5c"/><rect x="280" y="152" width="228" height="7" rx="3.500" fill="#ffa48d"/>${label(394, 172, 104, 26)}${pull(394, 218, 1.5)}`
+return { c_top: svg(600, 262, wall(3, 22) + open, DARK), c_end: svg(600, 82, wall(1, 7), DARK) } }
+
+// ---- Press: the letter comes off a printing press. The sheet leaves the picture from 24 to 576, 4% in from each side,
+// where the template's own sheet goes on
+function press() {
+const INK = '#1d2147', RED = '#f2553d', BLUE = '#3f8cff', SKY = '#a9d5ff', SUN = '#ffc93c', PAPER = '#ffffff'
+const svg = (w, h, b, bg) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${bg ? `<rect width="${w}" height="${h}" fill="${bg}"/>` : ''}${b}</svg>`
+const gear = (x, y, r, n, c, hub) => { let o = ''; for (let i = 0; i < n; i++) o += `<rect x="${x - r * 0.17}" y="${y - r * 1.2}" width="${r * 0.34}" height="${r * 0.5}" rx="2" transform="rotate(${i * 360 / n} ${x} ${y})" fill="${c}"/>`; return `${o}<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x}" cy="${y}" r="${r * 0.55}" fill="${hub}"/><circle cx="${x}" cy="${y}" r="${r * 0.2}" fill="${c}"/>` }
+const roll = (y, h, c, light, x = 62) => `<rect x="${x - 22}" y="${y + h / 2 - 6}" width="${644 - 2 * x}" height="12" fill="${INK}"/><rect x="${x}" y="${y}" width="${600 - 2 * x}" height="${h}" rx="9" fill="${c}"/><rect x="${x + 12}" y="${y + 7}" width="${576 - 2 * x}" height="6" rx="3" fill="${light}"/>`
+// the type on the plate: a headline, columns, a picture
+const block = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${c}"/>`
+const cols = (x, y, n, c) => { let o = ''; for (let i = 0; i < n; i++) for (let k = 0; k < 5; k++) o += block(x + i * 62, y + k * 8, k === 4 ? 32 : 52, 4, c); return o }
+const plate = block(92, 100, 190, 13, SKY) + block(92, 119, 130, 13, SKY) + cols(92, 141, 3, SKY) + `<rect x="300" y="98" width="106" height="83" rx="3" fill="${SKY}"/><circle cx="378" cy="121" r="10" fill="${SUN}"/><path d="M300,181 V164 L330,134 L356,162 L372,148 L406,181Z" fill="${RED}"/>` + block(424, 100, 84, 11, SKY) + cols(424, 120, 1, SKY) + block(424, 164, 84, 17, RED)
+const can = (x, c, drip) => `<rect x="${x}" y="16" width="52" height="34" rx="3" fill="${PAPER}"/><rect x="${x}" y="25" width="52" height="16" fill="${c}"/><ellipse cx="${x + 26}" cy="16" rx="26" ry="6" fill="${INK}"/><ellipse cx="${x + 26}" cy="16" rx="21" ry="4" fill="${c}"/><path d="M${x + drip},18 v15 a4.500,4.500 0 0 0 9,0 v-15Z" fill="${c}"/>`
+const top = `<rect x="18" y="62" width="46" height="188" rx="12" fill="${INK}"/><rect x="536" y="62" width="46" height="188" rx="12" fill="${INK}"/>
+${can(96, RED, 8)}${can(158, BLUE, 32)}${can(220, SUN, 14).replace(/#ffc93c/g, '#ff9ec2')}
+<rect x="60" y="50" width="480" height="12" rx="4" fill="${INK}"/>
+${roll(66, 24, RED, '#ff8f7c')}
+<rect x="40" y="84" width="520" height="110" fill="${INK}"/><rect x="62" y="88" width="476" height="102" rx="10" fill="#2a56c6"/>${plate}
+${roll(198, 26, SUN, '#ffe08a').replace(`fill="${SUN}"`, 'fill="#ff9ec2"').replace('#ffe08a', '#ffc6db')}
+<rect x="24" y="226" width="552" height="44" fill="${PAPER}"/><rect x="24" y="226" width="552" height="7" fill="#d5dcf0"/>
+<rect x="10" y="212" width="580" height="16" rx="8" fill="${INK}"/>
+${gear(41, 92, 24, 9, RED, SUN)}${gear(41, 156, 30, 11, SKY, INK)}${gear(559, 92, 24, 9, SKY, INK)}${gear(559, 156, 30, 11, RED, SUN)}
+<path d="M541,58 L566,18" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><circle cx="568" cy="15" r="11" fill="${RED}"/>`
+// the end of the sheet, cut; then the papers, folded and tied, ready to go
+let cut = 'M24,0 H576 V10'; for (let i = 0; i < 46; i++) cut += ` l-6,${i % 2 ? -8 : 8} l-6,0`.replace(' l-6,0', '').replace('l-6', 'l-12'); cut += 'Z'
+const fold = (x, y, w, c) => `<rect x="${x}" y="${y}" width="${w}" height="17" rx="8" fill="${PAPER}"/><rect x="${x + w - 26}" y="${y}" width="26" height="17" rx="3" fill="${PAPER}"/><rect x="${x + 16}" y="${y + 5}" width="${w * 0.42}" height="3" rx="1.500" fill="${c}"/><rect x="${x + 16}" y="${y + 10}" width="${w * 0.7}" height="2.500" rx="1.200" fill="#b9c2dc"/><rect x="${x + 4}" y="${y + 16}" width="${w - 6}" height="2" fill="#c9d1e6"/>`
+const pile = (x, n, w, cs) => { let o = ''; for (let i = 0; i < n; i++) o += fold(x + (i % 3) * 3, 136 - 19 * (i + 1), w, cs[i % cs.length]); return `${o}<rect x="${x + w * 0.5}" y="${136 - 19 * n - 2}" width="6" height="${19 * n + 2}" fill="${RED}"/><path d="M${x + w * 0.5 + 3},${136 - 19 * n - 2} c-20,-20 -34,-4 0,0 c34,-4 20,-20 0,0Z" fill="none" stroke="${RED}" stroke-width="5" stroke-linejoin="round"/>` }
+const end = `<path d="${cut}" fill="${PAPER}"/><rect x="0" y="136" width="600" height="14" fill="${INK}"/>${pile(52, 3, 150, [INK, RED, BLUE])}${pile(224, 4, 160, [BLUE, INK, RED])}${pile(408, 2, 146, [RED, INK])}`
+return { p_top: svg(600, 270, top, SUN), p_end: svg(600, 150, end, SUN) } }
+
 fs.mkdirSync(OUT, { recursive: true })
-const NAMES = { f: 'picked', l: 'line', w: 'lights' }
+const NAMES = { f: 'picked', l: 'line', w: 'lights', c: 'catalog', p: 'press' }
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ deviceScaleFactor: 2 })
-  for (const [key, svg] of Object.entries({ ...picked(), ...line(), ...lights() })) {
+  for (const [key, svg] of Object.entries({ ...picked(), ...line(), ...lights(), ...catalog(), ...press() })) {
     const [, width, height] = svg.match(/width="(\d+)" height="(\d+)"/).map(Number)
     await page.setViewportSize({ width, height })
     await page.setContent(`<body style="margin:0">${svg.replace('<svg ', '<svg style="display:block" ')}</body>`)

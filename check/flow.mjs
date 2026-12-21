@@ -1978,7 +1978,7 @@ await step('Reporter: a design change redraws the draft (not the final edition);
   { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); const n = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'design'").get().n; main.close(); expect(n === 2, `${n} design calls metered`) }
 })
 // ---- Reporter: the five designs to choose from (lib/reporter/concepts.mjs, templates.mjs): the Workshop's own
-// templates, Picked, Line, Lights On, Index and Front page, drawn on the newest edition with the settled name; no model is called
+// templates, Picked, Line, Lights On, Catalog and Press, drawn on the newest edition with the settled name; no model is called
 let rconcepts = [], rlogo = ''
 const designCalls = () => fake.calls.map(c => c.body).filter(b => /^You (are the art director|design one complete look|design HTML email templates) /.test(b.system?.[1]?.text || ''))
 await step('Reporter: the five designs are the Workshop\'s templates on the newest edition, side by side, with the settled name, and no model is called', async () => {
@@ -1990,10 +1990,10 @@ await step('Reporter: the five designs are the Workshop\'s templates on the newe
   expect(/<section class="concepts" id="designs-\d+"/.test(r.html) && has(r, '<ol class="concept-strip" data-strip>') && has(r, 'Start from this one') && has(r, 'data-strip-nav hidden'), 'the designs are not shown side by side')
   for (const id of rconcepts) expect(has(r, `<iframe src="${rproj}/designs/${id}/email"`) && new RegExp(`designs/${id}/email"[^>]*loading="lazy"`).test(r.html), `design ${id} has no lazy preview`)
   const names = [...r.html.matchAll(/<h3 class="concept-name"><a [^>]*>([^<]*)<\/a><\/h3>/g)].map(m => m[1])
-  expect(names.join('|') === 'Picked|Line|Lights On|Index|Front page', `the five are: ${names.join(', ')}`)
-  expect(has(r, 'the next story on an orange band'), 'the lines do not show')
+  expect(names.join('|') === 'Picked|Line|Lights On|Catalog|Press', `the five are: ${names.join(', ')}`)
+  expect(has(r, 'the next story on a yellow band'), 'the lines do not show')
   expect(designCalls().length === before, 'a model was called for the five designs')
-  const looks = { 0: '#ffc9cf', 1: '/static/reporter/line-top.png', 2: '#1d2358', 3: '#0c4a3e', 4: 'font-size:52px' }   // Front page's orange band needs a second story
+  const looks = { 0: '#ffc9cf', 1: '/static/reporter/line-top.png', 2: '#1d2358', 3: '/static/reporter/catalog-top.png', 4: '/static/reporter/press-top.png' }
   for (const [k, colour] of Object.entries(looks)) {
     const mail = await O.get(`${rproj}/designs/${rconcepts[k]}/email`)
     expect(has(mail, 'The fish market opens a night hall') && has(mail, 'The Harbour Letter') && has(mail, colour) && !has(mail, '<script') && !has(mail, '<style'), `design ${Number(k) + 1} is not the newest edition drawn in its look`)
@@ -2003,7 +2003,7 @@ await step('Reporter: the five designs are the Workshop\'s templates on the newe
   const { TEMPLATES } = await import('../lib/reporter/templates.mjs')
   const { picturesIn } = await import('../lib/reporter/pictures.mjs')
   const shown = TEMPLATES.flatMap(t => picturesIn(t.template)).flatMap(u => u.includes('{{turn}}') ? [1, 2, 3, 4].map(n => u.replace('{{turn}}', n)) : [u])
-  expect(shown.length === 20, `${shown.length} pictures in the templates`)
+  expect(shown.length === 24, `${shown.length} pictures in the templates`)
   for (const u of shown) { const p = await fetch(u); expect(p.status === 200 && p.headers.get('content-type') === 'image/png', `${u} answered ${p.status}`) }
   expect(/default-src 'none'/.test(mail.headers.get('content-security-policy')) && /sandbox/.test(mail.headers.get('content-security-policy')), 'a design\'s email is not served under the email policy')
   const full = await O.get(`${rproj}/designs/${rconcepts[1]}`)
