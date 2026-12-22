@@ -432,40 +432,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (t && t.value) { t.value = `${t.value} `; toEnd(t) }
 })
 
-// - the designs to choose from in a Reporter conversation ([data-strip]): Previous and Next move the strip by one
-//   design, and the words between them say which of them are showing ("2 of 4", "1 and 2 of 4"). Without the script
-//   the strip scrolls sideways by itself, with snap points; when all of them fit, there is nothing to move. The one the
-//   design in force started from is in view when the page opens.
-document.addEventListener('DOMContentLoaded', () => {
-  for (const strip of document.querySelectorAll('[data-strip]')) {
-    const nav = strip.parentElement.querySelector('[data-strip-nav]')
-    if (!nav) continue
-    const items = [...strip.children], at = nav.querySelector('[data-at]'), prev = nav.querySelector('[data-prev]'), next = nav.querySelector('[data-next]')
-    const showing = () => {
-      const box = strip.getBoundingClientRect()
-      return items.map((it, i) => { const r = it.getBoundingClientRect(); return r.left >= box.left - 4 && r.right <= box.right + 4 ? i : -1 }).filter(i => i >= 0)
-    }
-    const update = () => {
-      const s = showing(), first = s.length ? s[0] : 0, last = s.length ? s[s.length - 1] : first
-      nav.hidden = s.length >= items.length
-      at.textContent = first === last ? `${first + 1} of ${items.length}` : last === first + 1 ? `${first + 1} and ${last + 1} of ${items.length}` : `${first + 1} to ${last + 1} of ${items.length}`
-      prev.disabled = first === 0
-      next.disabled = last === items.length - 1
-    }
-    const step = d => strip.scrollBy({ left: d * (items[0].getBoundingClientRect().width + (parseFloat(getComputedStyle(strip).columnGap) || 0)), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-    prev.addEventListener('click', () => step(-1))
-    next.addEventListener('click', () => step(1))
-    let queued = false
-    const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; update() }) } }
-    strip.addEventListener('scroll', later, { passive: true })
-    window.addEventListener('resize', later)
-    // the design in force is the one in view when the page opens
-    const chosen = strip.querySelector('.chosen')
-    if (chosen) strip.scrollLeft += chosen.getBoundingClientRect().left - strip.getBoundingClientRect().left
-    update()
-  }
-})
-
 // - the line between the page and the pane is a handle (Bart, Dec 17: "width-adjustable ... drag from anywhere on that
 //   divider line"). One grip sits over the pane's left edge; dragging it sets the pane's width (--side-w for a pane
 //   beside the page, --info-w for the overview), kept in this browser per kind; a double click forgets it; arrow keys

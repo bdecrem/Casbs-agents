@@ -138,8 +138,10 @@ struct ConversationView: View {
       ProposalsView(list: list, bar: bar, model: model, open: open)
     case .made(let made):
       MadeView(made: made, open: open)
-    case .designs(_, let list):
-      DesignsView(list: list, choose: { d in Task { await model.choose(d) } }, open: open).id("designs")
+    case .designs(_, let list, let current, let pick):
+      DesignsView(list: list, current: current, pick: pick, choose: { d in Task { await model.choose(d) } }, open: open).id("designs")
+    case .draft(let d):
+      DraftView(draft: d, open: open)
     }
   }
 

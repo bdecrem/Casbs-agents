@@ -534,7 +534,7 @@ function projectPage(ctx, p, conv, status = 200, extra = {}) {
   if (p.type === 'reporter') {
     const m = /^help:([a-z]+)$/.exec(String(ctx.url.searchParams.get('open') || ''))
     const help = m && helpText(m[1]) !== null ? { title: HELP[m[1]], text: helpText(m[1]) } : null
-    return page(ctx, status, repv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], ...reporterRoutes.designsIn(store, conv),
+    return page(ctx, status, repv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], ...reporterRoutes.designsIn(store, conv, p),
       connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, running: jobsView(p).some(j => ['waiting', 'queued', 'running'].includes(j.status)), help, ...extra }))
   }
   if (conv) extra = { open: openOf(ctx, p, store), ...(p.type === 'designer' ? reporterRoutes.designsIn(store, conv) : {}), ...extra }

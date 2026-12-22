@@ -131,6 +131,15 @@ struct Proposal: Decodable, Identifiable, Hashable {
 }
 
 /// the designs to choose from, where they were made (Reporter)
+/// the newest draft of an edition, shown where it was written
+struct Draft: Decodable, Hashable {
+  var n: Int
+  var status: String
+  var version: Int
+  var path: String
+  var email: String
+}
+
 struct Design: Decodable, Identifiable, Hashable {
   var id: Int
   var name: String
@@ -154,9 +163,10 @@ enum Item: Decodable, Hashable {
   case error(String)
   case proposals([Proposal], SourcesBar)
   case made(Made)
-  case designs(round: Int, [Design])
+  case designs(round: Int, [Design], open: Bool, pick: String)
+  case draft(Draft)
 
-  private enum K: String, CodingKey { case t, id, who, text, steps, list, href, linkText, count, ready, collect, round }
+  private enum K: String, CodingKey { case t, id, who, text, steps, list, href, linkText, count, ready, collect, round, open, pick }
   init(from d: Decoder) throws {
     let c = try d.container(keyedBy: K.self)
     switch try c.decode(String.self, forKey: .t) {
@@ -167,7 +177,9 @@ enum Item: Decodable, Hashable {
     case "error": self = .error(try c.decode(String.self, forKey: .text))
     case "proposals": self = .proposals(try c.decode([Proposal].self, forKey: .list),
       SourcesBar(count: try c.decodeIfPresent(String.self, forKey: .count), ready: try c.decodeIfPresent(Int.self, forKey: .ready) ?? 0, collect: try c.decodeIfPresent(String.self, forKey: .collect)))
-    case "designs": self = .designs(round: try c.decode(Int.self, forKey: .round), try c.decode([Design].self, forKey: .list))
+    case "designs": self = .designs(round: try c.decode(Int.self, forKey: .round), try c.decode([Design].self, forKey: .list),
+      open: try c.decodeIfPresent(Bool.self, forKey: .open) ?? true, pick: try c.decodeIfPresent(String.self, forKey: .pick) ?? "")
+    case "draft": self = .draft(try Draft(from: d))
     case "made": self = .made(try Made(from: d))
     default: self = .event("", href: nil, linkText: nil)
     }

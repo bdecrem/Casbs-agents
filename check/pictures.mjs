@@ -9,7 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const OUT = path.join(ROOT, 'public', 'reporter')
+const OUT = path.join(ROOT, 'public', 'reporter'), DRAWINGS = path.join(ROOT, 'lib', 'reporter', 'drawings')
 const { chromium } = createRequire(path.join(process.env.PLAYWRIGHT || path.join(ROOT, '..', 'hilma'), 'package.json'))('playwright')
 
 // ---- Picked: fruit. 1 to 4 go beside the stories after the lead, in turn
@@ -163,6 +163,13 @@ function thumbs() {
 }
 
 fs.mkdirSync(OUT, { recursive: true })
+fs.mkdirSync(DRAWINGS, { recursive: true })
+// every gradient in one <defs>, as the rules for a designer's drawing ask (lib/reporter/logo.mjs)
+const oneDefs = svg => {
+  const g = svg.match(/<(linear|radial)Gradient\b[\s\S]*?<\/\1Gradient>/g) || []
+  const rest = svg.replace(/ (fill|stroke)="(#[0-9a-f]{6})([0-9a-f]{2})"/gi, (m, k, c, a) => ` ${k}="${c}" ${k}-opacity="${(parseInt(a, 16) / 255).toFixed(3)}"`).replace(/<(linear|radial)Gradient\b[\s\S]*?<\/\1Gradient>/g, '').replace(/<\/?defs>/g, '')
+  return g.length ? rest.replace(/^<svg[^>]*>/, m => `${m}<defs>${g.join('')}</defs>`) : rest
+}
 const NAMES = { f: 'picked', l: 'line', w: 'lights', c: 'catalog', p: 'press', t: 'thumb' }
 const browser = await chromium.launch()
 try {
@@ -172,6 +179,8 @@ try {
     await page.setViewportSize({ width, height })
     await page.setContent(`<body style="margin:0">${svg.replace('<svg ', '<svg style="display:block" ')}</body>`)
     const name = `${NAMES[key[0]]}-${key.slice(2)}.png`
+    // the headers' drawings themselves: a designer asked to change a header starts from them (lib/reporter/edition.mjs)
+    if (key.slice(2) === 'top') fs.writeFileSync(path.join(DRAWINGS, name.replace('.png', '.svg')), oneDefs(svg))
     await page.screenshot({ path: path.join(OUT, name), omitBackground: true })
     console.log(`public/reporter/${name}  ${width}x${height}`)
   }

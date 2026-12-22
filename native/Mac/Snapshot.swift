@@ -108,14 +108,14 @@ enum Snapshot {
       var designs: [Design] = []
       var searches: [Proposal] = []
       for i in rc.thread?.items ?? [] {
-        if case .designs(_, let list) = i { designs += list }
+        if case .designs(_, let list, _, _) = i { designs += list }
         if case .proposals(let list, _) = i { searches += list }
       }
       print("reporter: \(designs.count) designs (in force: \(designs.first { $0.chosen }?.name ?? "none")), \(searches.count) searches")
       for d in designs { _ = await DesignShots.shared.image(d.email, width: 600, height: 880) }
       shot(ProjectScreen(path: r.path, loaded: rp, conversation: rc), app, "reporter-conversation", dir, size: big, wait: 30)
-      shot(VStack(alignment: .leading) { DesignsView(list: designs, choose: { _ in }, open: { _ in }) }.frame(width: 720).padding(24), app, "reporter-designs", dir, size: CGSize(width: 768, height: 720))
-      shot(VStack(alignment: .leading) { DesignsView(list: designs, choose: { _ in }, open: { _ in }) }.frame(width: 420).padding(24), app, "reporter-designs-narrow", dir, size: CGSize(width: 468, height: 720))
+      shot(VStack(alignment: .leading) { DesignsView(list: designs, current: true, pick: "", choose: { _ in }, open: { _ in }) }.frame(width: 720).padding(24), app, "reporter-designs", dir, size: CGSize(width: 768, height: 720))
+      shot(VStack(alignment: .leading) { DesignsView(list: designs, current: true, pick: "", choose: { _ in }, open: { _ in }) }.frame(width: 420).padding(24), app, "reporter-designs-narrow", dir, size: CGSize(width: 468, height: 720))
       let searchView = { (list: [Proposal]) in VStack(alignment: .leading) { ProposalsView(list: list, bar: SourcesBar(ready: 0), model: rc, open: { _ in }) }.frame(width: 640).padding(24) }
       shot(searchView(searches), app, "reporter-searches", dir, size: CGSize(width: 688, height: 560))
       let waiting = searches.filter { $0.status == "proposed" }

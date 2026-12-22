@@ -36,7 +36,7 @@ const PLAIN = {
   change_design: 'I changed the design: Georgia throughout and the section titles in deep green. The draft is drawn again in it.',
   propose_schedule: 'I proposed it: every weekday at 7:00 in the morning, in your time zone. Approve it, and each edition then comes to you by email.',
   skip_step: 'Noted: we pass over the format and the design for now. Now the edition.',
-  propose_designs: 'Five designs are above, each drawn on this week\'s edition. Which one do you want to start from?',
+  propose_designs: 'I would take Line: it keeps many short stories easy to scan.',
 }
 
 // the opening text of the turn now under way (the person's or the app's message, not a tool result)
@@ -116,8 +116,10 @@ export function fakeDesigner(t) {
   const fresh = (/Its address will be (\S+?)\.\s/.exec(t) || [])[1]
   const logo = fresh ? `LOGO:\n${logoSvg('#0b5d3b', '#ffd23f', 200, 60)}\n` : ''
   const img = fresh ? `<img src="${fresh}" width="200" height="60" alt="{{newsletter}}" style="display:block;border:0;outline:none;">` : keep
-  const good = GOOD.replace('<p style="margin:0;font-size:30px', `${img}${keepArt}<p style="margin:0;font-size:30px`)
-  return text(/\bbad\b/i.test(brief) ? `PALETTE: #0b6e4f\nTEMPLATE:\n<script>alert(1)</script>${good}` : `PALETTE: #0b5d3b, #7a2e1f\n${logo}TEMPLATE:\n${good}`)
+  const top = (/\(ART, required\)\. Its address will be (\S+?);/.exec(t) || [])[1]
+  const artImg = top ? `<img src="${top}" width="600" height="200" alt="" style="display:block;border:0;">` : keepArt
+  const good = GOOD.replace('<p style="margin:0;font-size:30px', `${img}${artImg}<p style="margin:0;font-size:30px`)
+  return text(/\bbad\b/i.test(brief) ? `PALETTE: #0b6e4f\nTEMPLATE:\n<script>alert(1)</script>${good}` : `PALETTE: #0b5d3b, #7a2e1f\n${logo}${top ? `ART:\n${logoSvg('#0b5d3b', '#ffd23f', 600, 200)}\n` : ''}TEMPLATE:\n${good}`)
 }
 
 // ---- the four concepts

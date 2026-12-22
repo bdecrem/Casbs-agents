@@ -1034,31 +1034,44 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
 .brief-part p.muted { font-size: 14px; }
 .brief-out { font-size: 15px; }
 
-/* ---- Reporter: the designs to choose from, side by side where they were made in the conversation. Each preview is
-   the email itself, drawn at 600 wide and shown at half size; on a phone one design at a time, drawn at 1.6 times the
-   strip's width (the email's own phone layout below 600) and shown at 0.625, so the whole look fits at any width. The strip scrolls sideways with snap points (the one place a phone may slide sideways, check/shots.mjs) */
-.concepts { margin-top: 4px; }
-.concept-strip { list-style: none; margin: 0; padding: 0 0 12px; display: grid; grid-auto-flow: column; grid-auto-columns: 300px; gap: 24px;
-  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
-.concept { scroll-snap-align: start; min-width: 0; display: flex; flex-direction: column; }
-.concept-view { position: relative; height: 440px; overflow: hidden; border-radius: 6px; background: #ffffff; box-shadow: inset 0 0 0 1px var(--rule); }
-.concept-view iframe { display: block; width: 600px; height: 880px; border: 0; transform: scale(.5); transform-origin: 0 0; pointer-events: none; }
-.concept-open { position: absolute; inset: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--rule); }
-.concept.chosen .concept-open { box-shadow: inset 0 0 0 3px var(--ink); }
-.concept-name { font-size: 17px; line-height: 1.3; margin: 14px 0 4px; }
-.concept-name a { color: var(--ink); }
-.concept-line { margin: 0 0 14px; font-size: 15px; color: var(--soft); flex: 1; }
-.concept form { margin: 0; }
+/* ---- the designs to choose from, last in their turn (lib/views/designs.mjs): five small pictures in a row, the one looked
+   at large, one button. The radio buttons do it, without a script. A small picture is the email itself, 600 wide, shown
+   at 0.2: five at 120 with 16 between are 664, inside the 680 of the large one; on a phone the row scrolls sideways (the
+   one place a phone may slide sideways, check/shots.mjs) */
+.concepts > *, .draft > * { max-width: 680px; }
+.design-row { display: flex; gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; padding: 4px 4px 12px; margin: 0 -4px; }
+.design-row label { position: relative; flex: 0 0 120px; cursor: pointer; margin: 0; font-weight: 400; }
+.design-row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.design-thumb { display: block; position: relative; width: 120px; height: 150px; overflow: hidden; border-radius: 6px; background: #ffffff; box-shadow: 0 0 0 1px var(--rule); }
+.design-thumb iframe { display: block; width: 600px; height: 750px; border: 0; transform: scale(.2); transform-origin: 0 0; pointer-events: none; }
+.design-row input:checked + .design-thumb { box-shadow: 0 0 0 3px var(--ink); }
+.design-row input:focus-visible + .design-thumb { outline: 2px solid var(--ink); outline-offset: 5px; }
+.design-name { display: block; margin-top: 8px; font-size: 15px; line-height: 1.3; color: var(--soft); }
+.design-row input:checked ~ .design-name { color: var(--ink); font-weight: 600; }
+.design-pane { display: none; }
+.design-picker:has(label:nth-child(1) input:checked) .design-pane:nth-child(1),
+.design-picker:has(label:nth-child(2) input:checked) .design-pane:nth-child(2),
+.design-picker:has(label:nth-child(3) input:checked) .design-pane:nth-child(3),
+.design-picker:has(label:nth-child(4) input:checked) .design-pane:nth-child(4),
+.design-picker:has(label:nth-child(5) input:checked) .design-pane:nth-child(5) { display: block; }
+.design-large { margin-top: 8px; }
+.design-large iframe, .draft-frame { display: block; width: 100%; height: calc(100vh - 560px); min-height: 300px; border: 1px solid var(--rule); border-radius: 6px; background: #ffffff; }
+.draft-frame { height: 62vh; min-height: 420px; }
+.design-foot { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
+.design-foot .button { flex: none; white-space: nowrap; }
+.design-foot p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--soft); }
+.design-on { margin: 12px 0 0; font-size: 15px; color: var(--soft); }
+.design-done > summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; font-weight: 600; }
+.design-done > summary::-webkit-details-marker { display: none; }
+.design-done > summary .design-thumb { flex: none; width: 48px; height: 60px; border-radius: 4px; }
+.design-done > summary iframe { transform: scale(.08); }
+.design-change { font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+.design-done > .design-picker { margin-top: 16px; }
 .concept-chosen { margin: 0; min-height: 36px; display: flex; align-items: center; font-size: 15px; font-weight: 600; }
-.concept-nav { display: flex; align-items: center; gap: 12px; margin: 4px 0 0; }
-.concept-nav[hidden] { display: none; }
-.concept-at { min-width: 7em; text-align: center; font-size: 14px; color: var(--soft); }
 .concept-page-line { margin: -20px 0 6px; font-size: 17px; max-width: 68ch; }
 @media (max-width: 700px) {
-  .concept-strip { grid-auto-columns: 100%; gap: 16px; }
-  .concept-view { height: 480px; }
-  .concept-view iframe { width: 160%; height: 160%; transform: scale(.625); }
-  .concept-nav { justify-content: space-between; }
+  .design-large iframe { height: 34vh; min-height: 260px; }
+  .design-foot { flex-direction: column; align-items: stretch; gap: 10px; }
 }
 
 /* In the Workshop's own apps (iPhone and Mac) the app draws the sidebar, so a page there shows only the work (lib/look.mjs isApp). */

@@ -75,96 +75,112 @@ final class DesignShots {
   }
 }
 
-/// The designs to choose from, in the conversation where they were made, as the site's strip (lib/views/reporter.mjs
-/// conceptsHtml): each a preview of its email, its name and line, and "Start from this one"; the one in force outlined.
-/// On a Mac as many 300-point columns as fit, sideways with Previous and Next; on a phone one at a time, swiped.
+/// The designs in the conversation, as the site draws them (lib/views/designs.mjs): five small, the one looked at large,
+/// one button with its name. Once one is chosen it is a line, "Press. Chosen.", and Change brings the five back.
 struct DesignsView: View {
   var list: [Design]
+  var current: Bool
+  var pick: String
   var choose: (Design) -> Void
   var open: (WebRef) -> Void
   @Environment(\.look) var look
   @State private var at: Int?
-  @State private var width: CGFloat = 0
-  #if os(iOS)
-  @Environment(\.horizontalSizeClass) var sizeClass
-  var phone: Bool { sizeClass == .compact }
-  #else
-  let phone = false
-  #endif
+  @State private var again = false
 
-  // the site: 300 wide columns 24 apart, previews 440 high showing the email 600 wide at half size; on a phone one design
-  // the width of the screen, 16 apart, 480 high, the email drawn at 160% of the width and shown at 62.5%
-  var gap: CGFloat { phone ? 16 : 24 }
-  var column: CGFloat { phone ? max(width, 1) : 300 }
-  var previewHeight: CGFloat { phone ? 480 : 440 }
-  var drawWidth: CGFloat { phone ? (column * 1.6).rounded() : 600 }
-  var drawHeight: CGFloat { (previewHeight / (column / drawWidth)).rounded() }
-  /// how many fit side by side
-  var fits: Int { phone ? 1 : max(1, Int((width + gap) / (column + gap))) }
-  var first: Int { min(at ?? 0, max(0, list.count - fits)) }
+  var chosen: Design? { list.first(where: \.chosen) }
+  var shown: Design? { list.first { $0.id == at } ?? chosen ?? list.first { $0.name == pick } ?? list.first }
+  /// a choice nobody has made yet, or a change of design just made (a round of one)
+  var whole: Bool { current && (list.count == 1 ? chosen != nil : !list.contains { !$0.chosenBy.isEmpty }) }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      ScrollView(.horizontal, showsIndicators: false) {
-        LazyHStack(alignment: .top, spacing: gap) {
-          ForEach(Array(list.enumerated()), id: \.offset) { _, d in card(d).frame(width: column) }
-        }
-        .scrollTargetLayout()
-      }
-      .scrollTargetBehavior(.viewAligned)
-      .scrollPosition(id: $at, anchor: .leading)
-      if list.count > fits { nav }
+    VStack(alignment: .leading, spacing: 16) {
+      if !whole { line }
+      if whole || again { picker }
     }
-    .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = g.size.width } })
-    .task {
-      // the design in force is in view when the conversation opens (once the strip has its width)
-      guard at == nil, let n = list.firstIndex(where: \.chosen) else { return }
-      try? await Task.sleep(for: .milliseconds(150))
-      at = n
-    }
+    .frame(maxWidth: 680, alignment: .leading)
+    .onChange(of: chosen?.id) { again = false; at = nil }
   }
 
-  func card(_ d: Design) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Button { open(WebRef(path: d.path, title: d.name)) } label: {
-        // paper with a 12 corner, as the mockup's .paper; the design in force outlined in the ink
-        DesignPreview(path: d.email, drawWidth: drawWidth, drawHeight: drawHeight)
-          .frame(width: column, height: previewHeight, alignment: .top)
-          .clipShape(RoundedRectangle(cornerRadius: 12))
-          .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(look.ink, lineWidth: 3).opacity(d.chosen ? 1 : 0))
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(d.name)
-      // the mockup's .sec: the name 20 semibold in the head colour, 16 under the paper; the line in the secondary, 2 under
-      // it, 16 above the button
-      Text(d.name).font(WFont.sans(phone ? 20 : 17, .semibold)).tracking(phone ? -0.2 : 0).foregroundStyle(look.head).padding(.top, 16).padding(.bottom, 2)
-        .fixedSize(horizontal: false, vertical: true)
-      Text(d.line).font(WFont.sans(phone ? Size.body : 15)).lineSpacing(phone ? 4 : 0).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true)
-        .frame(maxHeight: .infinity, alignment: .top).padding(.bottom, 16)
-      if d.chosen {
-        Text(list.count == 1 ? "This is the design now." : d.chosenBy.isEmpty ? "Started from this one." : "\(d.chosenBy) started from this one.")   // a round of one is a change of design, as on the site
-          .font(WFont.sans(15, .semibold)).foregroundStyle(look.ink).frame(minHeight: 36, alignment: .leading)
-      } else {
-        Button("Start from this one") { choose(d) }.buttonStyle(WButton(small: true))
-      }
-    }
-  }
-
-  /// which designs are in view: "1 of 4", "1 and 2 of 4", "1 to 3 of 4"
-  var showing: String {
-    let a = first + 1, b = min(list.count, first + fits)
-    return a == b ? "\(a) of \(list.count)" : b == a + 1 ? "\(a) and \(b) of \(list.count)" : "\(a) to \(b) of \(list.count)"
-  }
-
-  var nav: some View {
+  var line: some View {
     HStack(spacing: 12) {
-      Button("Previous") { withAnimation { at = max(0, first - fits) } }.buttonStyle(WButton(quiet: true, small: true)).disabled(first == 0)
-      if phone { Spacer(minLength: 0) }
-      Text(showing).font(WFont.sans(phone ? Size.body : 14)).foregroundStyle(look.soft).frame(minWidth: 100).multilineTextAlignment(.center)
-      if phone { Spacer(minLength: 0) }
-      Button("Next") { withAnimation { at = min(list.count - fits, first + fits) } }.buttonStyle(WButton(quiet: true, small: true)).disabled(first + fits >= list.count)
+      if let d = chosen ?? list.first(where: { !$0.chosenBy.isEmpty }) ?? list.first { thumb(d, width: 48, height: 60, radius: 4) }
+      Text(chosen.map { "\($0.name). Chosen." } ?? (list.count == 1 ? "\(list[0].name), an earlier version." : "\(list.count) designs."))
+        .font(WFont.sans(Size.body, .semibold)).foregroundStyle(look.ink)
+      Button(again ? "Close" : chosen == nil ? "Show" : "Change") { again.toggle() }.buttonStyle(WButton(quiet: true, small: true))
     }
+  }
+
+  var picker: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      if list.count > 1 {
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(alignment: .top, spacing: 16) {
+            ForEach(list) { d in
+              let on = d.id == shown?.id
+              Button { at = d.id } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                  thumb(d, width: 120, height: 150, radius: 6)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(look.ink, lineWidth: 3).opacity(on ? 1 : 0))
+                  Text(d.name).font(WFont.sans(15, on ? .semibold : .regular)).foregroundStyle(on ? look.ink : look.soft)
+                }
+                .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              .accessibilityLabel(d.name)
+              .accessibilityAddTraits(on ? .isSelected : [])
+            }
+          }
+        }
+      }
+      if let d = shown {
+        EmailShot(path: d.email, label: "\(d.name), full size") { open(WebRef(path: d.path, title: d.name)) }
+        Text(d.line).font(WFont.sans(15)).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true)
+        if d.chosen { Text("This is the design now.").font(WFont.sans(15, .semibold)).foregroundStyle(look.ink) }
+        else { Button("Use \(d.name)") { choose(d) }.buttonStyle(WButton(small: true)) }
+      }
+    }
+  }
+
+  func thumb(_ d: Design, width: CGFloat, height: CGFloat, radius: CGFloat) -> some View {
+    DesignPreview(path: d.email, drawWidth: 600, drawHeight: 750)
+      .frame(width: width, height: height, alignment: .top)
+      .clipShape(RoundedRectangle(cornerRadius: radius))
+  }
+}
+
+/// the first screen of an email as wide as the conversation, opening the whole of it
+struct EmailShot: View {
+  var path: String
+  var label: String
+  var open: () -> Void
+  @State private var width: CGFloat = 0
+  var body: some View {
+    Button(action: open) {
+      ZStack(alignment: .top) {
+        Color.white
+        if width > 0 { DesignPreview(path: path, drawWidth: max(width, 375).rounded(), drawHeight: (max(width, 375) * 480 / width).rounded()).frame(width: width, height: 480, alignment: .top) }
+      }
+      .frame(height: 480)
+      .clipShape(RoundedRectangle(cornerRadius: 12))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(label)
+    .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = g.size.width } })
+  }
+}
+
+/// the newest draft, where it was written; asked for changes, the next one takes its place
+struct DraftView: View {
+  var draft: Draft
+  var open: (WebRef) -> Void
+  var body: some View {
+    let go = { open(WebRef(path: draft.path, title: "Edition \(draft.n)")) }
+    VStack(alignment: .leading, spacing: 12) {
+      EmailShot(path: "\(draft.email)?v=\(draft.version)", label: "Edition \(draft.n)", open: go)
+      Button("Read edition \(draft.n)", action: go).buttonStyle(WButton(quiet: true, small: true))
+    }
+    .frame(maxWidth: 680, alignment: .leading)
   }
 }
 
