@@ -123,7 +123,11 @@ enum Snapshot {
       if case .proposals(let list, _) = i { searches += list }
     }
     print("reporter: \(designs.count) designs (in force: \(designs.first { $0.chosen }?.name ?? "none")), \(searches.count) searches")
-    for d in designs { _ = await DesignShots.shared.image(d.email, width: 600, height: 880) }
+    // the pictures the conversation shows of the emails: off screen no .task runs, so they are white in the screens below
+    for d in designs {
+      guard let i = await DesignShots.shared.image(d.email, width: 600, height: 880), let t = i.tiffRepresentation else { print("no picture of \(d.name)"); continue }
+      try? NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("email-\(d.name).png"))
+    }
     shot(ProjectScreen(path: r.path, loaded: rp, conversation: rc), app, "reporter-conversation", dir, size: big, wait: 30)
     shot(VStack(alignment: .leading) { DesignsView(list: designs, current: true, pick: "", choose: { _ in }, open: { _ in }) }.frame(width: 720).padding(24), app, "reporter-designs", dir, size: CGSize(width: 768, height: 720))
     shot(VStack(alignment: .leading) { DesignsView(list: designs, current: true, pick: "", choose: { _ in }, open: { _ in }) }.frame(width: 420).padding(24), app, "reporter-designs-narrow", dir, size: CGSize(width: 468, height: 720))
