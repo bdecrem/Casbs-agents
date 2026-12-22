@@ -162,6 +162,16 @@ To add a document to `/owners/docs`, put its Markdown file in `docs/plan/` and a
 - The agent's tool `log_decision` (decision, why, and `quote` to find an earlier message) writes an entry when a person decides something about the data, the schema or the method; who decided and when come from the person's message it points to (`#m-<id>` in the conversation), never from the model. Plan changes are logged by the code: `replacePlan()` keeps the plan being replaced, `signPlan()` the plan signed off.
 - Entries are never changed or deleted: there is no route for it, and triggers on the table refuse UPDATE and DELETE. A change of mind is a new entry. Do not give the table foreign keys that cascade into it.
 
+## Two people at the same time
+
+Bart, Dec 22, 2026: the assistant works from the latest version, tells a person when a teammate changed it, and the version before is kept so either can go back. No locks, no conflict screen, no question to answer.
+
+- A change to the plan, the question, an output or a part of the brief is a note to every conversation but the one it was made in (`noteChange` in `lib/research/store.mjs`, project migration 25). `takeNotes` hands it over at that conversation's next turn with who, what and how long ago, and the plan or question as it is now. The notes carry the instruction to say it, so no type's SYSTEM does.
+- What was there before: outputs in `output_versions` (title and spec; going back runs the query again), the brief in `brief_versions`, plans in the Lab Notebook, the question in the note. The agent reads them with `read_version` and goes back with `revise_output`'s `version`, `save_plan` or `save_brief`. A run that changes nothing is neither kept nor told.
+- Anything new that people change through the assistant does the same: keep the one before, and `noteChange` with the conversation's id.
+- Two changes to one thing in the same moment: the later stands, the earlier is a version, and each conversation hears of the other's.
+- "Side door" is Bart's word for changing a project from Claude Code. The same holds there: read the live version right before changing it, and change outputs through `reviseOutput`, never with SQL.
+
 ## The conversation page
 
 Bart, Dec 15, 2026, after his first real project: "the split screen layout is bad. We should dump it OR have a widget to expand / collapse it", the sources were "presented in an overwhelming manner. It should be a single table with approve boxes in each row, and an affordance above or below to select-all and then bulk approve", "the steps in the plan and Sign Off on the plan ui are confusing", and the text box "should be pinned to the bottom of the viewport like Claude.ai". So:

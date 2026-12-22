@@ -955,6 +955,54 @@ await step('the history for Claude: thinking written under another model, instru
   expect(shape('newer') === 'a one b two c three d', `all from before: ${shape('newer')}`)
   closeStore('historytest1')
 })
+await step('two people at the same time: a change in one conversation reaches the other with who, what and when; the version before is kept and can come back', async () => {
+  const notesOf = b => b.messages.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : []).filter(c => c.type === 'text' && c.text.startsWith('Since your last message:')).map(c => c.text).at(-1) || ''
+  const sent = async (who, at, text) => { const n = fake.calls.length; await who.get(at); const r = await who.submit(`${at}/send`, { text }); return { r, first: fake.calls.slice(n).map(c => c.body).find(b => b.messages) } }
+  await O.get(proj)
+  const c1 = (await O.submit(`${proj}/chat`, {})).at.replace('#end', '')
+  await sent(O, c1, 'Hello from Olga.')
+  await M.get(proj)
+  const c2 = (await M.submit(`${proj}/chat`, {})).at.replace('#end', '')
+  await sent(M, c2, 'Hello from Mo.')
+  expect(c1 !== c2 && /\/chat\/\d+$/.test(c1) && /\/chat\/\d+$/.test(c2), `two conversations: ${c1}, ${c2}`)
+  const db = () => new DatabaseSync(path.join(DATA, 'projects', pid, 'project.db'), { readOnly: true })
+  let d = db()
+  const o = d.prepare("SELECT id, title, revision, spec FROM outputs WHERE kind = 'chart' ORDER BY id LIMIT 1").get(); d.close()
+  const kind = JSON.parse(o.spec).kind, other = kind === 'bar' ? 'stacked_bar' : 'bar'
+  // Olga changes the chart and the plan in hers
+  await sent(O, c1, `do revise_output ${JSON.stringify({ id: o.id, chart_kind: other })}`)
+  await sent(O, c1, `do save_plan ${JSON.stringify({ plan: '- The plan as Olga has it.' })}`)
+  const own = await sent(O, c1, 'Anything new?')
+  expect(!/changed the chart|replaced the plan/.test(notesOf(own.first)), `Olga's conversation was told of her own change: ${notesOf(own.first)}`)
+  // Mo's hears of both, once, and a change of colour or title there keeps hers
+  const mo = await sent(M, c2, `do revise_output ${JSON.stringify({ id: o.id, title: 'Mo\'s title' })}`)
+  const told = notesOf(mo.first)
+  expect(told.includes(`Olga Owner changed the chart "${o.title}" (output ${o.id}): the kind of chart from "${kind}" to "${other}". The one before is kept as version ${o.revision}. (just now)`), `Mo was told: ${told}`)
+  expect(told.includes('Olga Owner replaced the plan. (just now)') && told.includes('The plan as it is now:\n- The plan as Olga has it.') && told.includes('say in one sentence who changed what, and when'), `the plan's change: ${told}`)
+  d = db()
+  let now_ = d.prepare('SELECT title, spec, revision FROM outputs WHERE id = ?').get(o.id)
+  expect(now_.title === "Mo's title" && JSON.parse(now_.spec).kind === other && now_.revision === o.revision + 2, `Mo's change undid Olga's: ${JSON.stringify(now_)}`)
+  expect(d.prepare('SELECT count(*) AS n FROM output_versions WHERE output_id = ? AND version >= ?').get(o.id, o.revision).n === 2, 'the versions before were not kept'); d.close()
+  // the versions can be read, and one comes back
+  const list = await sent(M, c2, `do read_version ${JSON.stringify({ what: 'output', id: o.id })}`)
+  expect(has(list.r, 'Done (read_version)') && has(list.r, 'Looked at the versions of an output.'), 'the versions cannot be read')
+  const plan = await sent(M, c2, `do read_version ${JSON.stringify({ what: 'plan', version: 1 })}`)
+  expect(has(plan.r, 'Collect the quay wage books'), 'the first plan cannot be read')
+  const none = await sent(M, c2, `do revise_output ${JSON.stringify({ id: o.id, version: 99 })}`)
+  expect(has(none.r, 'has no version 99'), 'a version that does not exist was not refused')
+  await sent(M, c2, `do revise_output ${JSON.stringify({ id: o.id, version: o.revision })}`)
+  d = db(); now_ = d.prepare('SELECT title, spec FROM outputs WHERE id = ?').get(o.id); d.close()
+  expect(now_.title === o.title && now_.spec === o.spec, `the earlier version did not come back: ${JSON.stringify(now_)}`)
+  // running it again with nothing changed tells nobody and keeps nothing
+  const { storeFor, closeStore } = await import('../lib/research/store.mjs')
+  const s = storeFor('versions0001')
+  const id = s.addOutput({ kind: 'document', title: 'A', spec: { markdown: 'x' }, created_by: 'Ann' })
+  s.reviseOutput(id, { title: 'A', spec: { markdown: 'x' } }, 'Ann')
+  expect(s.outputVersions(id).length === 0 && s.db.prepare('SELECT count(*) AS n FROM notes').get().n === 0, 'a run with nothing changed was kept or told')
+  s.setQuestion('One?', 'Ann', null); s.setQuestion('Two?', 'Bea', null)
+  expect(s.db.prepare('SELECT text FROM notes ORDER BY id DESC LIMIT 1').get().text === "Bea changed the project's question. Before, it was: One?", 'the question before was not told')
+  closeStore('versions0001')
+})
 await step('an older project file without the decision log opens, keeps everything, and gains the log', async () => {
   const { MIGRATIONS, storeFor, closeStore } = await import('../lib/research/store.mjs')
   const old = 'oldproject01'
@@ -1833,6 +1881,8 @@ await step('Reporter: brief parts are saved, shown on the Brief page, and reach 
   const page = await O.get(`${rproj}/brief`)
   expect(page.status === 200 && has(page, 'The Harbour Letter') && has(page, 'and local news. Null results are welcome.') && !has(page, 'A study that found no effect is welcome') && has(page, 'What gets in'), 'the brief page is wrong')
   expect(!/<form[^>]*\/searches\//.test(page.html), 'the brief page has buttons')
+  const v = await rdo('read_version', { part: 'selection' })
+  expect(has(v, 'Looked at earlier versions of the brief: what gets in.') && has(v, 'A study that found no effect is welcome'), 'what the part said before cannot be read')
 })
 let rsearch = []
 await step('Reporter: searches proposed; one approved and one declined in the page; a wrong one refused; the agent hears', async () => {

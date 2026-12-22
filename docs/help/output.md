@@ -8,4 +8,4 @@ One thing the assistant made: a table, a spreadsheet, a chart, a document or a p
 
 **A spreadsheet** has a query for each tab; its page shows each tab's first rows and every query. Run it again after the library has changed, and the file follows.
 
-To change it, say what you want in the conversation.
+To change it, say what you want in the conversation. Earlier versions are kept: ask the assistant to go back to one.

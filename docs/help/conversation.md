@@ -12,4 +12,6 @@ This is where you work with the assistant. Say what you want to find out, and it
 
 **Overview** (in the sidebar, above Library) shows the question, the plan and where it stands, the jobs that are running, and the other conversations. "Talk about this" next to the question or the plan starts a message about it.
 
+**Working at the same time.** Two people can each use their own conversation. When someone changes the plan or something the assistant made, the assistant in the other conversation works from the new version and says who changed what. Earlier versions are kept: ask for one back.
+
 **Writing.** Enter sends; Shift+Enter starts a new line. You can leave while the assistant works on a job: it reports back here when the job ends.
