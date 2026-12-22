@@ -12,13 +12,21 @@ on the Studio, with the server's settings. That turns the project's switch on; t
 
 - **How a claim is answered** (`check.mjs`), the same for a story added by hand and the extension: an exact repeat of a checked claim; else a stored claim Haiku says states the same fact; else a brief that settles it (Haiku, from the brief only, never Unconfirmed); else a web check (Sonnet 5.6, low effort, Claude's own web search and fetch), started from the brief when one matches. Sources whose address the web tools never showed are dropped. Claude is reached only through the door (`POST /claude` on `/workshop/door.sock`), on the Workshop's sign-in, metered to the person the check is for; no key is in the computer. At most two web checks at once; checks a restart cut off are queued again.
 - **Ratings**: Contradicted, Unconfirmed, Missing context, Supported. The words "fake" and "false" never appear.
-- **The website** at `https://casbs.ola.cx/site/<project id>/`: Stories (search, a filter by rating, one page per story), Known knowledge (briefs). Anyone can read it, signed out too. Editors and the project's owner add stories and reviews; only the owner sets a rating (it is the one shown and sent to the extension; the AI's is kept beside it; every change is kept in `app_rating_changes`), makes the extension's key and turns on the morning briefs. The site learns who is signed in from the headers the Workshop's forward adds (`x-workshop-role`); a form from another site counts as signed out.
+- **The website** at `https://casbs.ola.cx/site/<project id>`, with the look and words of the one it replaced (ola.cx/calm-filter, hilma `apps/calm-filter/server/lib/web.mjs`). The landing page is for anyone. Everything else is for the project's members, signed in with their Workshop account, as it was for people with an account there: Stories (search, a filter by rating, one page per story), Known knowledge (briefs), Extension (the download, how to install it, the key). Editors and the project's owner add stories and reviews and correct briefs; only the owner sets a rating (it is the one shown and sent to the extension; the AI's is kept beside it; every change is kept in `app_rating_changes`), makes the extension's key and turns on the morning briefs. The site learns who is signed in from the headers the Workshop's forward adds (`x-workshop-role`); a form from another site counts as signed out. `/stories/<id>` and `/knowledge` still work, for links to the old addresses.
 - **The morning briefs**: soon after 6:10 Pacific, once a day, the ten stories trending on X get a brief each, metered to whoever turned it on. Briefs are kept two weeks after their last update.
-- **The Chrome extension's address**: `https://casbs.ola.cx/site/<project id>` with `POST /check {claim, post}`, `GET /check/:id`, `POST /feedback {id, note}`, `GET /stats`, `GET /health`, the contract of the mini's server, key in the header `x-calm-key`. The owner makes the key on the site's Extension page; it is shown once and kept only as a SHA-256. Any origin may call these (CORS `*`). Set `CALM_CHECK` and `CALM_KEY` in the extension's `config.js` to use it. The extension today still points at the mini; the old address `/newscheck/<id>` is gone.
+- **The Chrome extension's address**: `https://casbs.ola.cx/site/<project id>` with `POST /check {claim, post}`, `GET /check/:id`, `POST /feedback {id, note}`, `GET /stats`, `GET /health`, the contract of the mini's server, key in the header `x-calm-key`. The owner makes the key on the site's Extension page; it is shown once and kept only as a SHA-256. Any origin may call these (CORS `*`). Set `CALM_CHECK` and `CALM_KEY` in the extension's `config.js` to use it. The extension before version 3.1 points at the mini; the old address `/newscheck/<id>` is gone.
 
 ## Data
 
-Everything is in the project's own file (`projects/<id>/project.db`), in tables named `app_*` (`schema.mjs`): `app_claims` (+ full-text), `app_reviews`, `app_rating_changes`, `app_briefs` (+ full-text), `app_keys`, `app_daily`, `app_trend`. So it is in the nightly backup and in the project's "Download the database". The app reaches it only through the door (`POST /db`), which refuses any other table.
+Everything is in the project's own file (`projects/<id>/project.db`), in tables named `app_*` (`schema.mjs`): `app_claims` (+ full-text), `app_reviews`, `app_rating_changes`, `app_briefs` (+ full-text), `app_keys`, `app_daily`, `app_trend`, `app_release` (the extension's zip). So it is in the nightly backup and in the project's "Download the database". The app reaches it only through the door (`POST /db`), which refuses any other table.
+
+## Calm Filter moved in (Dec 22, 2026)
+
+Bart, Dec 22: convert the work at ola.cx/calm-filter into a Workshop project within the rules of engagement. In the three buckets: the claims, reviews and briefs are the project's data; the website, the download and the checks are its code in `apps/newscheck/`; the platform change, which he said yes to, is the Website link in the project's sidebar (`websiteOf` in `lib/projects.mjs`) and the assistant being told of the website (`siteNote` in `lib/builder/agent.mjs`), both for any Builder project with its switch on.
+
+- `import.mjs` copies in what the mini's server kept; hilma `scripts/calm-filter/to-workshop.mjs` runs it. Safe to run again: only what is not here yet is added.
+- `release.mjs` puts the extension's zip on the website; hilma `scripts/calm-filter/release.mjs` builds and sends it. The zip carries the project's key, which is also the key of the extension's scorer (`ola.cx/api/calm/score`, still in hilma): only its hash is in `app_keys`.
+- Muting (the scorer) stays at ola.cx.
 
 ## Moving a project of the old shape
 
@@ -26,10 +34,10 @@ Everything is in the project's own file (`projects/<id>/project.db`), in tables 
 
 ## Where things are
 
-- `apps/newscheck/`: `server.mjs` (routes and the extension's API), `views.mjs`, `style.css`, `store.mjs`, `schema.mjs`, `model.mjs` (every Claude call and its prompt), `check.mjs`, `keys.mjs`, `trending.mjs`, `door.mjs` (the client of the door).
+- `apps/newscheck/`: `server.mjs` (routes and the extension's API), `views.mjs`, `public/` (the look, fonts and pictures), `import.mjs`, `release.mjs`, `store.mjs`, `schema.mjs`, `model.mjs` (every Claude call and its prompt), `check.mjs`, `keys.mjs`, `trending.mjs`, `door.mjs` (the client of the door).
 - Checks: the News Check steps at the end of `check/flow.mjs`; the stand-in answers in `check/fake-newscheck.mjs`.
 
 ## Not done
 
 - No conversation with an assistant any more (it was the old project's page); the Builder agent can work on the app's code in the project like any other.
-- The extension and the mini's server are unchanged; the mini keeps answering until the extension is pointed here.
+- The mini's server still runs, for extensions older than 3.1 and as the way back; it is turned off when Bart says so.

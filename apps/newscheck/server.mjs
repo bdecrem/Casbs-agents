@@ -32,7 +32,9 @@ import { writeBrief } from './model.mjs'
 import { allowance } from './door.mjs'
 
 const DIR = path.dirname(fileURLToPath(import.meta.url))
-const STYLE = fs.readFileSync(path.join(DIR, 'style.css'))
+// the website's look, pictures and fonts, by address
+const FILES = Object.fromEntries([['style.css', 'text/css; charset=utf-8', 300], ['og.png', 'image/png', 86400], ['icon.png', 'image/png', 86400], ['inter.woff2', 'font/woff2', 86400 * 30], ['inter-tight.woff2', 'font/woff2', 86400 * 30]]
+  .map(([name, type, age]) => [`/${name}`, { type, age, data: fs.readFileSync(path.join(DIR, 'public', name)) }]))
 const PER_PAGE = 50, CLAIM_MAX = 1000, BODY_MAX = 64 * 1024
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, x-calm-key, authorization', 'Access-Control-Max-Age': '600' }
 const log = (...a) => console.log(new Date().toISOString().slice(0, 19), ...a)
@@ -43,10 +45,11 @@ const NOTICES = {
   checking: 'Checking it now. It takes about half a minute.', checked: 'Checked.', again: 'Checking it again.', notwaiting: 'It is not waiting for a new check.',
   review: 'Review added.', noreview: 'Write the review first.', badlink: 'The source should be an address starting with http:// or https://.',
   rated: 'The rating is set.', dailyon: 'Briefs will be written every morning.', dailyoff: 'The morning briefs are off.',
-  writing: 'Writing the brief. It takes a few minutes; reload this page to see it.', keyremoved: 'The key is removed.', nokey: 'There was no key.',
+  brief: 'The brief is saved.', writing: 'Writing the brief. It takes a few minutes; reload this page to see it.', keyremoved: 'The key is removed.', nokey: 'There was no key.',
 }
 
 class NotFound extends Error {}
+class MembersOnly extends Error {}
 function siteOf(req) {
   const h = req.headers
   const base = String(h['x-workshop-base'] || '')
@@ -111,7 +114,11 @@ async function api(req, res, sub, method) {
   return sendJson(res, 405, { error: 'method not allowed' })
 }
 
-// ---- the website
+// ---- the website. The landing page is for anyone; every other page is for the project's members (as it was for people
+// with an account on ola.cx/calm-filter)
+const httpUrl = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : '' } catch { return '' } }
+const linesOf = (v, n) => str(v, 60_000).split('\n').map(l => l.trim()).filter(Boolean).slice(0, n)
+const cells = l => l.split('|').map(c => c.trim())
 async function site(req, res, sub, method, url) {
   const s = siteOf(req), viewer = viewerOf(req)
   const flash = NOTICES[url.searchParams.get('m')] || ''
@@ -123,13 +130,22 @@ async function site(req, res, sub, method, url) {
     const { rows, total } = await F.listClaims({ q, rating: ratingFilter, limit: PER_PAGE, offset: (n - 1) * PER_PAGE })
     sendPage(res, status, V.claims({ ...ctx, rows, total, q, ratingFilter, page: n, pages: Math.max(1, Math.ceil(total / PER_PAGE)), ...extra }))
   }
-  const claimOf = async id => { const c = /^\d+$/.test(id) && await F.claim(id); if (!c) throw new NotFound(); return c }
+  const claimOf = async id => { const c = /^\d+$/.test(id) ? await F.claim(id) : await F.claimByUid(id); if (!c) throw new NotFound(); return c }
   const claimPage = async (c, status = 200, extra = {}) => sendPage(res, status, V.claim({ ...ctx, c, reviews: await F.reviews(c.id), changes: await F.ratingChanges(c.id), brief: c.brief_id ? await F.brief(c.brief_id) : null, ...extra }))
   const need = ok => { if (!ok) throw new NotFound() }
   let m
 
-  if (method === 'GET' && sub === '/style.css') { res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'max-age=300' }); return res.end(STYLE) }
-  if (method === 'GET' && (sub === '/' || sub === '' || sub === '/claims')) return listPage()
+  if (method === 'GET' && FILES[sub]) { const f = FILES[sub]; res.writeHead(200, { 'Content-Type': f.type, 'Content-Length': f.data.length, 'Cache-Control': `max-age=${f.age}` }); return res.end(f.data) }
+  if (method === 'GET' && (sub === '/' || sub === '')) return sendPage(res, 200, V.landing({ ...ctx, release: await F.release() }))
+  if (method === 'GET' && !viewer) throw new MembersOnly()
+  if (method === 'GET' && sub === '/claims') return listPage()
+  if (method === 'GET' && sub === '/download') {
+    const rel = await F.release()
+    need(rel)
+    const zip = await F.releaseZip()
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${rel.file}"`, 'Content-Length': zip.length, 'Cache-Control': 'private, no-store' })
+    return res.end(zip)
+  }
   if (method === 'POST' && sub === '/claims') {
     need(V.canEdit(viewer))
     const b = await readBody(req) || {}
@@ -150,10 +166,10 @@ async function site(req, res, sub, method, url) {
     const at = `${s.base}/claims/${c.id}`
     if (m[2] === 'reviews') {
       const note = str(b.note, 2000), link = str(b.link, 1000), verdict = F.VERDICTS.includes(b.verdict) ? b.verdict : null
-      if (!note) return redirect(res, `${at}?m=noreview#rev-h`)
-      if (!okUrl(link)) return redirect(res, `${at}?m=badlink#rev-h`)
+      if (!note) return redirect(res, `${at}?m=noreview#reviews`)
+      if (!okUrl(link)) return redirect(res, `${at}?m=badlink#reviews`)
       await F.addReview(c.id, { kind: 'person', by: viewer.name, verdict, note, link: link || null })
-      return redirect(res, `${at}?m=review#rev-h`)
+      return redirect(res, `${at}?m=review#reviews`)
     }
     if (m[2] === 'rating') {
       const verdict = b.verdict, reason = str(b.reason, 600)
@@ -184,8 +200,22 @@ async function site(req, res, sub, method, url) {
   }
   if ((m = /^\/briefs\/(\d+)$/.exec(sub)) && method === 'GET') { const b = await F.brief(m[1]); need(b); return sendPage(res, 200, V.brief({ ...ctx, b })) }
 
-  if (method === 'GET' && sub === '/extension') { need(viewer); return sendPage(res, 200, V.extension({ ...ctx, key: await keyOf() })) }
-  if (method === 'POST' && sub === '/extension/key') { need(V.isOwner(viewer)); const newKey = await makeKey(viewer); return sendPage(res, 200, V.extension({ ...ctx, key: await keyOf(), newKey })) }
+  if ((m = /^\/briefs\/(\d+)$/.exec(sub)) && method === 'POST') {
+    need(V.canEdit(viewer))
+    const old = await F.brief(m[1]); need(old)
+    const f = await readBody(req) || {}
+    const b = {
+      ...old, topic: str(f.topic, 120), story: str(f.story, 400), names: linesOf(f.names, 30), unknown: linesOf(f.unknown, 50),
+      established: linesOf(f.established, 100).map(cells).map(([date, fact, outlet, url]) => ({ date: date || null, fact: fact || '', outlet: outlet || '', url: httpUrl(url) })).filter(x => x.fact),
+      misleading: linesOf(f.misleading, 50).map(cells).map(([version, sources_say, outlet, url]) => ({ version: version || '', sources_say: sources_say || '', outlet: outlet || '', url: httpUrl(url) })).filter(x => x.version),
+    }
+    if (!b.topic || !b.established.length) return sendPage(res, 400, V.brief({ ...ctx, b: old, error: 'A brief needs a name and at least one established fact.' }))
+    await F.saveBrief(b, viewer.name)
+    return redirect(res, `${s.base}/briefs/${old.id}?m=brief`)
+  }
+
+  if (method === 'GET' && sub === '/extension') return sendPage(res, 200, V.extension({ ...ctx, key: await keyOf(), release: await F.release() }))
+  if (method === 'POST' && sub === '/extension/key') { need(V.isOwner(viewer)); const newKey = await makeKey(viewer); return sendPage(res, 200, V.extension({ ...ctx, key: await keyOf(), release: await F.release(), newKey })) }
   if (method === 'POST' && sub === '/extension/key/remove') { need(V.isOwner(viewer)); return redirect(res, `${s.base}/extension?m=${await removeKey() ? 'keyremoved' : 'nokey'}`) }
   throw new NotFound()
 }
@@ -193,12 +223,14 @@ async function site(req, res, sub, method, url) {
 const API = /^\/(check|check\/[^/]+|feedback|stats|health)$/
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://box')
-  const sub = url.pathname, method = req.method === 'HEAD' ? 'GET' : req.method
+  // the addresses the pages had at ola.cx/calm-filter
+  const sub = url.pathname.replace(/^\/stories(?=\/|$)/, '/claims').replace(/^\/knowledge(?=\/|$)/, '/briefs'), method = req.method === 'HEAD' ? 'GET' : req.method
   try {
     if (method === 'OPTIONS') { res.writeHead(204, { ...CORS, 'Cache-Control': 'no-store' }); return res.end() }
     if (API.test(sub)) return await api(req, res, sub, method)
     return await site(req, res, sub, method, url)
   } catch (e) {
+    if (e instanceof MembersOnly) return sendPage(res, 403, V.membersOnly({ site: siteOf(req), to: sub }))
     if (e instanceof NotFound) return API.test(sub) ? sendJson(res, 404, { error: 'not found' }) : sendPage(res, 404, V.notFound({ site: siteOf(req), viewer: viewerOf(req) }))
     log('error', sub, e?.stack || e)
     if (!res.headersSent) API.test(sub) ? sendJson(res, 500, { error: 'server error' }) : sendPage(res, 500, 'Something went wrong.')

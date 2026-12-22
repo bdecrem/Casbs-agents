@@ -537,6 +537,7 @@ document.addEventListener('click', e => {
   list.className = 'archives'; list.setAttribute('role', 'group')
   const base = a.getAttribute('href')
   for (const [sub, label] of ARCHIVES[a.dataset.kind] || []) { const l = document.createElement('a'); l.className = 'a'; l.href = base + sub; l.textContent = label; list.append(l) }
+  if (a.dataset.site) { const l = document.createElement('a'); l.className = 'a'; l.href = a.dataset.site; l.textContent = 'Website'; list.firstElementChild.after(l) }
   a.classList.add('open'); a.setAttribute('aria-current', 'page')
   a.after(list)
   const h = list.getBoundingClientRect().height

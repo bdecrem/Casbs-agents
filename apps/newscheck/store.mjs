@@ -10,10 +10,11 @@
 //   app_keys           the Chrome extension's key: its SHA-256 and last four characters only
 //   app_daily          the morning briefs, on or off, and who they are metered to
 //   app_trend          a morning's run: the day's stories and how far it has come (so a restart carries on)
+//   app_release        the Chrome extension's download (release.mjs puts it there)
 import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { sql, one, batch } from './door.mjs'
-import { SCHEMA } from './schema.mjs'
+import { SCHEMA, ADDED } from './schema.mjs'
 
 export const VERDICTS = ['contradicted', 'unconfirmed', 'missing_context', 'supported']
 // the words people see; "fake" and "false" never appear
@@ -29,7 +30,13 @@ export function nowMs() {
 }
 export const nowIso = () => new Date(nowMs()).toISOString()
 
-export const setUp = () => batch(SCHEMA.map(s => [s]))
+export async function setUp() {
+  await batch(SCHEMA.map(s => [s]))
+  for (const [table, column, type] of ADDED) {
+    const { sql: made } = await one('SELECT sql FROM sqlite_master WHERE name = ?', table)
+    if (!new RegExp(`\\b${column}\\b`).test(made)) await sql(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+  }
+}
 
 export const norm = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const STOP = new Set('the a an and or of to in on at for by with from as is are was were be been has have had this that these those it its said says will would than then there their they them he she his her who what when where which about after before over into new not but just more most very can could did does how why our your you we all one two out up'.split(' '))
@@ -126,12 +133,12 @@ export const brief = async id => briefRow(await one('SELECT * FROM app_briefs WH
 /** The briefs in use (changed in the last two weeks), for the morning run to say which a trending story refreshes. */
 export const currentBriefs = async () => (await sql('SELECT * FROM app_briefs WHERE updated_at > ? ORDER BY updated_at DESC', since())).map(briefRow)
 
-/** A new brief, or a refresh of one (same id). Returns its id. */
-export async function saveBrief(b) {
+/** A new brief, or a refresh of one (same id). Returns its id. by: the person who corrected it (null for the AI's). */
+export async function saveBrief(b, by = null) {
   const at = nowIso()
   const vals = [b.topic, b.story ?? null, JSON.stringify(b.names), JSON.stringify(b.established), JSON.stringify(b.unknown), JSON.stringify(b.misleading)]
   let id = b.id && (await one('SELECT id FROM app_briefs WHERE id = ?', Number(b.id)))?.id
-  if (id) await sql('UPDATE app_briefs SET topic = ?, story = ?, names = ?, established = ?, unknown = ?, misleading = ?, trended_on = coalesce(?, trended_on), updated_at = ? WHERE id = ?', ...vals, b.trended_on ?? null, at, id)
+  if (id) await sql('UPDATE app_briefs SET topic = ?, story = ?, names = ?, established = ?, unknown = ?, misleading = ?, trended_on = coalesce(?, trended_on), updated_at = CASE WHEN ? THEN updated_at ELSE ? END, edited_by = ?, edited_at = ? WHERE id = ?', ...vals, b.trended_on ?? null, by ? 1 : 0, at, by, by ? at : null, id)
   else id = (await sql('INSERT INTO app_briefs (topic, story, names, established, unknown, misleading, made_by, trended_on, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', ...vals, b.made_by, b.trended_on ?? null, at, at)).lastId
   await batch([
     ['DELETE FROM app_briefs_fts WHERE rowid = ?', id],
@@ -163,3 +170,10 @@ export async function briefFor(text) {
   }
   return null
 }
+
+// ---- the extension's download
+/** { version, file, at } of the download, or null. */
+export const release = () => one('SELECT version, file, at FROM app_release WHERE id = 1')
+export const releaseZip = async () => Buffer.from((await one('SELECT zip_base64 FROM app_release WHERE id = 1'))?.zip_base64 || '', 'base64')
+export const setRelease = ({ version, file, zip }) => sql(`INSERT INTO app_release (id, version, file, zip_base64, at) VALUES (1,?,?,?,?)
+  ON CONFLICT(id) DO UPDATE SET version = excluded.version, file = excluded.file, zip_base64 = excluded.zip_base64, at = excluded.at`, version, file, zip, nowIso())

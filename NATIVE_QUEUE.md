@@ -6,4 +6,4 @@ deletes the lines it finished.
 
 ## Waiting
 
-Nothing.
+- 2026-12-22, S: a Builder project with its switch on has a Website link in its sidebar (`/site/<id>`, opens in the browser); `pagesOf` in `lib/api.mjs` does not list it yet.

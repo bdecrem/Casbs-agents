@@ -2998,7 +2998,7 @@ await step('Forward: no cookie, no secret, the member only on our own forms, no 
   expect(huge.status === 413, `more than 1 MB went in: ${huge.status}`)
   expect((await siteGet('nosuchproject/')).status === 404 && (await siteGet(`${bpid}/`)).status === 404, 'a project without the switch answers')
 })
-await step('News Check: installed into a Builder project by the admin command; signed out, its website shows the stories; the switch shows in the settings', async () => {
+await step('News Check: installed into a Builder project by the admin command; signed out, its website shows the landing page and nothing else; the switch shows in the settings', async () => {
   const r = await O.submit('/new', { type: 'builder', name: 'Rumour desk' })
   kproj = r.at; kpid = pidOf('rumour-desk')
   const out = installApp(kproj.slice(1), 'newscheck')
@@ -3006,10 +3006,16 @@ await step('News Check: installed into a Builder project by the admin command; s
   let page
   for (let i = 0; i < 100; i++) { page = await siteGet(`${kpid}/`); if (page.status === 200) break; await new Promise(x => setTimeout(x, 100)) }
   const html = await page.text()
-  expect(page.status === 200 && html.includes('<h1 class="page-title">Stories</h1>') && html.includes('Nothing checked yet.') && html.includes('Rumour desk') && !html.includes('Add a story') && html.includes('href="/signin"'), `signed out: ${page.status} ${html.slice(0, 300)}`)
+  expect(page.status === 200 && html.includes('<h1>Rumour desk</h1>') && html.includes('What it does') && html.includes(`href="/signin?next=${encodeURIComponent(`/site/${kpid}/claims`)}"`) && !html.includes('/download'), `signed out: ${page.status} ${html.slice(0, 300)}`)
   expect(/script-src 'none'/.test(page.headers.get('content-security-policy')) && !html.includes('<script'), 'a script on the site')
   const css = await siteGet(`${kpid}/style.css`)
-  expect(css.status === 200 && (await css.text()).includes('.rating-contradicted'), 'no stylesheet')
+  expect(css.status === 200 && (await css.text()).includes('.r-contradicted'), 'no stylesheet')
+  for (const [f, type] of [['og.png', 'image/png'], ['icon.png', 'image/png'], ['inter.woff2', 'font/woff2']]) { const x = await siteGet(`${kpid}/${f}`); expect(x.status === 200 && x.headers.get('content-type') === type, `${f}: ${x.status}`) }
+  for (const sub of ['claims', 'stories', 'briefs', 'extension', 'download']) { const x = await siteGet(`${kpid}/${sub}`); expect(x.status === 403 && (await x.text()).includes('<h1>Sign in</h1>'), `a visitor at ${sub}: ${x.status}`) }
+  expect((await N.get(`/site/${kpid}/claims`)).status === 403, 'someone outside the project reads the stories')
+  expect(has(await O.get(`/site/${kpid}/claims`), 'Nothing checked yet.'), 'the owner does not see the stories')
+  const rail = (await O.get(kproj)).html
+  expect(rail.includes(`href="/site/${kpid}" target="_blank" rel="noopener">Website</a>`), 'no Website link in the sidebar')
   const s = await O.get(`${kproj}/settings`)
   expect(has(s, 'On since') && has(s, `/site/${kpid}/`), 'the settings do not show the site')
   const db = kdb(), t = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'app_%' AND type = 'table'").all().map(x => x.name); db.close()
@@ -3037,12 +3043,12 @@ await step('The door: the project\'s own app_ tables only; nothing else of the p
 await step('News Check: the extension key is made by the project owner, shown once, kept only as a hash; the address answers only with it', async () => {
   const before = await O.get(`/site/${kpid}/extension`)
   expect(has(before, 'The Chrome extension') && has(before, `${ORIGIN}/site/${kpid}`) && has(before, 'Make a key'), 'no extension page')
-  expect((await siteGet(`${kpid}/extension`)).status === 404, 'a visitor sees the extension page')
+  expect((await siteGet(`${kpid}/extension`)).status === 403, 'a visitor sees the extension page')
   const made = await O.post(`/site/${kpid}/extension/key`, {})
-  kkey = made.html.match(/<code class="nc-code">(nc_[\w-]+)<\/code>/)?.[1] || ''
+  kkey = made.html.match(/<code class="key">(nc_[\w-]+)<\/code>/)?.[1] || ''
   expect(made.status === 200 && kkey.length > 20, 'the key was not shown')
   const again = await O.get(`/site/${kpid}/extension`)
-  expect(!has(again, kkey) && has(again, `Ends in ${kkey.slice(-4)}`), 'the key is shown twice')
+  expect(!has(again, kkey) && has(again, `ends in ${kkey.slice(-4)}`), 'the key is shown twice')
   const db = kdb(), row = db.prepare('SELECT * FROM app_keys').get(); db.close()
   expect(row && !Object.values(row).some(v => String(v).includes(kkey.slice(3, -4))), 'the key itself is stored')
   expect((await kapi('POST', '/check', { claim: 'x' })).status === 401, 'no key was taken')
@@ -3082,8 +3088,8 @@ await step('News Check: the extension\'s contract: check on the web, the finishe
   const use = main.prepare('SELECT u.step, u.model, u.user_id, x.email FROM usage u JOIN users x ON x.id = u.user_id WHERE u.project_id = (SELECT id FROM projects WHERE public_id = ?)').all(kpid); main.close()
   expect(use.length && use.every(u => u.email === 'owner@example.org' && u.step === 'sources') && use.some(u => u.model === 'claude-sonnet-5-6'), `the checks were not metered to the key's maker: ${JSON.stringify(use)}`)
   const db = kdb(), id = db.prepare('SELECT id FROM app_claims WHERE uid = ?').get(j1.id).id; db.close()
-  const story = await (await siteGet(`${kpid}/claims/${id}`)).text()
-  expect(story.includes('A reader, through the extension') && story.includes('The almanac says it rises at noon in June.') && story.includes('From the Chrome extension') && !story.includes('Add a review'), 'the story signed out')
+  const story = (await M.get(`/site/${kpid}/claims/${id}`)).status === 403 && (await O.get(`/site/${kpid}/stories/${j1.id}`)).html
+  expect(story.includes('A reader, through the extension') && story.includes('The almanac says it rises at noon in June.') && story.includes('From the Chrome extension') && story.includes(`/site/${kpid}/claims/${id}/reviews`), 'the story, by the address it had at ola.cx')
 })
 await step('Editor role: a member is made an editor by the project owner; an editor adds stories and reviews, a member and a visitor cannot; only the owner rates', async () => {
   const uid = (() => { const main = mainDb(); const r = main.prepare("SELECT id FROM users WHERE handle = 'mo-member'").get().id; main.close(); return r })()
@@ -3091,7 +3097,7 @@ await step('Editor role: a member is made an editor by the project owner; an edi
   const s = await O.get(`${kproj}/settings`)
   expect(has(s, 'Make an editor') && has(s, 'editors can also add'), 'no way to make an editor')
   // a member: reads, but adds nothing
-  const mine = await M.get(`/site/${kpid}/`)
+  const mine = await M.get(`/site/${kpid}/claims`)
   expect(mine.status === 200 && !has(mine, 'Add a story') && has(mine, 'Mo Member'), 'a member is offered to add a story')
   expect((await M.post(`/site/${kpid}/claims`, { claim: 'Members cannot add this' })).status === 404, 'a member added a story')
   expect((await M.post(`${kproj}/members/role`, { user: String(uid), role: 'editor' })).status === 404, 'a member made themselves an editor')
@@ -3099,17 +3105,17 @@ await step('Editor role: a member is made an editor by the project owner; an edi
   expect(has(made, 'Mo Member is now an editor.') && has(made, '<span class="muted">Editor</span>') && has(made, 'Make a member'), 'not an editor')
   expect((await O.post(`${kproj}/members/role`, { user: String(uid), role: 'owner' })).status === 404, 'someone was made an owner')
   // the editor
-  const page = await M.get(`/site/${kpid}/`)
+  const page = await M.get(`/site/${kpid}/claims`)
   expect(has(page, 'Add a story'), 'the editor is not offered to add a story')
   const empty = await M.post(`/site/${kpid}/claims`, { claim: '  ' })
   expect(empty.status === 400 && has(empty, 'Write the claim.'), 'an empty claim was taken')
   const added = await M.submit(`/site/${kpid}/claims`, { claim: 'The quay clock runs five minutes fast', url: 'https://social.example.org/post/1' })
   expect(/\/site\/[\w-]+\/claims\/\d+\?m=checking$/.test(added.at), `ended at ${added.at}`)
-  const done = await waitFor(M, added.at.replace(/\?.*/, ''), /rating-supported/)
-  expect(has(done, 'Added by Mo Member') && !has(done, 'Your rating'), 'the story the editor added')
+  const done = await waitFor(M, added.at.replace(/\?.*/, ''), /r-supported">Supported<\/span><\/p>/)
+  expect(has(done, 'Added by Mo Member') && !has(done, 'Change the rating'), 'the story the editor added')
   const at = done.at || added.at.replace(/\?.*/, '')
   const rv = await M.submit(`${at}/reviews`, { note: 'A clock maker confirms it.', link: 'https://clocks.example.org/quay', verdict: 'supported' })
-  expect(has(rv, 'A clock maker confirms it.') && has(rv, 'thinks: Supported') && has(rv, 'Review added.'), 'the editor could not add a review')
+  expect(has(rv, 'A clock maker confirms it.') && has(rv, 'thinks: <span class="r r-supported">Supported') && has(rv, 'Review added.'), 'the editor could not add a review')
   expect((await M.post(`${at}/rating`, { verdict: 'contradicted', reason: 'no' })).status === 404 && (await M.post(`/site/${kpid}/briefs/daily`, { on: '1' })).status === 404, 'an editor rated or turned on the morning briefs')
   expect((await M.post(`${at}/reviews`, { note: 'from elsewhere' }, { Origin: 'https://evil.example' })).status === 404, 'a form from another site went in as the editor')
   // a visitor and someone signed in outside the project
@@ -3120,11 +3126,11 @@ await step('Editor role: a member is made an editor by the project owner; an edi
   const cat = `/site/${kpid}/claims/${c.id}`
   expect((await O.post(`${cat}/rating`, { verdict: 'supported', reason: '' })).status === 400, 'a rating without a reason was taken')
   const r = await O.submit(`${cat}/rating`, { verdict: 'supported', reason: 'The harbour almanac lists moonrise at noon on 1 December.' })
-  expect(has(r, 'class="rating rating-supported">Supported') && has(r, 'The AI said') && has(r, 'Contradicted') && has(r, 'The rating is set.') && has(r, 'Changes of the rating'), 'the page after the rating')
+  expect(has(r, 'class="r r-supported">Supported') && has(r, 'The AI said') && has(r, 'Contradicted') && has(r, 'The rating is set.') && has(r, 'Changes of the rating'), 'the page after the rating')
   const j = await pollClaim(c.uid)
   expect(j.verdict === 'supported' && j.summary === 'The harbour almanac lists moonrise at noon on 1 December.', `the extension still gets the AI's rating: ${JSON.stringify(j)}`)
   const back = await O.submit(`${kproj}/members/role`, { user: String(uid), role: 'member' })
-  expect(has(back, 'Mo Member is now a member.') && !has(await M.get(`/site/${kpid}/`), 'Add a story'), 'back to member')
+  expect(has(back, 'Mo Member is now a member.') && !has(await M.get(`/site/${kpid}/claims`), 'Add a story'), 'back to member')
 })
 await step('News Check: the morning briefs run once a day; a claim about a briefed story is answered from the brief; an editor asks for a brief', async () => {
   const b = await O.get(`/site/${kpid}/briefs`)
@@ -3140,8 +3146,11 @@ await step('News Check: the morning briefs run once a day; a claim about a brief
   { const db = kdb(); const n = db.prepare('SELECT count(*) AS n FROM app_trend').get().n; db.close(); expect(n === 1, `${n} runs on one day`) }
   const db = kdb(), br = db.prepare("SELECT * FROM app_briefs WHERE topic = 'Harbour bridge'").get(); db.close()
   expect(br && JSON.parse(br.established).length === 1 && !br.established.includes('made-up.example.com'), 'a fact without a seen source was kept')
-  const one = await (await siteGet(`${kpid}/briefs/${br.id}`)).text()
-  expect(one.includes('Misleading versions going around') && one.includes('The bridge was closed for a week'), 'the brief page, signed out')
+  const one = (await O.get(`/site/${kpid}/briefs/${br.id}`)).html
+  expect(one.includes('Misleading versions going around') && one.includes('The bridge was closed for a week'), 'the brief page')
+  const fixed = await O.submit(`/site/${kpid}/briefs/${br.id}`, { topic: br.topic, story: 'Corrected by hand.', names: 'Harbour bridge\nThe bridge', established: '2026-12-09 | The bridge reopened. | Harbour News | https://news.example.org/bridge', unknown: '', misleading: 'The bridge was closed for a week | It was closed for a day. | Harbour News | javascript:alert(1)' })
+  expect(has(fixed, 'The brief is saved.') && has(fixed, 'Corrected by hand.') && has(fixed, 'corrected by Olga') && !has(fixed, 'href="javascript:'), 'the brief was not corrected')
+  expect((await O.post(`/site/${kpid}/briefs/${br.id}`, { topic: 'x', established: '' })).status === 400 && (await M.post(`/site/${kpid}/briefs/${br.id}`, { topic: 'x' })).status === 404, 'an empty brief, or a member\'s, was taken')
   const n = fake.calls.length
   const j = await (await kapiKeyed('POST', '/check', { claim: 'The Harbour bridge was closed for a week' })).json()
   const sentNow = fake.calls.slice(n).map(c => c.body.system[1].text)
@@ -3159,10 +3168,30 @@ await step('News Check: its data is in the project\'s own file, kept when its se
   await startServer()
   let page
   for (let i = 0; i < 100; i++) { page = await siteGet(`${kpid}/`); if (page.status === 200) break; await new Promise(x => setTimeout(x, 100)) }
-  const html = await page.text()
+  const html = (await O.get(`/site/${kpid}/claims`)).html
   expect(html.includes('The quay clock runs five minutes fast') && html.includes('The moon rises over the harbour at noon'), 'the stories did not come back with the server')
   const off = await O.submit(`${eproj}/settings/network`, { on: '0' })
   expect(has(off, 'Off. When on') && (await siteGet(`${epid}/hello`)).status === 404, 'the echo site still answers')
+})
+await step("News Check: what Calm Filter's first server kept is copied in, twice without doubling; the extension's download; the assistant is told of the website", async () => {
+  const door = path.join(env.CASBS_AGENTS_BOXES_DIR, kpid, 'door.sock')
+  const put = (file, obj) => new Promise(done => { const c = spawn(process.execPath, [path.join(ROOT, 'apps/newscheck', file)], { env: { PATH: process.env.PATH, WORKSHOP_DOOR: door } }); let t = ''; c.stdout.on('data', x => t += x); c.stderr.on('data', x => t += x); c.on('exit', () => done(t)); c.stdin.end(JSON.stringify(obj)) })
+  const at = Date.parse('2026-12-18T20:00:00Z'), uid = '0f0e0d0c-1111-4222-8333-444455556666', buid = '0f0e0d0c-9999-4222-8333-444455556666'
+  const old = { users: { 1: 'Pat Old' }, owner: { id: 1, name: 'Olga O' }, claims: [{ id: uid, claim: 'The lighthouse was painted blue', norm: '', status: 'done', verdict: 'supported', summary: 'The harbour board says so.', sources: '[{"outlet":"Harbour News","title":"Blue","url":"https://news.example.org/blue","published":null}]', checked_at: at, seconds: 9, post: '{"url":"https://social.example.org/p/9","author":"Pat"}', created_at: at, added_by: 1, brief_id: buid }],
+    reviews: [{ claim_id: uid, by_kind: 'ai', note: 'The harbour board says so.', at }, { claim_id: uid, by_kind: 'person', user_id: 1, verdict: 'supported', note: 'I saw it.', link: null, at: at + 1000 }], rating_changes: [],
+    knowledge: [{ id: buid, topic: 'Lighthouse', story: 'It was painted.', names: '["lighthouse"]', established: '[{"fact":"Painted blue","date":"2026-12-17","outlet":"Harbour News","url":"https://news.example.org/blue"}]', unknown: '[]', misleading: '[]', trended_on: '2026-12-18', created_at: at, updated_at: at }] }
+  const first = await put('import.mjs', old)
+  expect(first.includes('added: 1 claims, 1 reviews by people, 0 rating changes, 1 briefs'), first)
+  expect((await put('import.mjs', old)).includes('added: 0 claims, 0 reviews by people, 0 rating changes, 0 briefs'), 'copied twice')
+  const page = (await O.get(`/site/${kpid}/stories/${uid}`)).html
+  expect(page.includes('Added by Pat Old') && page.includes('I saw it.') && page.includes('Lighthouse</a>') && page.includes('Harbour News'), 'the copied story')
+  const zip = Buffer.from('504b0506000000000000000000000000000000000000', 'hex')
+  expect((await put('release.mjs', { version: '3.1', file: 'calm-filter-3.1.zip', zip: zip.toString('base64') })).includes('version 3.1'), 'no release')
+  const dl = await fetch(`${ORIGIN}/site/${kpid}/download`, { headers: { Cookie: O.cookie() } })
+  expect(dl.status === 200 && dl.headers.get('content-type') === 'application/zip' && Buffer.from(await dl.arrayBuffer()).equals(zip) && (await siteGet(`${kpid}/download`)).status === 403, `the download: ${dl.status}`)
+  await O.submit(`${kproj}/send`, { text: 'How does the project stand?' })
+  const told = JSON.stringify(lastCall().messages)
+  expect(told.includes('This project has a website of its own') && told.includes(`${ORIGIN}/site/${kpid}`) && told.includes('app_') && !told.includes('its folder is empty'), 'the assistant is not told of the website')
 })
 await step('delete the project: wrong name refused, then gone with its folder', async () => {
   await O.get(`${proj}/settings`)
