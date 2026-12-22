@@ -1,13 +1,15 @@
 This is where you make the newsletter with the assistant. Say what it is about and who reads it, and it takes it from there.
 
-**How it goes.** There are no fixed steps. The assistant asks about the newsletter and keeps what you agree in the brief. It proposes where stories can come from (PubMed, OpenAlex, news feeds) and tests how many there really are before you settle how often it comes out. Then it looks for stories, picks them by your rules, and writes an edition.
+**How it goes.** There are seven steps, one at a time: what it is and who reads it, when it comes out, where the stories come from, a test of how many stories there are, the format, the name, and the design. The line at the top says which step you are at. Want to go faster? Tell the assistant to skip some.
 
-**Approving searches.** The proposed searches come ticked. Untick any you do not want, then press Approve; the assistant carries on from there. Only approved searches feed an edition. To stop using a search, ask the assistant to retire it.
+**Approving.** When something needs your yes, it stands at the end of the conversation with its own buttons. Approve it and the assistant carries on. If you want something else, just say so in the message box.
 
-**Designs.** The assistant shows five designs under its answer. Click one to see it large, then press **Use**, or say its name. The assistant then writes the first draft in it. Ask for any change in your own words: the picture at the top, colours, type, which stories, how they are written. Each new draft is shown in the conversation.
+**Sources.** The proposed sources come ticked. Untick any you do not want, then press Approve. To add or drop one later, ask the assistant.
 
-**Changing things.** Tell the assistant what to change: the brief, a search, the writing, the design. It says what it changed.
+**Designs.** Click a design to see it large, then press **Use**, or say its name. The assistant then writes the first draft in it.
 
-**What it cannot do yet.** It does not send to a list of readers, and it does not make editions on a schedule. You can read each edition on the Editions page and email it to yourself.
+**The draft.** The newest draft is shown in the conversation. Ask for any change in your own words: a story, the tone, the picture at the top, the colors. It is emailed to you at its time, the way you left it.
 
-**Writing.** Enter sends; Shift+Enter starts a new line. A search for stories runs in the background, and the assistant reports here when it ends.
+**After that** a new edition is made and emailed to you on the days you chose. The Editions page has them all, and you can pause the schedule or change it there. For now each edition goes only to the person who approved the schedule, not to a list of readers.
+
+**Writing.** Enter sends; Shift+Enter starts a new line. You can leave while the assistant works.

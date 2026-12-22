@@ -6,7 +6,7 @@ A job is work the assistant does in the background after someone approved it: co
 
 **A paper search** lists each spreadsheet row with its outcome: found, no free copy, needs a publisher key, or stopped at a site's check and needs a person. Download every row as CSV, or every reference as a BibTeX file for Zotero, JabRef, BibDesk or LaTeX. You can search leftover rows again later.
 
-**A story search** lists each search with how many stories it found and how many of those were new to the newsletter, then the same by day, and why a search failed.
+**A story search** lists each source with how many stories it brought in and how many of those the newsletter did not have yet, then the same by day, and why a source could not be read.
 
 **A coding job** asks Claude the same questions of every document, or every row of a sheet, one at a time, and lists each one's answers. Where you asked for quotes, each answer shows the passage it rests on and a link to its page; a quote that is not in the document says so. The first job of a set is a trial on its first 15 rows: look at its answers, change the instruction if they are off, and approve the rest when they are right. Download the answers as CSV. Once every row is coded, the whole set is also a sheet in the library.
 

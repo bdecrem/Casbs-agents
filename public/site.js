@@ -9,6 +9,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('DOMContentLoaded', () => {
   // a proposed schedule without a time zone of its own takes this browser's
   for (const i of document.querySelectorAll('input[data-tz]')) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || '' } catch {} }
+  for (const x of document.querySelectorAll('[data-tz-name]')) { try { x.textContent = ` ${new Intl.DateTimeFormat('en-US', { timeZoneName: 'longGeneric' }).formatToParts(new Date()).find(p => p.type === 'timeZoneName').value}` } catch {} }
   for (const b of document.querySelectorAll('[data-copy]')) {
     const input = document.getElementById(b.getAttribute('data-copy'))
     if (!input || !navigator.clipboard) continue
@@ -122,7 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (live) {
-    const steps = live.querySelector('.msg-steps'), answer = live.querySelector('.answer'), wait = live.querySelector('.live-wait')
+    const flow = live.querySelector('.live-flow'), wait = live.querySelector('.live-wait')
     // while the agent works: three copper blocks hopping like a hammer on a bench, and a verb from the Workshop that
     // changes every ten seconds (Bart, Dec 17: "Writing..." with "no motion AT ALL ... makes the user worried the app
     // broken"). Reduced motion: the blocks breathe instead of hopping (site.css).
@@ -144,9 +145,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const key = JSON.stringify(a.parts)
       if (key === shown) return
       shown = key
-      steps.replaceChildren(...a.parts.filter(p => p.t === 'step').map(p => el('li', '', p.d)))
-      const paras = a.parts.filter(p => p.t === 'text').flatMap(p => p.d.split(/\n{2,}/)).filter(t => t.trim())
-      answer.replaceChildren(...paras.map(t => el('p', '', t)))
+      // in the order it happens: a sentence, the steps under it, the next sentence (lib/views/researcher.mjs liveAnswer)
+      const blocks = []
+      for (const p of a.parts) {
+        if (p.t === 'step') {
+          if (blocks.at(-1)?.tagName !== 'UL') blocks.push(el('ul', 'msg-steps'))
+          blocks.at(-1).append(el('li', '', p.d))
+        } else if (p.t === 'text' && p.d.trim()) {
+          const b = el('div', 'answer live')
+          b.append(...p.d.split(/\n{2,}/).filter(t => t.trim()).map(t => el('p', '', t)))
+          blocks.push(b)
+        }
+      }
+      flow.replaceChildren(...blocks)
       const err = a.parts.filter(p => p.t === 'error').pop()
       let e = live.querySelector('.msg-error')
       if (err && !e) { e = el('p', 'msg-error'); wait.before(e) }
@@ -170,14 +181,21 @@ document.addEventListener('DOMContentLoaded', () => {
   // a job is running and will report here when it ends: look every few seconds, and show the report when it comes
   const watch = document.querySelector('[data-watch]')
   if (watch) {
+    const words = document.querySelector('[data-working]')
+    let quiet = 0
     const look = async () => {
       try {
         const res = await fetch(watch.dataset.watch, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
-        if (res.ok) { const a = await res.json(); if (a.answering || String(a.last) !== watch.dataset.last) { reload(); return } }
+        if (res.ok) {
+          const a = await res.json()
+          if (a.answering || String(a.last) !== watch.dataset.last) { reload(); return }
+          if (words && a.working) words.textContent = a.working
+          if (words && a.working === '' && ++quiet > 5) { reload(); return }      // it ended and had nothing to report here
+        }
       } catch { /* try again */ }
-      setTimeout(look, 5000)
+      setTimeout(look, 3000)
     }
-    setTimeout(look, 5000)
+    setTimeout(look, 3000)
   }
 
   for (const form of document.querySelectorAll('form[data-parts]')) {
@@ -368,7 +386,7 @@ document.addEventListener('change', e => {
 })
 document.addEventListener('click', e => {
   const row = e.target.closest && e.target.closest('form[data-sources] tr.proposed')
-  if (!row || e.target.closest('a, input') || String(getSelection())) return
+  if (!row || e.target.closest('a, input, details') || String(getSelection())) return
   row.querySelector('input').click()
 })
 document.addEventListener('DOMContentLoaded', () => { document.documentElement.classList.add('js'); document.querySelectorAll('form[data-sources]').forEach(countPicks) })

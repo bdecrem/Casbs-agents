@@ -76,6 +76,10 @@ struct ChatThread: Decodable {
   var connected: Bool
   /// sources still waiting for a decision (the plan's button then says "Approve plan")
   var waiting: Bool?
+  /// Reporter: the step the newsletter is at, or its next edition; and what runs in the background (a search for stories)
+  struct Line: Decodable, Hashable { var text: String; var href: String }
+  var `where`: Line?
+  var working: Line?
 }
 
 struct Live: Decodable, Equatable {
@@ -84,7 +88,18 @@ struct Live: Decodable, Equatable {
   struct Part: Decodable, Equatable { var t: String; var d: String }
 
   var text: String { parts.filter { $0.t == "text" }.map(\.d).joined() }
-  var steps: [String] { parts.filter { $0.t == "step" }.map(\.d) }
+  enum Block { case text(String), steps([String]) }
+  var blocks: [Block] {
+    var out: [Block] = []
+    for p in parts {
+      if p.t == "step" {
+        if case .steps(let had)? = out.last { out[out.count - 1] = .steps(had + [p.d]) } else { out.append(.steps([p.d])) }
+      } else if p.t == "text", !p.d.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if case .text(let had)? = out.last { out[out.count - 1] = .text(had + p.d) } else { out.append(.text(p.d)) }
+      }
+    }
+    return out
+  }
   var error: String? { parts.last { $0.t == "error" }?.d }
 }
 
@@ -119,6 +134,12 @@ struct Proposal: Decodable, Identifiable, Hashable {
   /// a story search (Reporter): its label, the service's name, the query or feed address, the search it replaces
   var label: String?
   var serviceName: String?
+  /// a proposed schedule that takes this device's time zone when approved
+  var takesZone: Bool?
+  /// what the source is, in words: "Studies on PubMed", "Feed from psypost.org"
+  var kindWords: String?
+  /// a source for stories (Reporter), shown in the table of sources like Researcher's
+  var forStories: Bool { kind == "search" && label != nil }
   var query: String?
   var replaces: Int?
   /// a list of addresses to fetch: its sites, ticked one by one, and where the ticked ones are approved
@@ -138,6 +159,8 @@ struct Draft: Decodable, Hashable {
   var version: Int
   var path: String
   var email: String
+  /// "A draft for December 25, 2026. It goes out at 7:00 AM that day, as you leave it."
+  var line: String?
 }
 
 struct Design: Decodable, Identifiable, Hashable {
@@ -158,7 +181,8 @@ struct SourcesBar: Hashable { var count: String?; var ready: Int; var collect: S
 enum Item: Decodable, Hashable {
   case person(id: Int, who: String, text: String)
   case answer(String)
-  case steps([Step])
+  /// `line`: all of it in words, for the one folded line; `whole`: everything folds, links too (Reporter)
+  case steps([Step], line: String, whole: Bool)
   case event(String, href: String?, linkText: String?)
   case error(String)
   case proposals([Proposal], SourcesBar)
@@ -166,13 +190,13 @@ enum Item: Decodable, Hashable {
   case designs(round: Int, [Design], open: Bool, pick: String)
   case draft(Draft)
 
-  private enum K: String, CodingKey { case t, id, who, text, steps, list, href, linkText, count, ready, collect, round, open, pick }
+  private enum K: String, CodingKey { case t, id, who, text, steps, list, href, linkText, count, ready, collect, round, open, pick, line, whole }
   init(from d: Decoder) throws {
     let c = try d.container(keyedBy: K.self)
     switch try c.decode(String.self, forKey: .t) {
     case "person": self = .person(id: try c.decode(Int.self, forKey: .id), who: try c.decode(String.self, forKey: .who), text: try c.decode(String.self, forKey: .text))
     case "answer": self = .answer(try c.decode(String.self, forKey: .text))
-    case "steps": self = .steps(try c.decode([Step].self, forKey: .steps))
+    case "steps": self = .steps(try c.decode([Step].self, forKey: .steps), line: try c.decodeIfPresent(String.self, forKey: .line) ?? "", whole: try c.decodeIfPresent(Bool.self, forKey: .whole) ?? false)
     case "event": self = .event(try c.decode(String.self, forKey: .text), href: try c.decodeIfPresent(String.self, forKey: .href), linkText: try c.decodeIfPresent(String.self, forKey: .linkText))
     case "error": self = .error(try c.decode(String.self, forKey: .text))
     case "proposals": self = .proposals(try c.decode([Proposal].self, forKey: .list),

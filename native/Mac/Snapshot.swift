@@ -37,6 +37,7 @@ enum Snapshot {
       shot(SignInView(), app, "signin", dir)
       if let e = await app.signIn(email: env["WORKSHOP_EMAIL"] ?? "", password: env["WORKSHOP_PASSWORD"] ?? "") { print("sign-in: \(e)"); exit(1) }
       print("signed in as \(app.user?.name ?? "?"), \(app.projects.count) projects")
+      if CommandLine.arguments.contains("-WorkshopReporterOnly") { await reporter(app, dir); print("done: \(dir.path)"); exit(0) }
       for look in Look.names.map(\.0) {
         app.look = .named(look)
         shot(MacRoot(), app, "home-\(look)", dir)
@@ -99,38 +100,44 @@ enum Snapshot {
       shot(ScrollView { VStack(alignment: .leading, spacing: 24) { ForEach(tables.indices, id: \.self) { tables[$0] } }.padding(24) }, app, "researcher-sources", dir, size: CGSize(width: 820, height: 560))
       shot(MacRoot(start: .project(p.path), loaded: project, conversation: latest), app, "sidebar-house", dir)
 
-      // Reporter: the designs where they were made, the searches to approve, then Approve and Decline from the app
-      guard let r = app.projects.first(where: { $0.type == "reporter" }) else { print("no reporter project"); exit(1) }
-      let rp = ProjectModel(path: r.path)
-      await rp.load()
-      let rc = ConversationModel(project: r.path, cid: rp.info?.conversations.first?.id)
-      await rc.load()
-      var designs: [Design] = []
-      var searches: [Proposal] = []
-      for i in rc.thread?.items ?? [] {
-        if case .designs(_, let list, _, _) = i { designs += list }
-        if case .proposals(let list, _) = i { searches += list }
-      }
-      print("reporter: \(designs.count) designs (in force: \(designs.first { $0.chosen }?.name ?? "none")), \(searches.count) searches")
-      for d in designs { _ = await DesignShots.shared.image(d.email, width: 600, height: 880) }
-      shot(ProjectScreen(path: r.path, loaded: rp, conversation: rc), app, "reporter-conversation", dir, size: big, wait: 30)
-      shot(VStack(alignment: .leading) { DesignsView(list: designs, current: true, pick: "", choose: { _ in }, open: { _ in }) }.frame(width: 720).padding(24), app, "reporter-designs", dir, size: CGSize(width: 768, height: 720))
-      shot(VStack(alignment: .leading) { DesignsView(list: designs, current: true, pick: "", choose: { _ in }, open: { _ in }) }.frame(width: 420).padding(24), app, "reporter-designs-narrow", dir, size: CGSize(width: 468, height: 720))
-      let searchView = { (list: [Proposal]) in VStack(alignment: .leading) { ProposalsView(list: list, bar: SourcesBar(ready: 0), model: rc, open: { _ in }) }.frame(width: 640).padding(24) }
-      shot(searchView(searches), app, "reporter-searches", dir, size: CGSize(width: 688, height: 560))
-      let waiting = searches.filter { $0.status == "proposed" }
-      if waiting.count >= 2 {
-        await rc.decide(waiting[0], approve: true)
-        await rc.decide(waiting[1], approve: false)
-        var after: [Proposal] = []
-        for i in rc.thread?.items ?? [] { if case .proposals(let list, _) = i { after += list } }
-        for x in after { print("search \(x.id) \(x.label ?? x.title): \(x.status); \(x.decided ?? "")") }
-        shot(searchView(after), app, "reporter-searches-decided", dir, size: CGSize(width: 688, height: 560))
-      }
+      await reporter(app, dir)
       print("done: \(dir.path)")
       exit(0)
     }
     RunLoop.main.run()
+  }
+
+  /// Reporter's conversation, its designs and its sources (alone with -WorkshopReporterOnly)
+  static func reporter(_ app: Workshop, _ dir: URL) async {
+    // Reporter: the designs where they were made, the searches to approve, then Approve and Decline from the app
+    guard let r = app.projects.first(where: { $0.type == "reporter" }) else { print("no reporter project"); exit(1) }
+    let rp = ProjectModel(path: r.path)
+    await rp.load()
+    let big = CGSize(width: 1180, height: 900)
+    let rc = ConversationModel(project: r.path, cid: rp.info?.conversations.first?.id)
+    await rc.load()
+    var designs: [Design] = []
+    var searches: [Proposal] = []
+    for i in rc.thread?.items ?? [] {
+      if case .designs(_, let list, _, _) = i { designs += list }
+      if case .proposals(let list, _) = i { searches += list }
+    }
+    print("reporter: \(designs.count) designs (in force: \(designs.first { $0.chosen }?.name ?? "none")), \(searches.count) searches")
+    for d in designs { _ = await DesignShots.shared.image(d.email, width: 600, height: 880) }
+    shot(ProjectScreen(path: r.path, loaded: rp, conversation: rc), app, "reporter-conversation", dir, size: big, wait: 30)
+    shot(VStack(alignment: .leading) { DesignsView(list: designs, current: true, pick: "", choose: { _ in }, open: { _ in }) }.frame(width: 720).padding(24), app, "reporter-designs", dir, size: CGSize(width: 768, height: 720))
+    shot(VStack(alignment: .leading) { DesignsView(list: designs, current: true, pick: "", choose: { _ in }, open: { _ in }) }.frame(width: 420).padding(24), app, "reporter-designs-narrow", dir, size: CGSize(width: 468, height: 720))
+    let searchView = { (list: [Proposal]) in VStack(alignment: .leading) { ProposalsView(list: list, bar: SourcesBar(ready: 0), model: rc, open: { _ in }) }.frame(width: 640).padding(24) }
+    shot(searchView(searches), app, "reporter-searches", dir, size: CGSize(width: 688, height: 560))
+    let waiting = searches.filter { $0.status == "proposed" }
+    if waiting.count >= 2 {
+      await rc.decide(waiting[0], approve: true)
+      await rc.decide(waiting[1], approve: false)
+      var after: [Proposal] = []
+      for i in rc.thread?.items ?? [] { if case .proposals(let list, _) = i { after += list } }
+      for x in after { print("search \(x.id) \(x.label ?? x.title): \(x.status); \(x.decided ?? "")") }
+      shot(searchView(after), app, "reporter-searches-decided", dir, size: CGSize(width: 688, height: 560))
+    }
   }
 
   /// LaunchScene in iOS/Assets.xcassets: a phone's (440 x 960 points, more than the largest iPhone, at 2x and 3x) and an

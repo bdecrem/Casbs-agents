@@ -40,7 +40,7 @@ struct ConversationView: View {
             if empty { start } else {
               ForEach(Array((model.thread?.items ?? []).enumerated()), id: \.offset) { _, item in row(item) }
               if planWaiting, let plan = info?.plan { planCard(plan) }
-              if let live = model.live { liveAnswer(live) }
+              if let live = model.live { liveAnswer(live) } else if let w = model.thread?.working { working(w) }
             }
             if let p = model.problem { Text(p).font(WFont.sans(Size.small)).foregroundStyle(look.error) }
             Color.clear.frame(height: 1).id("end")
@@ -122,8 +122,8 @@ struct ConversationView: View {
       .padding(.leading, 60)
     case .answer(let text):
       MarkdownView(text: text).environment(\.openURL, OpenURLAction { url in follow(url) })
-    case .steps(let steps):
-      StepsView(steps: steps, open: { open(WebRef(path: $0, title: $1)) })
+    case .steps(let steps, let line, let whole):
+      StepsView(steps: steps, line: line, whole: whole, open: { open(WebRef(path: $0, title: $1)) })
     case .event(let text, let href, let linkText):
       if let href, let linkText, text.hasPrefix(linkText) {
         (Text(linkText).foregroundStyle(look.accent).underline() + Text(text.dropFirst(linkText.count)).foregroundStyle(look.soft))
@@ -176,11 +176,31 @@ struct ConversationView: View {
     .overlay(RoundedRectangle(cornerRadius: 12).stroke(look.rule, lineWidth: 1))
   }
 
-  // ---- the answer being written
+  // ---- what runs in the background, as the site's .working: it opens the search
+  func working(_ w: ChatThread.Line) -> some View {
+    HStack(spacing: 8) {
+      ProgressView().controlSize(.small)
+      Text(w.text).font(WFont.sans(Size.small)).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true)
+    }
+    .contentShape(Rectangle())
+    .onTapGesture { open(WebRef(path: w.href, title: "Story search")) }
+    .accessibilityAddTraits(.isLink)
+  }
+
+  // ---- the answer being written, in the order it happens: a sentence, the steps under it, the next sentence
   func liveAnswer(_ live: Live) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      if !live.steps.isEmpty { StepsView(steps: live.steps.map { Step(text: $0) }, open: { _, _ in }) }
-      if !live.text.isEmpty { MarkdownView(text: live.text) }
+      ForEach(Array(live.blocks.enumerated()), id: \.offset) { _, b in
+        switch b {
+        case .text(let t): MarkdownView(text: t)
+        case .steps(let s):
+          VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(s.enumerated()), id: \.offset) { _, x in
+              Text(x).font(WFont.sans(Size.small)).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true)
+            }
+          }
+        }
+      }
       if let e = live.error { Text(e).font(WFont.sans(Size.small)).foregroundStyle(look.error) }
       HStack(spacing: 8) {
         ProgressView().controlSize(.small)
@@ -270,26 +290,30 @@ struct ConversationView: View {
   }
 }
 
-/// the steps the assistant took, in one line that opens when there are many; what links somewhere always shows
+/// the steps the assistant took: one is shown as it is, many are one line in words that opens (lib/work-line.mjs). What
+/// links somewhere always shows, but in Reporter, where all of it folds (`whole`)
 struct StepsView: View {
   var steps: [Step]
+  var line: String
+  var whole: Bool
   var open: (String, String) -> Void
   @Environment(\.look) var look
   @State private var shown = false
 
   // a link inside this conversation (#designs-1) is no link here: the designs are just below
   // and a save of the brief is part of the work (the site's stepsHtml): only what was made stays in sight
-  func quiet(_ s: Step) -> Bool { s.href == nil || s.href!.hasPrefix("#") || s.href!.hasSuffix("/brief") }
+  func quiet(_ s: Step) -> Bool { whole || s.href == nil || s.href!.hasPrefix("#") || s.href!.hasSuffix("/brief") }
   var plain: [Step] { steps.filter(quiet) }
   var linked: [Step] { steps.filter { !quiet($0) } }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
-      if !plain.isEmpty {
+      if plain.count == 1 { lines(plain) }
+      if plain.count > 1 {
         Button { withAnimation(.easeOut(duration: 0.15)) { shown.toggle() } } label: {
           HStack(spacing: 8) {
             FoldMark(open: shown, color: look.faint)
-            Text(plain.count == 1 ? "1 step" : "\(plain.count) steps")
+            Text(line.isEmpty ? "\(plain.count) steps" : line).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
           }
         }
         .buttonStyle(.plain).font(WFont.sans(Size.small)).foregroundStyle(look.soft)
@@ -337,8 +361,10 @@ struct ProposalsView: View {
   let narrow = false
   #endif
 
-  var sources: [Proposal] { list.filter { $0.kind == "source" } }
-  var others: [Proposal] { list.filter { $0.kind != "source" } }
+  // Researcher's sources, or a newsletter's: one table with one Approve
+  var sources: [Proposal] { list.filter { $0.kind == "source" || $0.forStories } }
+  var others: [Proposal] { list.filter { $0.kind != "source" && !$0.forStories } }
+  var stories: Bool { sources.contains { $0.forStories } }
   var waiting: [Proposal] { sources.filter { $0.status == "proposed" } }
 
   var body: some View {
@@ -397,10 +423,10 @@ struct ProposalsView: View {
       .overlay(Rectangle().stroke(look.rule, lineWidth: 1))
       if !waiting.isEmpty {
         HStack(spacing: 12) {
-          Button(picked.isEmpty ? "Approve" : "Approve \(picked.count)") { let ids = Array(picked); picked = []; Task { await model.approve(ids) } }
+          Button(picked.isEmpty ? "Approve" : "Approve \(picked.count)") { let ids = Array(picked); picked = []; Task { await model.approve(ids, stories: stories) } }
             .buttonStyle(WButton(small: true)).disabled(picked.isEmpty || model.answering)
           if waiting.count == sources.count {
-            Button("Decline") { let ids = waiting.map(\.id); Task { await model.declineAll(ids) } }.buttonStyle(WButton(quiet: true, small: true))
+            Button("Decline") { let ids = waiting.map(\.id); Task { await model.declineAll(ids, stories: stories) } }.buttonStyle(WButton(quiet: true, small: true))
           }
         }
         .padding(.top, 12)
@@ -446,16 +472,18 @@ struct ProposalsView: View {
       if let link = p.links.first, let url = URL(string: link) {
         Link(destination: url) { Text(p.title).underline() }.font(WFont.sans(14, .medium)).foregroundStyle(look.ink)
       } else {
-        Text(p.title).font(WFont.sans(14, .medium)).foregroundStyle(look.ink)
+        Text(p.label ?? p.title).font(WFont.sans(14, .medium)).foregroundStyle(look.ink)
       }
-      if !p.about.isEmpty { Text(p.about).font(WFont.sans(13)).foregroundStyle(look.soft) }
+      let about = p.kindWords ?? p.about
+      if !about.isEmpty { Text(about).font(WFont.sans(13)).foregroundStyle(look.soft) }
+      if p.replaces != nil { Text("Takes the place of an earlier one once approved.").font(WFont.sans(13)).foregroundStyle(look.soft) }
     }
     .fixedSize(horizontal: false, vertical: true)
   }
   func why(_ p: Proposal) -> some View { Text(p.why).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true) }
   func state(_ p: Proposal) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      let say = p.state ?? (p.status == "approved" ? "Approved" : p.status == "declined" ? "Declined" : "")
+      let say = p.retired == true ? "Retired" : p.state ?? (p.status == "approved" ? "Approved" : p.status == "declined" ? "Declined" : "")
       if !say.isEmpty { Text(say) }
       if let w = p.stateWhy, !w.isEmpty { Text(w) }
     }
@@ -472,12 +500,15 @@ struct ProposalRow: View {
   @State private var ticked: Set<Proposal.Site> = []
   @State private var opened = false
 
+  /// a schedule is approved in this device's time zone, so the card names it: "Pacific Time"
+  static var zone: String { TimeZone.current.localizedName(for: .generic, locale: Locale(identifier: "en_US")) ?? "" }
+
   // decided, it is one line that opens (the site's decidedLine)
   var body: some View {
     if p.kind != "key" && p.status != "proposed" {
       VStack(alignment: .leading, spacing: 10) {
         Button { withAnimation(.easeOut(duration: 0.15)) { opened.toggle() } } label: {
-          Text("\(p.kind == "search" && p.label != nil ? p.label! : p.title). \(p.status == "approved" ? "Approved" : "Declined").").font(WFont.sans(15)).foregroundStyle(look.soft)
+          Text("\(p.title). \(p.status == "approved" ? "Approved" : "Declined").").font(WFont.sans(15)).foregroundStyle(look.soft)
         }.buttonStyle(.plain)
         if opened { card }
       }
@@ -486,14 +517,11 @@ struct ProposalRow: View {
 
   var card: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(p.kind == "search" && p.label != nil ? p.label! : p.title).font(WFont.sans(Size.body, .semibold)).foregroundStyle(look.ink)
-      if let service = p.serviceName {
-        muted("\(service): \(p.query ?? "")")
-      } else if p.kind == "search" {
+      Text(p.takesZone == true ? "\(p.title) \(Self.zone)" : p.title).font(WFont.sans(Size.body, .semibold)).foregroundStyle(look.ink)
+      if p.kind == "search" {
         ForEach(p.lines ?? [], id: \.self) { muted($0) }
       }
       if !p.why.isEmpty { text(p.why) }
-      if p.replaces != nil { muted("Takes the place of an earlier search once approved.") }
       if let d = p.detail, !d.isEmpty { text(d) }
       if let sites = p.sites { siteList(sites) }
       if p.kind == "key" { keyAsk } else if p.status == "proposed" {

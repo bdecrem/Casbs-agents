@@ -219,6 +219,7 @@ final class ConversationModel {
   /// counts up when something asks for the box to be focused
   var focusAsked = 0
   private var polling = false
+  private var watching = false
 
   init(project: String, cid: Int?) { self.project = project; self.cid = cid }
 
@@ -231,8 +232,29 @@ final class ConversationModel {
       thread = t
       live = t.live
       problem = nil
-      if live != nil { poll() }
+      if live != nil { poll() } else { watch() }
     } catch { problem = error.localizedDescription }
+  }
+
+  /// while a search for stories runs, the line about it keeps up; when it ends the assistant reports, and that answer
+  /// is read as it grows. A search that ends with nothing to report is let go after a few looks (the site's data-watch).
+  func watch() {
+    guard !watching, thread?.working != nil else { return }
+    watching = true
+    let at = cid
+    Task {
+      defer { watching = false }
+      var quiet = 0
+      while quiet < 5, let cid, cid == at, live == nil {
+        try? await Task.sleep(for: .seconds(3))
+        guard live == nil, let t = try? await WorkshopAPI.shared.get("/api/p\(project)/chat/\(cid)", as: ChatThread.self) else { continue }
+        quiet = t.working == nil ? quiet + 1 : 0
+        if let now = t.live { thread = t; live = now; poll(); return }
+        if t.items.count != thread?.items.count { thread = t; if t.working == nil { return } }
+        // the last count stays until the assistant speaks: between the two the page must not look finished
+        if t.working != nil || quiet >= 5 { thread?.working = t.working }
+      }
+    }
   }
 
   /// the person's message: the site starts the answer and answers at once; the answer is then read as it grows
@@ -267,6 +289,7 @@ final class ConversationModel {
         guard let t = try? await WorkshopAPI.shared.get("/api/p\(project)/chat/\(cid)", as: ChatThread.self) else { continue }
         if t.live == nil {
           thread = t; live = nil
+          watch()
           return
         }
         live = t.live
@@ -305,20 +328,20 @@ final class ConversationModel {
     } catch { problem = error.localizedDescription }
   }
 
-  /// approve the sources ticked in a table, together (the site's table form)
-  func approve(_ ids: [Int]) async {
+  /// approve the sources ticked in a table, together (the site's table form); a newsletter's go to /searches
+  func approve(_ ids: [Int], stories: Bool = false) async {
     guard let cid, !ids.isEmpty else { return }
     do {
-      try await WorkshopAPI.shared.post("\(project)/chat/\(cid)/sources", ids.map { ("s\($0)", "1") }, json: false)
+      try await WorkshopAPI.shared.post("\(project)/chat/\(cid)/\(stories ? "searches" : "sources")", ids.map { ("s\($0)", "1") }, json: false)
       await load()
     } catch { problem = error.localizedDescription }
   }
 
   /// Decline under a table: every source still open in it
-  func declineAll(_ ids: [Int]) async {
+  func declineAll(_ ids: [Int], stories: Bool = false) async {
     guard let cid, !ids.isEmpty else { return }
     do {
-      try await WorkshopAPI.shared.post("\(project)/chat/\(cid)/sources", [("act", "decline"), ("all", ids.map(String.init).joined(separator: ","))], json: false)
+      try await WorkshopAPI.shared.post("\(project)/chat/\(cid)/\(stories ? "searches" : "sources")", [("act", "decline"), ("all", ids.map(String.init).joined(separator: ","))], json: false)
       await load()
     } catch { problem = error.localizedDescription }
   }

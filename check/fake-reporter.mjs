@@ -117,7 +117,9 @@ export function fakeDesigner(t) {
   const logo = fresh ? `LOGO:\n${logoSvg('#0b5d3b', '#ffd23f', 200, 60)}\n` : ''
   const img = fresh ? `<img src="${fresh}" width="200" height="60" alt="{{newsletter}}" style="display:block;border:0;outline:none;">` : keep
   const top = (/\(ART, required\)\. Its address will be (\S+?);/.exec(t) || [])[1]
-  const artImg = top ? `<img src="${top}" width="600" height="200" alt="" style="display:block;border:0;">` : keepArt
+  // the picture at the top stays unless the brief of a check says the designer forgets it
+  const stays = /\bforget\b/i.test(brief) ? null : (/The picture at the top \((\S+?)\) stays/.exec(t) || [])[1]
+  const artImg = top ? `<img src="${top}" width="600" height="200" alt="" style="display:block;border:0;">` : keepArt || (stays ? `<img src="${stays}" width="600" alt="" style="display:block;border:0;">` : '')
   const good = GOOD.replace('<p style="margin:0;font-size:30px', `${img}${artImg}<p style="margin:0;font-size:30px`)
   return text(/\bbad\b/i.test(brief) ? `PALETTE: #0b6e4f\nTEMPLATE:\n<script>alert(1)</script>${good}` : `PALETTE: #0b5d3b, #7a2e1f\n${logo}${top ? `ART:\n${logoSvg('#0b5d3b', '#ffd23f', 600, 200)}\n` : ''}TEMPLATE:\n${good}`)
 }

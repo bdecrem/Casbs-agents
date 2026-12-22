@@ -1,7 +1,7 @@
 Every edition the assistant has written, newest first, with the day it is for and its subject.
 
-**Draft or final.** A new edition is a draft. When you ask for changes, the assistant writes it again, and the draft shows the newest version. Mark an edition final on its page once it is right.
+**The schedule.** The line at the top says when the next edition comes and to which address. Each one is made at its time from what came in since the one before, and emailed to you. **Pause** holds the newsletter until you resume it. **Change the schedule** has the days and the hour, and stops it for good. A day with nothing new sends nothing, and the line says why.
 
-**Making one.** Ask for an edition in the conversation, for a day or a window of days.
+**Draft, sent or final.** A new edition is a draft, and the page shows its newest version. A draft for a day on the schedule goes out at its time and is then marked as sent. An edition you made outside the schedule stays a draft until you mark it final on its page.
 
-**On a schedule.** Agree the days and the hour in the conversation and approve the schedule there. Each edition is then made at its time from what came in since the one before, and emailed to you. The line at the top says when the next one comes; pause, stop or change it there, or ask in the conversation. A day with nothing new sends nothing, and the line says why.
+**An extra one.** Ask for an edition in the conversation, for a day or a range of days.

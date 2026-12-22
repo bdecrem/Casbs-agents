@@ -174,10 +174,12 @@ struct EmailShot: View {
 struct DraftView: View {
   var draft: Draft
   var open: (WebRef) -> Void
+  @Environment(\.look) var look
   var body: some View {
     let go = { open(WebRef(path: draft.path, title: "Edition \(draft.n)")) }
     VStack(alignment: .leading, spacing: 12) {
       EmailShot(path: "\(draft.email)?v=\(draft.version)", label: "Edition \(draft.n)", open: go)
+      if let line = draft.line { Text(line).font(WFont.sans(Size.small)).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true) }
       Button("Read edition \(draft.n)", action: go).buttonStyle(WButton(quiet: true, small: true))
     }
     .frame(maxWidth: 680, alignment: .leading)

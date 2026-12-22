@@ -535,7 +535,7 @@ function projectPage(ctx, p, conv, status = 200, extra = {}) {
     const m = /^help:([a-z]+)$/.exec(String(ctx.url.searchParams.get('open') || ''))
     const help = m && helpText(m[1]) !== null ? { title: HELP[m[1]], text: helpText(m[1]) } : null
     return page(ctx, status, repv.conversation({ ...view(ctx), project: p, conv, messages: conv ? store.messages(conv.id) : [], proposals: conv ? store.proposals(conv.id) : [], ...reporterRoutes.designsIn(store, conv, p),
-      connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, running: jobsView(p).some(j => ['waiting', 'queued', 'running'].includes(j.status)), help, ...extra }))
+      connected: connected(), live: conv ? liveOf(`${p.public_id}:${conv.id}`) : null, working: reporterRoutes.workingOn(p, jobsView(p)), help, ...extra }))
   }
   if (conv) extra = { open: openOf(ctx, p, store), ...(p.type === 'designer' ? reporterRoutes.designsIn(store, conv) : {}), ...extra }
   // the overview beside the conversation is closed until the person opens it; the page's script keeps that in a cookie
@@ -631,7 +631,7 @@ route('GET', `${B}/chat/:cid/live`, ctx => {
   const p = projectOf(ctx)
   const c = conversationOf(storeFor(p.public_id), ctx.params.cid)
   const a = liveOf(`${p.public_id}:${c.id}`)
-  sendJson(ctx, 200, a ? { answering: true, by: a.by, parts: a.parts } : { answering: false, last: storeFor(p.public_id).messages(c.id).at(-1)?.id || 0 })
+  sendJson(ctx, 200, a ? { answering: true, by: a.by, parts: a.parts } : { answering: false, last: storeFor(p.public_id).messages(c.id).at(-1)?.id || 0, ...(p.type === 'reporter' ? { working: reporterRoutes.workingOn(p, jobsView(p))?.text || '' } : {}) })
 }, { signedIn: true })
 
 // uploads: from the conversation (the assistant then reports on them) or from the library page. The page's script

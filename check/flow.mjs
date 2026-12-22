@@ -1825,13 +1825,13 @@ await step('Reporter: a new project opens with the assistant\'s own first words,
 })
 await step('Reporter: brief parts are saved, shown on the Brief page, and reach the agent with every message', async () => {
   const r = await rdo('save_brief', { part: 'name', text: 'The Harbour Letter' })
-  expect(has(r, 'Saved the brief&#39;s name.') || has(r, "Saved the brief's name."), 'no step line for the brief')
+  expect(has(r, 'Named the newsletter '), 'no step line for the name')
   await rdo('save_brief', { part: 'selection', text: 'Studies on work and health at the quays. A study that found no effect is welcome; say so plainly.' })
   await rdo('save_brief', { part: 'selection', text: 'Studies on work and health at the quays, and local news. Null results are welcome.' })
   const b = lastCall()
   expect(b.messages.filter(m => m.role === 'user').at(-2).content.some(c => c.type === 'text' && c.text.includes('The brief as kept now') && c.text.includes('The Harbour Letter')), 'the brief did not reach the agent')
   const page = await O.get(`${rproj}/brief`)
-  expect(page.status === 200 && has(page, 'The Harbour Letter') && has(page, 'and local news. Null results are welcome.') && !has(page, 'A study that found no effect is welcome') && has(page, 'Selection rules'), 'the brief page is wrong')
+  expect(page.status === 200 && has(page, 'The Harbour Letter') && has(page, 'and local news. Null results are welcome.') && !has(page, 'A study that found no effect is welcome') && has(page, 'What gets in'), 'the brief page is wrong')
   expect(!/<form[^>]*\/searches\//.test(page.html), 'the brief page has buttons')
 })
 let rsearch = []
@@ -1840,16 +1840,16 @@ await step('Reporter: searches proposed; one approved and one declined in the pa
   await rdo('propose_search', { label: 'Quay Gazette', service: 'feed', url: `${SITE}/reporter/feed.xml`, why: 'Local news.' })
   await rdo('propose_search', { label: 'OpenAlex: harbours', service: 'openalex', query: 'harbour', why: 'Wider research.' })
   const bad = await rdo('propose_search', { label: 'A feed without an address', service: 'feed', why: 'none' })
-  expect(has(bad, 'That did not work:') && has(bad, 'Could not propose the search.'), 'a feed without an address was not refused')
+  expect(has(bad, 'That did not work:') && !has(bad, 'Could not propose'), 'a feed without an address was not refused')
   // each answer's searches are one table: a box a row, one button that approves the ticked ones and tells the agent
   rsearch = [...bad.html.matchAll(/type="checkbox" name="s(\d+)" value="1" aria-label="[^"]*"/g)].map(m => m[1])
   expect(rsearch.length === 3 && has(bad, 'PubMed: quay work') && has(bad, 'quay workers health') && (bad.html.match(new RegExp(`action="${rconv}/searches"`, 'g')) || []).length === 3, `proposed searches on the page: ${rsearch}`)
-  expect(has(bad, 'Waiting for you: 3 searches to approve above'), 'no line above the message box for the searches')
+  expect(has(bad, 'Waiting for you: 3 sources to approve above'), 'no line above the message box for the searches')
   await N.get('/account')
   expect((await N.post(`${rconv}/searches`, { [`s${rsearch[0]}`]: '1' })).status === 404, 'an outsider could approve')
   await O.get(rconv)
   const go = await O.submit(`${rconv}/searches`, { [`s${rsearch[0]}`]: '1' })
-  expect(!has(go, 'Go ahead.') && has(go, '1 search. Approved.'), 'approving does not fold the table, or the go-ahead shows as something the person wrote')
+  expect(!has(go, 'Go ahead.') && has(go, '1 source. Approved.'), 'approving does not fold the table, or the go-ahead shows as something the person wrote')
   await quiet(O, rconv)
   expect(lastCall().messages.at(-1).content.some(c => /I approved the search "PubMed: quay work"\. Go ahead\./.test(c.text || '')), 'approving did not tell the agent to go on')
   await O.get(rconv)
@@ -1866,21 +1866,21 @@ await step('Reporter: searches proposed; one approved and one declined in the pa
 let rjob = ''
 await step('Reporter: the supply test runs, and its counts per search and per day come back into the conversation', async () => {
   const r = await rdo('find_stories', { since: '2026-12-01', until: '2026-12-07', trial: true })
-  expect(has(r, 'Looked for stories from 1 to 7 December, to test the supply.'), 'no step line for the search')
+  expect(has(r, 'Started a test of the sources.'), 'no step line for the search')
   let page
   for (let i = 0; i < 100; i++) { page = await O.open(rconv); if (has(page, 'The search ended.')) break; await new Promise(x => setTimeout(x, 100)) }
   expect(has(page, 'The search ended.'), 'the report did not come back')
-  rjob = page.html.match(new RegExp(`<a href="${rproj}/jobs/(\\d+)">Story search`))?.[1]
+  rjob = page.html.match(new RegExp(`<a href="${rproj}/jobs/(\\d+)"[^>]*>Found 4 stories in 2 sources\\.</a>`))?.[1]
   expect(rjob, 'the report does not link to its job')
   const report = fake.calls.map(c => c.body).reverse().find(b => b.messages.at(-1).content.some?.(c => /^Reporter \(the app/.test(c.text || '')))
   const detail = report?.messages.at(-1).content.find(c => /^The counts of this search/.test(c.text || ''))?.text || ''
   expect(/"label":"PubMed: quay work"[^}]*"found":2/.test(detail) && /"label":"Quay Gazette"[^}]*"found":2/.test(detail) && /"date":"2026-12-02","found":1/.test(detail), `the counts the agent got: ${detail.slice(0, 300)}`)
   const j = await O.get(`${rproj}/jobs/${rjob}`)
-  expect(has(j, 'Story search') && has(j, 'Searches, 1 to 7 December') && has(j, 'By day') && has(j, 'Quay Gazette') && /data-label="Found">2</.test(j.html), 'the job page does not show the counts')
+  expect(has(j, 'Story search') && has(j, 'By source, December 1 to 7') && has(j, 'Studies on PubMed') && has(j, '<summary>Exact search</summary>') && has(j, 'By day') && has(j, 'Quay Gazette') && /data-label="Found">2</.test(j.html), 'the job page does not show the counts')
 })
 await step('Reporter: the stories page lists them newest first, with source, date, link and the kept text behind a disclosure', async () => {
   const r = await O.get(`${rproj}/stories`)
-  expect(r.status === 200 && has(r, '4 stories') && has(r, 'Night shifts on the quay and sleep') && has(r, 'Journal of Example Quays') && has(r, '<summary>Kept text</summary>'), 'the stories page is wrong')
+  expect(r.status === 200 && has(r, '4 stories') && has(r, 'Night shifts on the quay and sleep') && has(r, 'Journal of Example Quays') && has(r, '<summary>Abstract</summary>'), 'the stories page is wrong')
   expect(r.html.indexOf('Fish market opens a night hall') < r.html.indexOf('Night shifts on the quay'), 'not newest first')
   expect(has(r, 'href="https://news.example.org/hall"'), 'no link to the original')
   const used = await O.get(`${rproj}/stories?used=used`)
@@ -1913,10 +1913,12 @@ await step('Reporter: five designs and an edition are refused before their steps
 await step('Reporter: a person\'s own words pass over the steps and are kept with their name; words they did not write pass nothing', async () => {
   const bad = await rsay('do skip_step {"steps":["when"],"words":"just\\u0020make one"}')
   expect(has(bad, 'The steps were not passed over.') && has(bad, 'not in the last message a person wrote'), 'words the person did not write passed a step')
-  const ok = await rdo('skip_step', { steps: ['about', 'when', 'format', 'name', 'design'], words: 'just make one' })
+  const ok = await rdo('skip_step', { steps: ['about', 'when', 'format', 'name'], words: 'just make one' })
   expect(has(ok, 'Noted the steps you asked to pass over.'), 'the steps were not passed over')
   const brief = await O.get(`${rproj}/brief`)
   expect(has(brief, 'Before the first edition') && has(brief, 'Passed over, as Olga Owner: “just make one”'), 'the brief does not show the step passed over in the person\'s words')
+  await rdo('skip_step', { steps: ['design'], words: 'just make one' })
+  expect(!has(await O.get(`${rproj}/brief`), 'Before the first edition'), 'the brief still lists the steps when all are settled')
 })
 let rlink = ''
 await step('Reporter: an edition from a paper and its popular coverage, with the server\'s own link and source', async () => {
@@ -1927,7 +1929,7 @@ await step('Reporter: an edition from a paper and its popular coverage, with the
   const list = await O.get(`${rproj}/editions`)
   expect(has(list, 'Edition 1') && has(list, 'Night shifts and sleep') && has(list, 'Draft'), 'the editions page is wrong')
   const e = await O.get(`${rproj}/editions/1`)
-  expect(has(e, `<iframe class="edition-frame" src="${rproj}/editions/1/email"`) && has(e, 'sandbox="allow-scripts allow-popups') && has(e, 'Four stories came in') && has(e, 'Email it to me') && has(e, 'Mark as final'), 'the edition page is wrong')
+  expect(has(e, `<iframe class="edition-frame" src="${rproj}/editions/1/email"`) && has(e, 'sandbox="allow-scripts allow-popups') && has(e, 'Four stories came in') && has(e, 'Email me a copy now') && has(e, 'Mark as final'), 'the edition page is wrong')
   const mail = await O.get(`${rproj}/editions/1/email`)
   { const db = rdb(); rlink = db.prepare('SELECT url FROM stories WHERE id = ?').get(rpaper).url; db.close() }
   expect(has(mail, `href="${rlink}"`) && has(mail, 'Journal of Example Quays') && has(mail, 'Night shifts cost dock workers an hour of sleep') && has(mail, 'Dock workers on nights lose an hour of sleep') && has(mail, 'The Example Daily') && has(mail, 'Evidence:'), 'the email lacks the story\'s own link, source or coverage')
@@ -2007,10 +2009,9 @@ const designCalls = () => fake.calls.map(c => c.body).filter(b => /^You (are the
 await step('Reporter: the five designs are the Workshop\'s templates on the newest edition, side by side, with the settled name, and no model is called', async () => {
   const before = designCalls().length
   const r = await rdo('propose_designs', {})
-  expect(has(r, 'Made five designs to choose from.'), 'no step line for the designs')
-  rconcepts = [...r.html.matchAll(new RegExp(`formaction="${rproj}/designs/(\\d+)/choose"`, 'g'))].map(m => m[1])
+    rconcepts = [...r.html.matchAll(new RegExp(`formaction="${rproj}/designs/(\\d+)/choose"`, 'g'))].map(m => m[1])
   expect(rconcepts.length === 5, `${rconcepts.length} designs to choose from on the page`)
-  expect(/<section class="concepts" id="designs-\d+"/.test(r.html) && has(r, 'class="design-row"') && has(r, 'Use Lights On</button>') && r.html.lastIndexOf('class="concepts"') > r.html.lastIndexOf('Made five designs'), 'the designs are not shown last, with a button each')
+  expect(/<section class="concepts" id="designs-\d+"/.test(r.html) && has(r, 'class="design-row"') && has(r, 'Use Lights On</button>') && r.html.lastIndexOf('class="concepts"') > r.html.lastIndexOf('class="msg msg-agent"') && !has(r, 'Made five designs'), 'the designs are not shown last, with a button each')
   for (const id of rconcepts) expect(has(r, `<iframe src="${rproj}/designs/${id}/email"`) && new RegExp(`designs/${id}/email"[^>]*loading="lazy"`).test(r.html), `design ${id} has no lazy preview`)
   const names = [...r.html.matchAll(/<span class="design-name">([^<]*)<\/span>/g)].map(m => m[1])
   expect(names.join('|') === 'Picked|Line|Lights On|Catalog|Press', `the five are: ${names.join(', ')}`)
@@ -2059,7 +2060,7 @@ await step('Reporter: a logo with a script, a link or anything from outside is r
 await step('Reporter: choosing makes the design, shrinks the choice to a line and shows the draft redrawn; the name stays the newsletter\'s; the agent hears who chose which', async () => {
   await O.get(rconv)
   const r = await O.submit(`${rproj}/designs/${rconcepts[0]}/choose`, {})
-  expect(has(r, 'Edition 2 is now in the design Picked.') && has(r, 'Picked. Chosen.') && !/<section class="concepts"[^>]*><form/.test(r.html), 'the choice is not one line, or the draft was not drawn again')
+  expect(has(r, 'Edition 2 is now in the design Picked.') && has(r, 'Your design: Picked.') && !/<section class="concepts"[^>]*><form/.test(r.html), 'the choice is not one line, or the draft was not drawn again')
   expect(r.html.lastIndexOf('class="draft-frame"') > r.html.lastIndexOf('Edition 2 is now in the design') && (r.html.match(/class="draft-frame"/g) || []).length === 1, 'the draft is not shown whole, once, last')
   const brief = await O.get(`${rproj}/brief`)
   expect(has(brief, 'The Harbour Letter') && !has(brief, '>Picked<'), 'the brief lost its name or took the design\'s')
@@ -2077,7 +2078,11 @@ await step('Reporter: a design change starts from the chosen one; a new logo is 
   expect(designer.model === 'claude-opus-5-6' && designer.messages[0].content[0].text.includes('The newsletter has no logo: draw none') && designer.messages[0].content[0].text.includes('#ffc9cf'), 'the designer did not start from the chosen design, or is not on Opus 5.6')
   const after = (() => { const db = rdb(); const x = db.prepare('SELECT logo_id, concept_id FROM designs ORDER BY id DESC LIMIT 1').get(); db.close(); return x })()
   expect(after.logo_id === null && after.concept_id === before.concept_id, 'the change lost the design it started from')
-  expect(has(await O.get(`${rproj}/editions/2/email`), 'Designed by the stand-in'), 'the draft was not redrawn')
+  const drawn = await O.get(`${rproj}/editions/2/email`)
+  expect(has(drawn, 'Designed by the stand-in'), 'the draft was not redrawn')
+  // Dec 21: a softer colour in the header took the drawing away, and the assistant said the rest had stayed
+  const lost = await rdo('change_design', { brief: 'A softer header colour, and forget the drawing.' })
+  expect(has(lost, 'The design was not changed.') && lost.html.includes('left out the picture at the top') && (await O.get(`${rproj}/editions/2/email`)).html.replace(/nonce="[^"]*"/g, '') === drawn.html.replace(/nonce="[^"]*"/g, ''), 'a change nobody asked for took the picture at the top away')
   // the picture at the top, from the drawing there is; then again, from the one just made
   await rdo('change_design', { brief: 'Put two rowing boats in the picture at the top.', new_art: true })
   const top = () => { const db = rdb(); const x = db.prepare('SELECT d.logo_id, d.pictures FROM designs d ORDER BY d.id DESC LIMIT 1').get(); db.close(); return x }
@@ -2122,7 +2127,7 @@ await step('Reporter: an outsider gets 404 everywhere; each type\'s own parts an
   await O.get(proj)
   expect((await O.post(`${proj}/searches/1/approve`, {})).status === 404, 'a Reporter route answered on a Researcher project')
   const s = await O.get(`${rproj}/settings`)
-  expect(has(s, 'Claude for this project') && !has(s, 'Which model does each step') && has(s, 'the brief, the searches'), 'the Reporter settings page is wrong')
+  expect(has(s, 'Claude for this project') && !has(s, 'Which model does each step') && has(s, 'the brief, the sources'), 'the Reporter settings page is wrong')
 })
 
 // ---- Reporter: the steps before the first edition, and the schedule (lib/reporter/steps.mjs, schedule.mjs). The
@@ -2147,7 +2152,7 @@ await step('Reporter steps: Bart\'s first message leads to the brief, a proposed
   { const d = mainDb(); fpid = d.prepare("SELECT public_id FROM projects WHERE slug = 'ai-and-flourishing'").get().public_id; d.close() }
   const first = await O.submit(`${fproj}/send`, { text: BART_FIRST })
   fconv = first.at.replace('#end', '')
-  expect(has(first, 'Every day at 7:00 AM, in your time zone') && has(first, 'data-tz') && has(first, 'PubMed: AI and cognition') && has(first, 'OpenAlex: human control of AI'), 'no proposed schedule or sources after the first message')
+  expect(has(first, 'Every day at 7:00 AM<span data-tz-name>, in your time zone</span>') && has(first, 'Each edition is emailed to you at owner@example.org.') && has(first, 'data-tz') && has(first, 'PubMed: AI and cognition') && has(first, 'OpenAlex: human control of AI'), 'no proposed schedule or sources after the first message')
   expect(!has(first, 'Wrote edition') && !has(first, 'designs to choose from'), 'it went ahead to an edition or designs')
   const e = await O.get(`${fproj}/editions`)
   expect(has(e, 'No editions yet') && has(e, 'Editions come only when you ask for one'), 'the editions page is wrong')
@@ -2188,7 +2193,7 @@ await step('Reporter steps: the test runs, its count reaches the person and show
   for (let i = 0; i < 100; i++) { page = await O.open(fconv); if (has(page, 'The search ended.')) break; await pause(100) }
   expect(has(page, 'The search ended.') && /\d+ stories/.test(page.html.slice(page.html.lastIndexOf('The search ended.'))), 'the test\'s count did not reach the person')
   const b = await O.get(`${fproj}/brief`)
-  expect(has(b, '4 stories from 1 to 7 December'), `the brief page: ${(b.html.match(/A test of how many[\s\S]{0,200}/) || [''])[0]}`)
+  expect(has(b, '4 stories from December 1 to 7'), `the brief page: ${(b.html.match(/A test of how many[\s\S]{0,200}/) || [''])[0]}`)
 })
 await step('Reporter steps: the format is proposed and approved into the brief; the name; the design passed over in the person\'s words; then the line says when the first comes', async () => {
   await fdo('propose_format', { mix: 'Three to five stories: one featured with a long summary, the rest as short links.', writing: 'Each summary four sentences at most, warm and plain.' })
@@ -2200,11 +2205,14 @@ await step('Reporter steps: the format is proposed and approved into the brief; 
   expect(lastCall().messages.at(-1).content.some(c => /I approved the format\. Go ahead\./.test(c.text || '')), 'approving the format did not tell the agent to go on')
   await O.get(fconv)
   await fdo('save_brief', { part: 'name', text: 'The Flourishing Letter' })
+  const at = await O.get(fconv)
+  expect(has(at, '<h1>The Flourishing Letter</h1>') && has(at, 'Step 7 of 7: the design'), 'the conversation does not go by the newsletter\'s name, or does not say which step it is at')
   await fdo('skip_step', { steps: ['design'], words: 'skip the design' })
   const b = await O.get(`${fproj}/brief`)
-  expect(has(b, 'one featured with a long summary') && has(b, 'The Flourishing Letter') && has(b, 'Passed over, as Olga Owner: “skip the design”') && !has(b, 'Next, in the'), 'the brief page does not show the steps settled')
+  expect(has(b, 'one featured with a long summary') && has(b, 'The Flourishing Letter') && !has(b, 'Before the first edition'), 'the brief page still lists the steps once they are settled')
+  expect(has(await O.get(fconv), 'Next edition: Wed, Dec 2, 7:00 AM'), 'the conversation does not say when the next edition comes')
   const e = await O.get(`${fproj}/editions`)
-  expect(has(e, 'The next edition comes Wednesday 2 December at 7:00 AM Pacific Time, by email to owner@example.org.') && has(e, '>Pause<') && has(e, '>Stop<'), 'the editions page has no schedule line or controls')
+  expect(has(e, 'The next edition comes Wednesday, December 2 at 7:00 AM Pacific Time, by email to owner@example.org.') && has(e, '>Pause<') && has(e, '>Stop for good<'), 'the editions page has no schedule line or controls')
 })
 await step('Reporter schedule: at its time exactly one edition is made from the period\'s stories and one email sent; a later look sends nothing', async () => {
   const before = toMe().length
@@ -2215,7 +2223,7 @@ await step('Reporter schedule: at its time exactly one edition is made from the 
   const call = fake.calls.map(c => c.body).reverse().find(b => b.messages.at(-1)?.content?.some?.(c => /It is time for the edition of/.test(c.text || '')))
   expect(call && call.messages.at(-1).content.some(c => /between 2026-12-01 and 2026-12-02/.test(c.text || '')), 'the period did not reach the agent')
   const ed = await O.get(`${fproj}/editions/1`)
-  expect(has(ed, 'Final, marked by the schedule'), 'the sent edition is not final')
+  expect(/· Sent Dec \d+, 2026/.test(ed.html), 'the sent edition does not say it was sent')
   const conv = await O.open(fconv)
   expect(has(conv, 'Edition 1 went out by email to owner@example.org.'), 'the conversation does not say it went out')
   await pause(1500)
@@ -2244,7 +2252,7 @@ await step('Reporter schedule: paused, nothing comes; resumed, the line says the
   expect(!runOn('2026-12-04'), 'an edition came while paused')
   await O.get(`${fproj}/editions`)
   const r = await O.submit(`${fproj}/schedule/resume`, {})
-  expect(has(r, 'The next edition comes Saturday 5 December at 7:00 AM Pacific Time'), `after resuming: ${(r.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
+  expect(has(r, 'The next edition comes Saturday, December 5 at 7:00 AM Pacific Time'), `after resuming: ${(r.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
 })
 await step('Reporter schedule: started more than three hours late, the day is skipped and shown; a day with nothing new sends nothing and says why', async () => {
   const before = toMe().length
@@ -2255,12 +2263,12 @@ await step('Reporter schedule: started more than three hours late, the day is sk
   const late = await finished('2026-12-05')
   expect(late?.status === 'missed' && toMe().length === before, `late: ${JSON.stringify(late)}`)
   const e = await O.get(`${fproj}/editions`)
-  expect(has(e, 'No edition came on Saturday 5 December: it was more than three hours past its time'), 'the skipped day is not shown')
+  expect(has(e, 'No edition came on Saturday, December 5: it was more than three hours past its time'), 'the skipped day is not shown')
   setClock('2026-12-07T15:01:00.000Z')
   const empty = await finished('2026-12-07')
-  expect(empty?.status === 'empty' && toMe().length === before && /nothing new came in from 6 to 7 December/.test(empty.reason), `empty: ${JSON.stringify(empty)}`)
+  expect(empty?.status === 'empty' && toMe().length === before && /nothing new came in from December 6 to 7/.test(empty.reason), `empty: ${JSON.stringify(empty)}`)
   const e2 = await O.get(`${fproj}/editions`)
-  expect(has(e2, 'No edition came on Monday 7 December: nothing new came in from 6 to 7 December.'), 'the empty day is not shown')
+  expect(has(e2, 'No edition came on Monday, December 7: nothing new came in from December 6 to 7.'), 'the empty day is not shown')
 })
 await step('Reporter schedule: a draft people already have for the day is what goes out, as they left it, with no search and no writing', async () => {
   const before = toMe().length, calls = fake.calls.length
@@ -2608,9 +2616,9 @@ await step('the apps\' data, as the pages show it: the overview (Researcher only
   const strips = rt.items.filter(i => i.t === 'designs')
   expect(strips.length && strips.every(d => d.list.length && d.list.every(c => c.name && c.email === `${rproj}/designs/${c.id}/email` && c.choose === `${rproj}/designs/${c.id}/choose`)), 'the designs are not in the conversation')
   expect(strips.flatMap(d => d.list).filter(c => c.chosen).length === 1 && strips.flatMap(d => d.list).find(c => c.chosen).chosenBy, 'the design in force is not marked once, with who chose it')
-  expect(rt.items.filter(i => i.t === 'draft').length === 1 && rt.items.find(i => i.t === 'draft').email === `${rproj}/editions/2/email`, 'the apps do not get the newest draft, once')
+  expect(rt.items.filter(i => i.t === 'draft').length === 1 && rt.items.find(i => i.t === 'draft').email === `${rproj}/editions/2/email` && rt.items.find(i => i.t === 'draft').line === 'A draft for December 8, 2026.', 'the apps do not get the newest draft, once')
   const at = rt.items.findIndex(i => i.t === 'designs')
-  expect(rt.items.slice(0, at).some(i => i.t === 'steps' && i.steps.some(s => /five designs/.test(s.text))), 'the designs do not follow the steps that made them')
+  expect(rt.items[at - 1]?.t === 'answer' && rt.title === 'The Harbour Letter' && 'where' in rt && rt.items.filter(i => i.t === 'steps').every(i => i.line && i.line !== '0 steps'), 'the designs do not come right after the answer, or the name, the place or the work lines are missing')
 })
 
 // ---- the parts on their own, for the site's owners only (lib/parts.mjs; Luke, Dec 17)

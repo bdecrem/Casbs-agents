@@ -56,7 +56,7 @@ struct ProjectScreen: View {
   var body: some View {
     VStack(spacing: 0) {
       #if os(iOS)
-      PhoneBar(title: info?.project.name ?? app.projects.first { $0.path == path }?.name ?? "", back: { back?() }) { more }
+      PhoneBar(title: info?.project.name ?? app.projects.first { $0.path == path }?.name ?? "", at: conv?.thread?.where?.text, back: { back?() }) { more }
       #endif
       content
         // on a phone the overview covers the conversation from the right; the bar stays above it
@@ -157,7 +157,7 @@ struct ProjectScreen: View {
         HStack(spacing: 0) {
           VStack(spacing: 0) {
             #if os(macOS)
-            ConvoTop(title: conv.thread?.title ?? "New conversation", phone: phone, openHelp: { open(helpRef) })
+            ConvoTop(title: conv.thread?.title ?? (info.project.type == "reporter" ? info.project.name : "New conversation"), at: conv.thread?.where, phone: phone, open: open, openHelp: { open(helpRef) })
             #endif
             ConversationView(model: conv, project: model, open: open)
           }
@@ -214,14 +214,22 @@ struct ProjectScreen: View {
 /// is in the sidebar since Dec 18)
 struct ConvoTop: View {
   var title: String
+  /// Reporter: the step the newsletter is at, or its next edition
+  var at: ChatThread.Line? = nil
   var phone: Bool
+  var open: (WebRef) -> Void = { _ in }
   var openHelp: () -> Void
   @Environment(\.look) var look
 
   var body: some View {
     HStack(spacing: 16) {
       Text(title).font(WFont.sans(15, .semibold)).foregroundStyle(look.ink).lineLimit(1).truncationMode(.tail)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      if let at {
+        Text(at.text).font(WFont.sans(14)).foregroundStyle(look.soft).lineLimit(1).truncationMode(.tail)
+          .onTapGesture { open(WebRef(path: at.href, title: at.href.hasSuffix("/brief") ? "Brief" : "Editions")) }
+          .accessibilityAddTraits(.isLink)
+      }
+      Spacer(minLength: 0)
       IconButton(kind: .help, label: "What is this?", phone: phone, action: openHelp)
     }
     .frame(height: phone ? 48 : 56)
@@ -418,6 +426,8 @@ final class SideNav {
 /// the three dots (24 x 6) 20 from the right, a rule under it. The arrow and the dots keep 44-point targets.
 struct PhoneBar<More: View>: View {
   var title: String
+  /// Reporter: the step the newsletter is at, or its next edition, under its name
+  var at: String? = nil
   var back: () -> Void
   @ViewBuilder var more: () -> More
   @Environment(\.look) var look
@@ -431,9 +441,12 @@ struct PhoneBar<More: View>: View {
       .buttonStyle(.plain)
       .accessibilityLabel("Projects")
       .accessibilityHint("Back to the list of projects")
-      Text(title).font(WFont.sans(20, .semibold)).tracking(-0.2).foregroundStyle(look.head).lineLimit(1).truncationMode(.tail)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityAddTraits(.isHeader)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title).font(WFont.sans(at == nil ? 20 : 17, .semibold)).tracking(-0.2).foregroundStyle(look.head).lineLimit(1).truncationMode(.tail)
+          .accessibilityAddTraits(.isHeader)
+        if let at { Text(at).font(WFont.sans(13)).foregroundStyle(look.soft).lineLimit(1).truncationMode(.tail) }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
       more()
     }
     .padding(.trailing, 10)
