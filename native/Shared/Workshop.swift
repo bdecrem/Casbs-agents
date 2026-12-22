@@ -74,7 +74,18 @@ final class Workshop {
   var types: [ProjectType] { me?.types ?? [] }
   var user: Me.User? { me?.user }
 
+  /// Asks the site who this is, one question at a time. On a first launch the app asked twice at once, each answer came
+  /// with a form token and a cookie of its own, and the app could keep the token of one and the cookie of the other: the
+  /// site then refused the sign-in with the right password, every time (found Dec 21 by tools/reporter-on-mini.sh).
+  @ObservationIgnored private var asking: Task<Void, Never>?
   func load() async {
+    while let a = asking { await a.value }
+    let a = Task { await ask(); asking = nil }      // cleared inside, so whoever waited finds it gone
+    asking = a
+    await a.value
+  }
+
+  private func ask() async {
     if Demo.on { return }
     do {
       let (m, data) = try await api.getWithData("/api/me", as: Me.self)
@@ -109,7 +120,8 @@ final class Workshop {
   /// the site's own sign-in form; the session cookie it sets is the app's session from then on
   func signIn(email: String, password: String) async -> String? {
     do {
-      if me == nil || api.csrf.isEmpty { apply(try await api.get("/api/me", as: Me.self)) }
+      await load()      // a form token that goes with the cookie kept now, and no older answer still on its way
+      if case .unreachable(let why) = phase { return why }
       let (data, resp) = try await api.post("/signin", [("email", email), ("password", password), ("next", "")], json: false)
       if resp.url?.path == "/signin" || resp.statusCode >= 400 {
         let said = WorkshopAPI.firstErrorOnForm(String(data: data, encoding: .utf8) ?? "")
