@@ -21,6 +21,15 @@ When work hits one of these rules, stop and tell Bart which rule and why, and sa
 
 When a request needs something the Workshop does not have yet (for example a moderator role), say so and ask before adding it.
 
+## Web first, apps in batches
+
+Bart, Dec 22, 2026: "it gets pretty weird to keep all 3 builds in line when i'm trying to just make a small change to the web app."
+
+1. Web changes ship right away, to web only. If the apps need the change too, add one line to `NATIVE_QUEUE.md`.
+2. Touch the apps only when Bart asks, or when the installed ones would break or show something wrong. App changes go to web too, where they make sense.
+3. Site changes must keep working with the apps people already have.
+4. "Native batch" means: do the whole queue, test, and send one build each for iPhone and Mac. Suggest one when the queue reaches 10 items.
+
 ## The repo is public
 
 No secrets, keys, passwords, real people's data or database files in it. Settings come from the environment; the data folder is gitignored. Test data in checks is made up.
