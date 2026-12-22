@@ -364,6 +364,34 @@ struct NewProjectView: View {
   @State private var name = ""
   @State private var error: String?
   @State private var busy = false
+  @State private var showParts = false
+
+  /// the parts on their own, for the site's owners: the site's "Advanced project options", a line each, no box
+  var parts: [ProjectType] { app.types.filter { $0.part == true } }
+  var advanced: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Button { withAnimation(.easeOut(duration: 0.15)) { showParts.toggle() } } label: {
+        HStack(spacing: 8) { FoldMark(open: showParts, color: look.faint); Text("Advanced project options") }
+          .font(WFont.sans(14)).foregroundStyle(look.soft).padding(.vertical, 6).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      if showParts {
+        ForEach(parts) { t in
+          Button { type = t.key } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+              Circle().strokeBorder(type == t.key ? look.accent : look.faint, lineWidth: type == t.key ? 5 : 1).frame(width: 16, height: 16)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+              (Text(t.label).font(WFont.sans(14, .semibold)).foregroundStyle(look.ink) + Text("  \(t.what)").font(WFont.sans(14)).foregroundStyle(look.soft))
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 4).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(type == t.key ? .isSelected : [])
+        }
+      }
+    }
+  }
 
   var body: some View {
     ScrollView {
@@ -371,7 +399,7 @@ struct NewProjectView: View {
         TitleRow(title: "New project", help: "new", open: open) { EmptyView() }
           .padding(.bottom, -4)
         VStack(spacing: 0) {
-          ForEach(Array(app.types.enumerated()), id: \.element.id) { n, t in
+          ForEach(Array(app.types.filter { $0.part != true }.enumerated()), id: \.element.id) { n, t in
             if n > 0 { Rectangle().fill(look.rule).frame(height: 1) }
             Button { type = t.key } label: {
               HStack(alignment: .center, spacing: 18) {
@@ -395,7 +423,8 @@ struct NewProjectView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(look.rule, lineWidth: 1))
-        .padding(.bottom, 32)
+        .padding(.bottom, parts.isEmpty ? 32 : 14)
+        if !parts.isEmpty { advanced.padding(.bottom, 32) }
         VStack(alignment: .leading, spacing: 6) {
           Text("Project name").font(WFont.sans(15, .semibold)).foregroundStyle(look.ink)
           Text("A working title. You can change it later.").font(WFont.sans(14)).foregroundStyle(look.soft).padding(.bottom, 2)

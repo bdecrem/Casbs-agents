@@ -11,7 +11,10 @@ Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
   conversation with the project's assistant (the same agent loop as the site: send, the answer read as it is
   written, steps, errors), the sources table (Select all, Approve, Collect, each source's state), paper and story
   searches with Approve and Decline, a key typed in and saved, the plan card, adding files (PDF, CSV, XLSX, sent
-  in parts as the site does), Reporter's designs to choose from (a picture of each email, drawn in a web view
+  in parts as the site does, a line per file over the box while they go up), a line over the box to an older ask still
+  open, the report of a job that ends while the conversation is open (`ConversationModel.watch`), what the assistant made
+  (charts, tables, a comparison of codes, the start of a document with its charts, a spreadsheet to download), Reporter's
+  drafts live with their thumbs (`Shared/LiveEmail.swift`), Reporter's designs to choose from (a picture of each email, drawn in a web view
   nobody sees; Mac: as many 300-point columns as fit with Previous and Next; phone: one at a time), and the look
   (House, Light, Dark, Blueprint). The small drawings (type icons, up-down, plus, check, send, attach, the help icon, the
   X) are the site's own SVG paths, drawn by `Shared/Icons.swift`. "What is this?" and Close are icons (Bart, Dec 18:
@@ -42,7 +45,8 @@ Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
   pane. `SideNav` (`Shared/Project.swift`) keeps the sidebar and the project in step. The Mac has no "..." menu.
 - **The conversation's top bar and the overview** as on the site: title and the help icon (the Overview moved to the
   sidebar on the Mac and to the "..." menu on an iPhone and iPad, Dec 18). Mac and iPad: a 360-point panel on the
-  right, open or shut as it was left; an opened source or output takes its place at half the width. Phone: the
+  right, open or shut as it was left; an opened source or output takes its place at half the width. On a Mac the line
+  between them is dragged (`PaneGrip`; a double click puts the width back). Phone: the
   overview covers the conversation from the right. The overview
   has the question and the plan (each folding, with "Talk about this", the plan's steps marked), jobs, the
   conversations and "Start a new conversation". Reporter has no overview and opens its latest conversation.
@@ -126,8 +130,10 @@ Library and the help beside the conversation; needs a Researcher and a Reporter 
 `WORKSHOP_SAY` it also sends a message), approves and declines a search with the app's own code, and draws each
 screen off screen (never on the screen). Opened site pages draw blank there: a web view does not paint off screen. The pictures are in the
 app's own folder, `~/Library/Containers/cx.ola.workshop.shots/Data/tmp/shots` (this copy has its own id, so the
-installed app never remembers the made-up account). `WORKSHOP_SHOTS=-WorkshopReporterOnly` draws only Reporter's screens.
-A Workshop with newsletters waiting at each step: `node check/stage.mjs <new folder>` (port 4811).
+installed app never remembers the made-up account). `WORKSHOP_SHOTS=-WorkshopReporterOnly` draws only Reporter's screens;
+`-WorkshopConversationOnly` a Researcher's outputs, and tries the upload lines, the download, the dragged edge and the wheel
+over a draft (macOS slows a window nobody sees, so the wheel's count is sometimes 0: run it again).
+A Workshop with both kinds of project: `node check/stage.mjs <new folder>` (port 4811, or `PORT`).
 
 On the iPhone simulator (never Simulator.app; `xcrun simctl launch`), against a local Workshop only: launch with
 `-WorkshopBase http://localhost:<port> -WorkshopEmail … -WorkshopPassword …` and `-WorkshopOpen /<person>/<project>`,
@@ -155,9 +161,11 @@ is busy when it should sit still, or the opening or a blank page is on the scree
 `sheet.png` to look at. No upload without "launch check passed" on the commit being uploaded, and a look at the sheet.
 When a build changes what a phone stores (a new key, a moved default), add that state to the check's first case.
 
-When a build changes Reporter's screens, also run `tools/reporter-on-mini.sh [dir]`: it takes made-up newsletters through
-the app with a finger (approve the schedule, the sources and the format, use a design, see the draft, read the edition)
-and leaves a picture of each step to look at.
+When a build changes the conversation or Reporter's screens, also run `tools/flows-on-mini.sh [dir]` (about three minutes):
+with a finger, on two simulators at once, it takes made-up newsletters through the app (approve the schedule, the sources
+and the format, use a design, press a thumb in the draft, read the edition) and a Researcher's conversations (a job that
+reports, a plan, every kind of output, a download, the line to an open ask), and leaves a picture of each step to look at.
+The newsletters' pictures are empty boxes there: iOS 26 refuses them over plain http, and the site is https.
 
 **What froze builds 6 to 8** (Bart, Dec 18): from build 6 the list was rebuilt from `me.cache` in `Workshop.init`, so
 it existed from the app's very first frame, before the window was on the screen. A project opened from a list made

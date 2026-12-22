@@ -6,6 +6,9 @@ import SwiftUI
 /// screens and its real calls (sends a message and waits for the answer), and draws each screen into a PNG. The
 /// windows are made off screen and never shown, and the app never becomes active, so this can run while someone works
 /// at the Mac (the same way as Ola's apps, apps/activist-ai/apple/Mac/Snapshot.swift).
+/// a window off screen that takes the mouse's events as the one in front does
+private final class KeyWindow: NSWindow { override var isKeyWindow: Bool { true }; override var canBecomeKey: Bool { true } }
+
 @MainActor
 enum Snapshot {
   static var outputDirectory: URL? {
@@ -38,6 +41,7 @@ enum Snapshot {
       if let e = await app.signIn(email: env["WORKSHOP_EMAIL"] ?? "", password: env["WORKSHOP_PASSWORD"] ?? "") { print("sign-in: \(e)"); exit(1) }
       print("signed in as \(app.user?.name ?? "?"), \(app.projects.count) projects")
       if CommandLine.arguments.contains("-WorkshopReporterOnly") { await reporter(app, dir); print("done: \(dir.path)"); exit(0) }
+      if CommandLine.arguments.contains("-WorkshopConversationOnly") { await conversation(app, dir); print("done: \(dir.path)"); exit(0) }
       for look in Look.names.map(\.0) {
         app.look = .named(look)
         shot(MacRoot(), app, "home-\(look)", dir)
@@ -107,6 +111,133 @@ enum Snapshot {
     RunLoop.main.run()
   }
 
+  /// What check/stage.mjs has for a conversation (alone with -WorkshopConversationOnly): every kind of output, the line to
+  /// an older ask, files on their way, a file saved, the draft with its thumbs, the edge of the page beside it dragged,
+  /// the single parts of a new project
+  static func conversation(_ app: Workshop, _ dir: URL) async {
+    app.look = .night
+    let open = { (path: String) async -> (ProjectModel, ConversationModel)? in
+      guard let p = app.projects.first(where: { $0.path.hasSuffix(path) }) else { print("no project \(path)"); return nil }
+      let m = ProjectModel(path: p.path); await m.load()
+      let c = ConversationModel(project: p.path, cid: m.info?.conversations.first?.id); await c.load()
+      return (m, c)
+    }
+    if let (p, c) = await open("/harbour-wages") {
+      let items = c.thread?.items ?? []
+      print("asks: \(c.thread?.asks?.text ?? "none"); items this app cannot draw: \(items.filter { $0 == .unknown }.count)")
+      c.uploads = [.init(line: "wages-1891.pdf: 4.2 of 4.2 MB"), .init(line: "wages-1902.pdf: 1.6 of 12 MB"), .init(line: "notes.csv: waiting")]
+      shot(ProjectScreen(path: p.path, overview: false, loaded: p, conversation: c), app, "conversation-end", dir, size: CGSize(width: 1180, height: 1000), wait: 20)
+      c.uploads = []
+      let made = items.compactMap { i -> Made? in if case .made(let m) = i { return m }; return nil }
+      shot(VStack(alignment: .leading, spacing: 24) { ForEach(made, id: \.self) { MadeView(made: $0, open: { _ in }) } }.frame(width: 680).padding(24), app, "conversation-outputs", dir, size: CGSize(width: 728, height: 1900), wait: 20)
+      if let m = made.first(where: { $0.comparison != nil }) {
+        shot(MadeView(made: m, open: { _ in }).frame(width: 400).padding(24), app, "conversation-comparison-narrow", dir, size: CGSize(width: 448, height: 1000), wait: 10)
+      }
+      if let at = made.first(where: { $0.download != nil })?.download {
+        do {
+          let f = try await WorkshopAPI.shared.download(at)
+          print("saved \(f.lastPathComponent), \((try? Data(contentsOf: f).count) ?? 0) bytes, in \(f.deletingLastPathComponent().lastPathComponent)")
+          try? FileManager.default.removeItem(at: f)
+        } catch { print("not saved: \(error.localizedDescription)") }
+      }
+      // two files added by the app's own code, and every line it shows on the way
+      let files = [("pay-a.csv", 1_900_000), ("pay-b.csv", 40)].map { name, size -> URL in
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try? Data(("year,pay\n" + String(repeating: "1891,21\n", count: size / 8)).utf8).write(to: u)
+        return u
+      }
+      let adding = Task { await c.upload(files) }
+      var seen: [String] = []
+      while !adding.isCancelled {
+        let now = c.uploads.map(\.line).joined(separator: " | ")
+        if now != seen.last ?? "" { seen.append(now) }
+        if now.isEmpty, seen.count > 1 { break }
+        if c.uploads.contains(where: \.failed) { break }
+        try? await Task.sleep(for: .milliseconds(2))
+      }
+      await adding.value
+      print("adding files:\n  " + seen.joined(separator: "\n  "))
+      files.forEach { try? FileManager.default.removeItem(at: $0) }
+      await drag(app, p, c)
+    }
+    if let (_, c) = await open("/draft-ready"), case .draft(let d)? = c.thread?.items.last(where: { if case .draft = $0 { return true }; return false }) { await draft(d, dir) } else { print("no draft") }
+    if let (_, c) = await open("/schedule-and-sources-waiting") {
+      let lists = (c.thread?.items ?? []).compactMap { i -> [Proposal]? in if case .proposals(let l, _) = i { return l }; return nil }.flatMap { $0 }
+      print("exact: \(lists.compactMap(\.query).joined(separator: " | "))")
+    }
+    shot(NewProjectView(started: { _ in }), app, "conversation-new", dir, size: CGSize(width: 900, height: 900))
+  }
+
+  /// the draft drawn live, off screen: a picture, and the wheel, which must know when it is at the top or the end
+  static func draft(_ d: Draft, _ dir: URL) async {
+    await WebStore.sync()
+    let keeper = LiveEmailKeeper(), size = CGSize(width: 680, height: 560)
+    let v = EmailWebView(frame: CGRect(origin: .zero, size: size), configuration: keeper.config())
+    let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = v
+    window.orderBack(nil) // in the window list, still off every screen: WebKit scrolls nothing in a window that is not
+    #if DEBUG
+    // WebKit scrolls nothing it takes for hidden, and a window off every screen is hidden to it
+    let look = Selector(("_setWindowOcclusionDetectionEnabled:"))
+    if v.responds(to: look) { v.perform(look, with: nil) }
+    #endif
+    keeper.make(v, "\(d.email)?v=\(d.version)")
+    try? await Task.sleep(for: .seconds(3))
+    let picture = { (name: String) async in
+      if let i = try? await v.takeSnapshot(configuration: nil), let t = i.tiffRepresentation { try? NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png")) }
+    }
+    await picture("draft-top")
+    print("draft: at its top \(v.atTop), at its end \(v.atEnd)")
+    // one turn of the wheel at a time, until the newsletter says it has moved: how many it took is the machine's doing
+    let wheel = { (y: Int32, there: () -> Bool) async -> Int in
+      for n in 1...100 {
+        if let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: y, wheel2: 0, wheel3: 0), let n = NSEvent(cgEvent: e) { v.scrollWheel(with: n) }
+        try? await Task.sleep(for: .milliseconds(80))
+        if there() { return n }
+      }
+      return 0
+    }
+    let left = await wheel(-20) { !v.atTop }
+    await picture("draft-scrolled")
+    let end = await wheel(-300) { v.atEnd }
+    let back = await wheel(300) { v.atTop }
+    print("  turns of the wheel (0: never) until it left its top \(left), reached its end \(end), came back to its top \(back)")
+    window.contentView = nil; window.close()
+  }
+
+  /// the edge between the conversation and the page beside it, dragged 120 points to the left with the mouse's events
+  static func drag(_ app: Workshop, _ p: ProjectModel, _ c: ConversationModel) async {
+    let kept = { UserDefaults.standard.double(forKey: "paneWidth") }
+    UserDefaults.standard.removeObject(forKey: "paneWidth")
+    let size = CGSize(width: 1100, height: 700)
+    let root = ProjectScreen(path: p.path, overview: false, pane: WebRef(path: "\(p.path)/library", title: "Library"), loaded: p, conversation: c)
+      .environment(app).environment(\.look, app.look)
+    let window = KeyWindow(contentRect: NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: root)
+    window.orderBack(nil)
+    let run = { (s: Double) async in _ = try? await Task.sleep(for: .seconds(s)) }
+    await run(1)
+    let send = { (type: NSEvent.EventType, x: CGFloat) async in
+      if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 300), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(e) }
+      await run(0.05)
+    }
+    let edge = (size.width - 1) / 2
+let under = [-4, 0, 4].map { d in window.contentView?.hitTest(NSPoint(x: edge + CGFloat(d), y: 300)).map { String(describing: Swift.type(of: $0)) } ?? "nothing" }
+    print("under the edge, 4 to its left, on it, 4 to its right: \(under.map { String($0.prefix(24)) }.joined(separator: ", "))")
+    await send(.leftMouseDown, edge)
+    for k in 1...6 { await send(.leftMouseDragged, edge - CGFloat(k) * 20) }
+    await send(.leftMouseUp, edge - 120)
+    await run(0.3)
+    print("the edge: \(Int(edge)) wide, dragged 120 to the left: \(Int(kept()))")
+    if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: edge - 120, y: 300), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 2, pressure: 1) { window.sendEvent(e) }
+    await run(0.3)
+    print("  a double click puts it back: \(Int(kept()))")
+    UserDefaults.standard.removeObject(forKey: "paneWidth")
+    window.close()
+  }
+
   /// Reporter's conversation, its designs and its sources (alone with -WorkshopReporterOnly)
   static func reporter(_ app: Workshop, _ dir: URL) async {
     // Reporter: the designs where they were made, the searches to approve, then Approve and Decline from the app
@@ -119,7 +250,7 @@ enum Snapshot {
     var designs: [Design] = []
     var searches: [Proposal] = []
     for i in rc.thread?.items ?? [] {
-      if case .designs(_, let list, _, _) = i { designs += list }
+      if case .designs(_, let list, _, _, _) = i { designs += list }
       if case .proposals(let list, _) = i { searches += list }
     }
     print("reporter: \(designs.count) designs (in force: \(designs.first { $0.chosen }?.name ?? "none")), \(searches.count) searches")

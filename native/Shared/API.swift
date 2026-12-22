@@ -64,6 +64,17 @@ final class WorkshopAPI: @unchecked Sendable {
     return (try JSONDecoder().decode(T.self, from: data), data)
   }
 
+  /// a file of the site's (a spreadsheet), saved under the name the site gives it
+  func download(_ path: String) async throws -> URL {
+    if Demo.on { throw Failure.offline("made-up data") }
+    let (data, resp) = try await send(URLRequest(url: url(path)))
+    if resp.url?.path == "/signin" { throw Failure.signedOut }
+    try check(resp, data)
+    let to = SavedFile.place(resp.suggestedFilename ?? "download")
+    try data.write(to: to)
+    return to
+  }
+
   /// POST one of the site's forms. `json` asks for the site's JSON answer ({ url }) where it gives one.
   @discardableResult
   func post(_ path: String, _ fields: [(String, String)], json: Bool = true) async throws -> (Data, HTTPURLResponse) {

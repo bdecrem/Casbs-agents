@@ -1,27 +1,37 @@
 #!/bin/bash
-# Takes newsletters through the iPhone app with a finger (UITests/Reporter.swift): a Workshop with made-up newsletters at
-# each step (check/stage.mjs) runs on this computer, the app and the test on the Mac mini, as in tools/taps-on-mini.sh.
-#   tools/reporter-on-mini.sh [dir]     pictures and reporter.log go to dir/reporter: look at them
-# Run it before an upload that changed Reporter's screens, after tools/launch-check.sh.
+# Takes made-up projects through the iPhone app with a finger: newsletters at each step (UITests/Reporter.swift) and a
+# Researcher's conversations (UITests/Conversation.swift). A Workshop with them (check/stage.mjs) runs on this computer;
+# the app and the two tests, each on a simulator of its own at the same time, on the Mac mini, as in tools/taps-on-mini.sh.
+#   tools/flows-on-mini.sh [dir]     pictures and logs go to dir/flows: look at them
+#   ONLY=Reporter/testDraft tools/flows-on-mini.sh [dir]     one of them
+# Run it before an upload that changed the conversation or Reporter's screens, after tools/launch-check.sh.
 set -uo pipefail
-W="$(cd "$(dirname "$0")/.." && pwd)"; OUT="${1:-$(mktemp -d "${TMPDIR:-/tmp}/workshop-reporter.XXXXXX")}/reporter"; MINI=${MINI:-admin@100.95.51.98}; PORT=${PORT:-4811}
-rm -rf "$OUT"; mkdir -p "$OUT"; DATA="$(mktemp -d "${TMPDIR:-/tmp}/workshop-stage.XXXXXX")"
+W="$(cd "$(dirname "$0")/.." && pwd)"; OUT="${1:-$(mktemp -d "${TMPDIR:-/tmp}/workshop-flows.XXXXXX")}/flows"; MINI=${MINI:-admin@100.95.51.98}; PORT=${PORT:-4811}
+rm -rf "$OUT"; mkdir -p "$OUT"
 lsof -tiTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1 && { echo "FAILED: port $PORT is taken"; exit 1; }
+DATA="$(mktemp -d "${TMPDIR:-/tmp}/workshop-stage.XXXXXX")"
 PORT=$PORT node --no-warnings "$W/../check/stage.mjs" "$DATA/data" > "$OUT/stage.log" 2>&1 & STAGE=$!
 trap 'kill $STAGE 2>/dev/null; rm -rf "$DATA"' EXIT
+(cd "$W" && xcodegen generate -q && rsync -a --delete --exclude brand --exclude 'out-*.xcarchive' ./ "$MINI:workshop-ship/")
 for i in $(seq 1 60); do grep -q READY "$OUT/stage.log" && break; kill -0 $STAGE 2>/dev/null || break; sleep 1; done
 grep -q READY "$OUT/stage.log" || { echo "FAILED: the made-up Workshop did not start"; cat "$OUT/stage.log"; exit 1; }
-cd "$W" && xcodegen generate -q && rsync -a --delete --exclude brand --exclude 'out-*.xcarchive' ./ "$MINI:workshop-ship/"
-ssh -R $PORT:localhost:$PORT "$MINI" "PORT=$PORT bash -s" <<'REMOTE'
+ssh -R $PORT:localhost:$PORT "$MINI" "PORT=$PORT ONLY='${ONLY:-Reporter Conversation}' bash -s" <<'REMOTE'
 set -uo pipefail
-cd ~/workshop-ship; O=~/workshop-reporter-out; rm -rf $O; mkdir -p $O
+cd ~/workshop-ship; O=~/workshop-flows-out; rm -rf $O; mkdir -p $O; ALL=""
+trap 'for u in $ALL; do xcrun simctl shutdown $u 2>/dev/null; xcrun simctl delete $u; done' EXIT
 xcodebuild -project Workshop.xcodeproj -scheme WorkshopPhone -configuration Release -derivedDataPath ~/workshop-sim-dd -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|BUILD' | sort -u &
-U=$(xcrun simctl create workshop-reporter "iPhone 17" 2>/dev/null); trap "xcrun simctl shutdown $U 2>/dev/null; xcrun simctl delete $U" EXIT
-xcrun simctl boot $U; xcrun simctl bootstatus $U >/dev/null 2>&1; wait
-xcrun simctl install $U ~/workshop-sim-dd/Build/Products/Release-iphonesimulator/Workshop.app; sleep 10
-TEST_RUNNER_WORKSHOP_EMAIL=owner@example.org TEST_RUNNER_WORKSHOP_PASSWORD=made-up-pass-4811 TEST_RUNNER_WORKSHOP_BASE=http://localhost:$PORT TEST_RUNNER_WORKSHOP_OUT=$O \
-  xcodebuild test -project Workshop.xcodeproj -scheme WorkshopTaps -only-testing:WorkshopTaps/Reporter -destination "platform=iOS Simulator,id=$U" -derivedDataPath ~/workshop-taps-dd > $O/reporter.log 2>&1
-grep -E "XCTAssert|error:|TEST (SUCCEEDED|FAILED)" $O/reporter.log | cut -c1-260 | sort -u | head -20
+xcodebuild build-for-testing -project Workshop.xcodeproj -scheme WorkshopTaps -derivedDataPath ~/workshop-taps-dd -destination 'generic/platform=iOS Simulator' 2>&1 | grep -E 'error:|BUILD' | sort -u &
+for t in $ONLY; do U=$(xcrun simctl create workshop-${t%%/*} "iPhone 17" 2>/dev/null); ALL="$ALL $U"; xcrun simctl boot $U; done
+for u in $ALL; do xcrun simctl bootstatus $u >/dev/null 2>&1; done; wait
+RUN=$(ls ~/workshop-taps-dd/Build/Products/*.xctestrun | head -1)
+one() {
+  xcrun simctl install $2 ~/workshop-sim-dd/Build/Products/Release-iphonesimulator/Workshop.app; sleep 8
+  TEST_RUNNER_WORKSHOP_EMAIL=owner@example.org TEST_RUNNER_WORKSHOP_PASSWORD=made-up-pass-4811 TEST_RUNNER_WORKSHOP_BASE=http://localhost:$PORT TEST_RUNNER_WORKSHOP_OUT=$O \
+    xcodebuild test-without-building -xctestrun "$RUN" -only-testing:WorkshopTaps/$1 -destination "platform=iOS Simulator,id=$2" > $O/${1%%/*}.log 2>&1
+  grep -E "XCTAssert|error:|TEST EXECUTE|button was at" $O/${1%%/*}.log | cut -c1-260 | sort -u | head -20
+}
+set -- $ALL; for t in $ONLY; do one $t $1 & shift; done; wait
 REMOTE
-rsync -a "$MINI:workshop-reporter-out/" "$OUT/"
-grep -q "TEST SUCCEEDED" "$OUT/reporter.log" && echo "reporter passed: look at $OUT" || { echo "FAILED: the newsletter flow (see $OUT)"; exit 1; }
+rsync -a "$MINI:workshop-flows-out/" "$OUT/"
+bad=0; for t in ${ONLY:-Reporter Conversation}; do t=${t%%/*}; grep -q "TEST EXECUTE SUCCEEDED" "$OUT/$t.log" || { echo "FAILED: $t (see $OUT/$t.log)"; bad=1; }; done
+[ $bad = 0 ] && echo "both flows passed: look at $OUT"; exit $bad

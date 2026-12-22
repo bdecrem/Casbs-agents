@@ -83,6 +83,8 @@ struct DesignsView: View {
   var list: [Design]
   var current: Bool
   var pick: String
+  /// what they are shown with, when it is not the person's own edition
+  var note = ""
   var choose: (Design) -> Void
   var open: (WebRef) -> Void
   @Environment(\.look) var look
@@ -140,6 +142,7 @@ struct DesignsView: View {
         if d.chosen { Text("This is the design now.").font(WFont.sans(15, .semibold)).foregroundStyle(look.ink) }
         else { Button("Use \(d.name)") { choose(d) }.buttonStyle(WButton(small: true)) }
       }
+      if list.count > 1, !note.isEmpty { Text(note).font(WFont.sans(15)).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true) }
     }
   }
 
@@ -172,7 +175,8 @@ struct EmailShot: View {
   }
 }
 
-/// the newest draft, where it was written; asked for changes, the next one takes its place
+/// the newest draft, where it was written, with its thumbs working (LiveEmail.swift); asked for changes, the next one
+/// takes its place
 struct DraftView: View {
   var draft: Draft
   var open: (WebRef) -> Void
@@ -180,7 +184,11 @@ struct DraftView: View {
   var body: some View {
     let go = { open(WebRef(path: draft.path, title: "Edition \(draft.n)")) }
     VStack(alignment: .leading, spacing: 12) {
-      EmailShot(path: "\(draft.email)?v=\(draft.version)", label: "Edition \(draft.n)", open: go)
+      // the site's .draft-frame: 62% of the height, 420 at least
+      LiveEmail(path: "\(draft.email)?v=\(draft.version)", label: "Edition \(draft.n)")
+        .id("\(draft.n) \(draft.version)")
+        .containerRelativeFrame(.vertical) { h, _ in max(420, h * 0.62) }
+        .clipShape(RoundedRectangle(cornerRadius: 12))
       if let line = draft.line { Text(line).font(WFont.sans(Size.small)).foregroundStyle(look.soft).fixedSize(horizontal: false, vertical: true) }
       Button("Read edition \(draft.n)", action: go).buttonStyle(WButton(quiet: true, small: true))
     }

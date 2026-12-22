@@ -51,9 +51,12 @@ struct ConversationView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         // the box to write in floats over the end of the conversation, as in the mockup
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .safeAreaInset(edge: .bottom, spacing: 0) { dock(reader) }
         .onChange(of: model.thread?.items.count) { withAnimation { reader.scrollTo("end", anchor: .bottom) } }
         .onChange(of: model.live) { reader.scrollTo("end", anchor: .bottom) }
+        // an answer that ends may have proposed a plan, named the project or started a job
+        .onChange(of: model.answering) { if !model.answering { Task { await project.load() } } }
+        .onChange(of: planWaiting) { if planWaiting { withAnimation { reader.scrollTo("end", anchor: .bottom) } } }
         .onAppear { reader.scrollTo("end", anchor: .bottom) }
         .onChange(of: model.thread?.items.count) {
           // pictures in the simulator, against a local Workshop only: -WorkshopAt designs scrolls to the designs
@@ -138,10 +141,15 @@ struct ConversationView: View {
       ProposalsView(list: list, bar: bar, model: model, open: open)
     case .made(let made):
       MadeView(made: made, open: open)
-    case .designs(_, let list, let current, let pick):
-      DesignsView(list: list, current: current, pick: pick, choose: { d in Task { await model.choose(d) } }, open: open).id("designs")
+    case .designs(_, let list, let current, let pick, let note):
+      DesignsView(list: list, current: current, pick: pick, note: note, choose: { d in Task { await model.choose(d) } }, open: open).id("designs")
     case .draft(let d):
       DraftView(draft: d, open: open)
+    case .unknown:
+      if let at = model.thread?.path {
+        Link(destination: WorkshopAPI.shared.url(at)) { Text("Open this on the website").underline() }
+          .font(WFont.sans(Size.body)).foregroundStyle(look.accent)
+      }
     }
   }
 
@@ -157,16 +165,22 @@ struct ConversationView: View {
     return .systemAction
   }
 
+  @ViewBuilder var planButtons: some View {
+    Button(model.thread?.waiting == true || model.thread?.connected == false ? "Approve plan" : "Approve and start") { Task { await model.signPlan(); await project.load() } }
+      .buttonStyle(WButton(small: true))
+    Button("Ask for a change") { model.say(say["change"] ?? "Please change the plan:") }
+      .buttonStyle(.plain).font(WFont.sans(Size.body)).foregroundStyle(look.accent).underline()
+  }
+
   // ---- the plan waiting for approval, whole, with its button (the site's .plan-card: raised, a rule, 12 round)
   func planCard(_ plan: String) -> some View {
     VStack(alignment: .leading, spacing: 16) {
       Text("Proposed plan").font(WFont.sans(17, .semibold)).foregroundStyle(look.ink)
       MarkdownView(text: plan, size: Size.body)
-      HStack(spacing: 20) {
-        Button(model.thread?.waiting == true || model.thread?.connected == false ? "Approve plan" : "Approve and start") { Task { await model.signPlan(); await project.load() } }
-          .buttonStyle(WButton(small: true))
-        Button("Ask for a change") { model.say(say["change"] ?? "Please change the plan:") }
-          .buttonStyle(.plain).font(WFont.sans(Size.body)).foregroundStyle(look.accent).underline()
+      // side by side, or one under the other where they do not fit on a line each (a small phone, large text)
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 20) { planButtons }.fixedSize()
+        VStack(alignment: .leading, spacing: 14) { planButtons }
       }
       .padding(.top, 8)
     }
@@ -213,6 +227,36 @@ struct ConversationView: View {
   // the pane's colour with the stronger rule inside its edge, 14 from the sides and 30 above the screen's edge; the words
   // 20 in and 18 down at 18 points, "Write to me" in the faint colour; the send button a 42 circle 12 from the corner,
   // raised and quiet until there is something to send, then the accent. Adding files is the same circle at the left.
+  // Over it: files on their way, and an ask further up that still waits for an answer (the site's .waiting), which goes to it.
+  func dock(_ reader: ScrollViewProxy) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Group {
+        if let asks = model.thread?.asks, model.live == nil {
+          Button { withAnimation { reader.scrollTo(place(of: asks.id), anchor: .top) } } label: {
+            Text(asks.text).font(WFont.sans(14, .medium)).foregroundStyle(look.accent).multilineTextAlignment(.leading)
+              .padding(.horizontal, 14).padding(.vertical, 9).modifier(OverText())
+          }
+          .buttonStyle(.plain)
+        }
+        if !model.uploads.isEmpty {
+          VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(model.uploads.enumerated()), id: \.offset) { _, u in
+              Text(u.line).foregroundStyle(u.failed ? look.error : look.soft).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            }
+          }
+          .font(WFont.sans(14)).padding(.horizontal, 14).padding(.vertical, 10).modifier(OverText())
+        }
+      }
+      .padding(.horizontal, 14)
+      composer
+    }
+    .frame(maxWidth: 720).frame(maxWidth: .infinity)
+  }
+  /// the turn a proposal stands in, as the rows are numbered
+  func place(of id: Int) -> Int {
+    (model.thread?.items ?? []).firstIndex { if case .proposals(let list, _) = $0 { return list.contains { $0.id == id } }; return false } ?? 0
+  }
+
   var blank: Bool { model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   var composer: some View {
     Group {
@@ -290,6 +334,16 @@ struct ConversationView: View {
   }
 }
 
+/// what floats over the conversation's words above the box to write in: solid, with the box's stronger rule
+private struct OverText: ViewModifier {
+  @Environment(\.look) var look
+  func body(content: Content) -> some View {
+    content.background(look.solid, in: RoundedRectangle(cornerRadius: 12))
+      .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(look.strongRule, lineWidth: 1))
+      .contentShape(Rectangle())
+  }
+}
+
 /// the steps the assistant took: one is shown as it is, many are one line in words that opens (lib/work-line.mjs). What
 /// links somewhere always shows, but in Reporter, where all of it folds (`whole`)
 struct StepsView: View {
@@ -351,6 +405,8 @@ struct ProposalsView: View {
   @Environment(\.look) var look
   @State private var picked: Set<Int> = []
   @State private var opened = false
+  /// the sources whose exact search or address is shown
+  @State private var exact: Set<Int> = []
   // decided, and nothing left to collect: one line that opens (the site's foldTable)
   var folded: Bool { !sources.isEmpty && bar.ready == 0 && (waiting.isEmpty || waiting.count < sources.count) }
   var line: String { "\(bar.count ?? "\(sources.count) sources"). \(sources.contains { $0.status == "approved" } ? "Approved" : "Declined")." }
@@ -476,6 +532,15 @@ struct ProposalsView: View {
       }
       let about = p.kindWords ?? p.about
       if !about.isEmpty { Text(about).font(WFont.sans(13)).foregroundStyle(look.soft) }
+      if let q = p.query, !q.isEmpty {
+        let on = exact.contains(p.id)
+        Button { if on { exact.remove(p.id) } else { exact.insert(p.id) } } label: {
+          HStack(spacing: 6) { FoldMark(open: on, color: look.faint); Text(q.hasPrefix("http") ? "Address" : "Exact search") }
+            .font(WFont.sans(13)).foregroundStyle(look.soft).padding(.vertical, 5).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        if on { Text(q).font(WFont.sans(13)).foregroundStyle(look.soft).textSelection(.enabled) }
+      }
       if p.replaces != nil { Text("Takes the place of an earlier one once approved.").font(WFont.sans(13)).foregroundStyle(look.soft) }
     }
     .fixedSize(horizontal: false, vertical: true)

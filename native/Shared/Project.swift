@@ -31,6 +31,11 @@ struct ProjectScreen: View {
   @AppStorage("overviewOpen") private var overviewKept = false
   @State private var overviewHere: Bool?
   @State private var sub = ""
+  /// the width of the conversation and what is beside it, together
+  @State private var room: CGFloat = 0
+  // how wide a Mac's page beside the conversation and its overview were dragged; 0: never, or put back
+  @AppStorage("paneWidth") private var paneWidth = 0.0
+  @AppStorage("overviewWidth") private var overviewWidth = 0.0
 
   /// `overview` and `pane` set where the screen starts (the snapshots); otherwise the overview is as it was left
   init(path: String, back: (() -> Void)? = nil, push: ((WebRef) -> Void)? = nil, nav: SideNav? = nil,
@@ -56,7 +61,7 @@ struct ProjectScreen: View {
   var body: some View {
     VStack(spacing: 0) {
       #if os(iOS)
-      PhoneBar(title: info?.project.name ?? app.projects.first { $0.path == path }?.name ?? "", at: conv?.thread?.where?.text, back: { back?() }) { more }
+      PhoneBar(title: info?.project.name ?? app.projects.first { $0.path == path }?.name ?? "", at: conv?.thread?.where, open: open, back: { back?() }) { more }
       #endif
       content
         // on a phone the overview covers the conversation from the right; the bar stays above it
@@ -164,6 +169,7 @@ struct ProjectScreen: View {
           .frame(minWidth: 320, maxWidth: .infinity)
           if !phone { side }
         }
+        .background(GeometryReader { g in Color.clear.onAppear { room = g.size.width }.onChange(of: g.size.width) { room = g.size.width } })
       } else if !info.project.conversation {
         VStack(spacing: 0) {
           #if os(macOS)
@@ -181,15 +187,27 @@ struct ProjectScreen: View {
     } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
   }
 
-  /// beside the conversation: an opened page takes half the width; otherwise the overview, 360 wide, when open
+  /// beside the conversation: an opened page takes half the width; otherwise the overview, 360 wide, when open. On a Mac
+  /// the line between them is dragged, as on the site
   @ViewBuilder var side: some View {
     if let pane {
-      Rectangle().fill(look.rule).frame(width: 1)
-      PaneView(ref: pane, close: { self.pane = nil }).frame(minWidth: 360, maxWidth: .infinity)
+      let kept: CGFloat? = paneWidth > 0 ? fit(paneWidth) : nil
+      edge($paneWidth, now: kept ?? (room - 1) / 2)
+      PaneView(ref: pane, close: { self.pane = nil }).frame(minWidth: kept ?? 360, maxWidth: kept ?? .infinity)
     } else if overviewOpen {
-      Rectangle().fill(look.rule).frame(width: 1)
-      overviewPanel.frame(width: 360)
+      let w: CGFloat = overviewWidth > 0 ? fit(overviewWidth) : 360
+      edge($overviewWidth, now: w)
+      overviewPanel.frame(width: w)
     }
+  }
+  /// the site's limits (public/site.js): 300 for the pane, 440 left for the conversation
+  func fit(_ w: Double) -> CGFloat { CGFloat(max(300.0, min(w, Double(room) - 440.0))) }
+  func edge(_ kept: Binding<Double>, now: CGFloat) -> some View {
+    Rectangle().fill(look.rule).frame(width: 1)
+      #if os(macOS)
+      .overlay { PaneGrip(kept: kept, now: now, fit: fit) }
+      .zIndex(1)
+      #endif
   }
 
   var overviewPanel: some View {
@@ -226,7 +244,7 @@ struct ConvoTop: View {
       Text(title).font(WFont.sans(15, .semibold)).foregroundStyle(look.ink).lineLimit(1).truncationMode(.tail)
       if let at {
         Text(at.text).font(WFont.sans(14)).foregroundStyle(look.soft).lineLimit(1).truncationMode(.tail)
-          .onTapGesture { open(WebRef(path: at.href, title: at.href.hasSuffix("/brief") ? "Brief" : "Editions")) }
+          .onTapGesture { open(at.page) }
           .accessibilityAddTraits(.isLink)
       }
       Spacer(minLength: 0)
@@ -427,7 +445,8 @@ final class SideNav {
 struct PhoneBar<More: View>: View {
   var title: String
   /// Reporter: the step the newsletter is at, or its next edition, under its name
-  var at: String? = nil
+  var at: ChatThread.Line? = nil
+  var open: (WebRef) -> Void = { _ in }
   var back: () -> Void
   @ViewBuilder var more: () -> More
   @Environment(\.look) var look
@@ -444,7 +463,14 @@ struct PhoneBar<More: View>: View {
       VStack(alignment: .leading, spacing: 1) {
         Text(title).font(WFont.sans(at == nil ? 20 : 17, .semibold)).tracking(-0.2).foregroundStyle(look.head).lineLimit(1).truncationMode(.tail)
           .accessibilityAddTraits(.isHeader)
-        if let at { Text(at).font(WFont.sans(13)).foregroundStyle(look.soft).lineLimit(1).truncationMode(.tail) }
+        if let at {
+          Button { open(at.page) } label: {
+            Text(at.text).font(WFont.sans(13)).foregroundStyle(look.soft).lineLimit(1).truncationMode(.tail)
+              // 44 high under a finger, from the middle of the bar to its rule
+              .padding(.top, 18).padding(.bottom, 10).contentShape(Rectangle()).padding(.top, -18).padding(.bottom, -10)
+          }
+          .buttonStyle(.plain).accessibilityAddTraits(.isLink)
+        }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       more()
@@ -455,6 +481,74 @@ struct PhoneBar<More: View>: View {
   }
 }
 #else
+/// The line between the conversation and what is beside it, dragged to set the width (site.js, the grip): 9 wide under the
+/// pointer, 3 points in the accent while it is there; a double click puts the width back; VoiceOver moves it 24 at a time.
+struct PaneGrip: View {
+  @Binding var kept: Double
+  var now: CGFloat
+  var fit: (Double) -> CGFloat
+  @Environment(\.look) var look
+  @State private var lit = false
+  @State private var from: CGFloat?
+  var body: some View {
+    ZStack {
+      GripMouse(lit: { lit = $0 }, reset: { kept = 0 }) { dx in
+        guard let dx else { from = nil; return }
+        let start: CGFloat = from ?? now
+        from = start
+        kept = Double(fit(Double(start - dx)))
+      }
+      Rectangle().fill(look.accent).frame(width: 3).opacity(lit ? 1.0 : 0.0).allowsHitTesting(false)
+    }
+    .frame(width: 9).frame(maxHeight: .infinity)
+    .accessibilityElement()
+    .accessibilityLabel("Width of the pane")
+    .accessibilityAdjustableAction { d in kept = Double(fit(Double(now) + (d == .increment ? 24.0 : -24.0))) }
+  }
+}
+
+/// The grip's mouse, taken by AppKit: beside a web page, which sets its own pointer, SwiftUI's hover and drag are not sure.
+struct GripMouse: NSViewRepresentable {
+  var lit: (Bool) -> Void
+  var reset: () -> Void
+  /// how far to the right of where it was taken; nil when it is let go
+  var moved: (CGFloat?) -> Void
+
+  final class Handle: NSView {
+    var mouse: GripMouse?
+    private var start: CGFloat?
+    private var over = false
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+    override func updateTrackingAreas() {
+      super.updateTrackingAreas()
+      trackingAreas.forEach(removeTrackingArea)
+      addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+    override func mouseEntered(with event: NSEvent) { over = true; mouse?.lit(true) }
+    override func mouseExited(with event: NSEvent) { over = false; if start == nil { mouse?.lit(false) } }
+    override func mouseDown(with event: NSEvent) {
+      if event.clickCount == 2 { mouse?.reset(); return }
+      start = event.locationInWindow.x
+      mouse?.lit(true)
+    }
+    override func mouseDragged(with event: NSEvent) {
+      guard let start else { return }
+      NSCursor.resizeLeftRight.set()
+      mouse?.moved(event.locationInWindow.x - start)
+    }
+    override func mouseUp(with event: NSEvent) {
+      start = nil
+      mouse?.moved(nil)
+      mouse?.lit(over)
+    }
+  }
+  func makeNSView(context: Context) -> Handle { let v = Handle(); v.mouse = self; return v }
+  func updateNSView(_ v: Handle, context: Context) { v.mouse = self }
+}
+
 /// the bar over a project's page on a Mac: the page's name (the project's pages are in the sidebar)
 struct MacBar: View {
   var title: String

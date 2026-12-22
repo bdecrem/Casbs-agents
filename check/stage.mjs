@@ -1,13 +1,14 @@
-// A throwaway Workshop on port 4811 (or PORT) with a stand-in assistant and Reporter projects at five points of the flow.
-// (for native/tools/reporter-on-mini.sh, or to open an app or a browser on): owner@example.org / made-up-pass-4811.
+// A throwaway Workshop on port 4811 (or PORT) with a stand-in assistant, Reporter projects at five points of the
+// flow, and two Researcher projects: one with every kind of output and an older ask still open, one with a source to collect
+// (for native/tools/flows-on-mini.sh, or to open an app or a browser on): owner@example.org / made-up-pass-4811.
 //   node check/stage.mjs <new data folder>     prints READY and the projects, then stays up until it is stopped
-import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'
+import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import { DatabaseSync } from 'node:sqlite'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), DATA = process.argv[2]
 if (!DATA || fs.existsSync(DATA)) { console.error('give the path of a data folder that does not exist yet'); process.exit(2) }
 const { startFakeClaude } = await import(path.join(ROOT, 'check/fake-claude.mjs')); const { reporterSite } = await import(path.join(ROOT, 'check/reporter-site.mjs'))
 fs.mkdirSync(DATA, { recursive: true })
 const fake = await startFakeClaude()
-const site = http.createServer((q, r) => { const send = (s, t, b) => { r.writeHead(s, { 'content-type': t }); r.end(b) }; if (q.url === '/robots.txt') return send(200, 'text/plain', 'User-agent: *\n'); if (q.url.startsWith('/lookup/pubmed/') || q.url.startsWith('/reporter/')) return reporterSite(q, r, send); if (q.url.startsWith('/lookup/')) return send(200, 'application/json', '{"results":[],"message":{"items":[]}}'); send(404, 'text/plain', 'no') })
+const site = http.createServer((q, r) => { const send = (s, t, b) => { r.writeHead(s, { 'content-type': t }); r.end(b) }; if (q.url === '/robots.txt') return send(200, 'text/plain', 'User-agent: *\n'); if (q.url.startsWith('/lookup/pubmed/') || q.url.startsWith('/reporter/')) return reporterSite(q, r, send); if (q.url.startsWith('/slow/')) return setTimeout(() => send(200, 'text/html', '<title>Quay wages</title><p>Weekly pay on the quays, by season.</p>'), 9000); if (q.url.startsWith('/lookup/')) return send(200, 'application/json', '{"results":[],"message":{"items":[]}}'); send(404, 'text/plain', 'no') })
 await new Promise(r => site.listen(0, '127.0.0.1', r)); const SITE = `http://127.0.0.1:${site.address().port}`
 const mail = http.createServer(async (q, r) => { for await (const _ of q); r.writeHead(202); r.end() }); await new Promise(r => mail.listen(0, '127.0.0.1', r))
 for (const [f, t] of [['claude-token', 'fake-token'], ['sendgrid-key', 'made-up'], ['openalex-key', 'made-up']]) fs.writeFileSync(path.join(DATA, f), t + '\n', { mode: 0o600 })
@@ -16,7 +17,8 @@ const env = { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(PORT)
   CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50', CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup`, CASBS_AGENTS_BOX: 'stand-in',
   CASBS_AGENTS_MAIL_URL: `http://127.0.0.1:${mail.address().port}/v3/mail/send`, CASBS_AGENTS_SENDGRID_KEY_FILE: path.join(DATA, 'sendgrid-key'), CASBS_AGENTS_OPENALEX_KEY_FILE: path.join(DATA, 'openalex-key') }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', fs.openSync(path.join(DATA, 'server.log'), 'a'), fs.openSync(path.join(DATA, 'server.log'), 'a')] })
-process.on('SIGTERM', () => { server.kill(); process.exit(0) })
+process.on('exit', () => server.kill()) // also when a step below fails, or the port stays taken
+process.on('SIGTERM', () => process.exit(0))
 const pause = ms => new Promise(r => setTimeout(r, ms))
 for (let i = 0; i < 60; i++) { try { if ((await fetch(ORIGIN + '/health')).ok) break } catch {} await pause(200) }
 const jar = new Map(); let csrf = ''
@@ -33,8 +35,21 @@ async function project(name, first, type = 'reporter') { await go('GET', '/new')
   return { p, c, say, run, approve: async () => submit(`${c}/searches`, ticks((await open(c)).html)), press: async re => { const u = re.exec((await open(c)).html)?.[1]; if (!u) throw new Error(`${name}: no ${re}`); return submit(u, { tz: 'America/Los_Angeles' }) } } }
 const FIRST = "a daily newsletter with 3-5 stories on the loose theme of AI and human flourishing. SOME news stories, but MOSTLY how ai is impacting our cognition."
 await project('Tide pools', 'Find papers about tide pools and warming water.', 'researcher')
+// a collection that takes nine seconds, for a conversation left open while it runs: say "collect 1"
+const slow = await project('Quay records', `Please find online ${SITE}/slow/index.html`, 'researcher'); await submit(`${slow.c}/sources`, { s1: '1' })
+const wages = await project('Harbour wages', 'Please propose sources for harbour wages.', 'researcher')
+const PAY = [['1891', 21, 14], ['1896', 24, 15], ['1902', 27, 17], ['1908', 31, 18]].map(([y, s, w]) => `SELECT '${y}' AS "Year", ${s} AS "Summer", ${w} AS "Winter"`).join(' UNION ALL ')
+await wages.run('make_table', { title: 'Weekly pay by year', query: PAY, note: 'Shillings a week.' })
+await wages.run('make_chart', { title: 'Summer and winter pay', chart_kind: 'line', query: PAY, x: 'Year', y: ['Summer', 'Winter'], x_label: 'Year', y_label: 'Shillings a week', note: 'Made-up numbers.' })
+await wages.run('make_document', { kind: 'document', title: 'What the wage books show', markdown: 'Summer work paid about half as much again as winter work.\n\n{{chart 2}}\n\nThe years one by one:\n\n{{table 1}}\n\nThe books stop in 1908.' })
+await wages.run('make_workbook', { title: 'Pay by season', tabs: [{ name: 'Pay', query: PAY }, { name: 'Years', query: "SELECT '1891' AS \"First\", '1908' AS \"Last\"" }], about: 'Made up.' })
+const POINTS = ['Statute 1|agree|yes|yes', 'Statute 1|differ|labour|tax', 'Statute 2|agree|20|20', 'Statute 2|machine could not answer|trade|', 'Statute 3|no human code||yes', 'Statute 3|to read|Fines go to the court|The court keeps the fines'].map((x, i) => { const [d, w, h, m] = x.split('|'); return `SELECT '${d}' AS "Document", '${['Names a court', 'Area of law'][i % 2]}' AS "Question", ${h ? `'${h}'` : 'NULL'} AS "Human code", ${m ? `'${m}'` : 'NULL'} AS "Machine code", '' AS "Quote", '' AS "Page", '${w}' AS "What happened"` }).join(' UNION ALL ')
+await wages.run('make_table', { title: 'Coding beside the codes people made', query: POINTS, note: '' })
+{ const id = JSON.parse((await go('GET', '/api/me')).html).projects.find(x => x.path === wages.p).id, db = new DatabaseSync(path.join(DATA, 'projects', id, 'project.db')); db.exec("UPDATE outputs SET spec = json_set(spec, '$.comparison', 1) WHERE title LIKE 'Coding beside%'"); db.close() }
 await project('Just starting', 'A weekly letter about life on the quays, for the harbour board.')
 await project('Schedule and sources waiting', FIRST)
+// the draft is for the next time it goes out: at 7:00 today or, once that is past, tomorrow
+const inLA = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles', dateStyle: 'short', timeStyle: 'short' }).format(d), NEXT = inLA(inLA(new Date()).slice(11) < '06:50' ? new Date() : new Date(Date.now() + 864e5)).slice(0, 10)
 for (const [name, stop] of [['Format waiting', 1], ['Designs waiting', 2], ['Draft ready', 3]]) {
   const x = await project(name, FIRST)
   await x.press(/action="([^"]*\/schedules\/\d+\/approve)"/); await x.approve(); await open(x.c)
@@ -47,6 +62,6 @@ for (const [name, stop] of [['Format waiting', 1], ['Designs waiting', 2], ['Dra
   await x.run('save_brief', { part: 'name', text: stop === 2 ? 'The Harbour Letter' : 'First Light' }); await x.run('propose_designs', {})
   if (stop === 2) continue
   await x.press(/formaction="([^"]*\/designs\/\d+\/choose)"/); await open(x.c)
-  await x.run('write_edition', { date: '2026-12-22', subject: 'Night shifts and sleep', opening: 'One study this week.', account: 'Two stories came in; both fit the brief.', sections: [{ title: 'Today', items: [{ story: 1, headline: 'Night shifts cost dock workers an hour of sleep', summary: 'Forty dock workers were followed for six weeks. Those on nights slept an hour less.' }, { story: 2, headline: 'The fish market opens a night hall', summary: 'A night hall opens so the late boats can sell their catch.' }] }] })
+  await x.run('write_edition', { date: NEXT, subject: 'Night shifts and sleep', opening: 'One study this week.', account: 'Two stories came in; both fit the brief.', sections: [{ title: 'Today', items: [{ story: 1, headline: 'Night shifts cost dock workers an hour of sleep', summary: 'Forty dock workers were followed for six weeks. Those on nights slept an hour less.' }, { story: 2, headline: 'The fish market opens a night hall', summary: 'A night hall opens so the late boats can sell their catch.' }] }] })
 }
 const me = JSON.parse((await go('GET', '/api/me')).html); console.log('READY', JSON.stringify((me.projects || []).map(p => p.path)))

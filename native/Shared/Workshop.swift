@@ -230,6 +230,9 @@ final class ConversationModel {
   var draft = ""
   /// counts up when something asks for the box to be focused
   var focusAsked = 0
+  /// the files being added, a line each: how far it has got, or what stopped it
+  struct Upload: Hashable { var line: String; var failed = false }
+  var uploads: [Upload] = []
   private var polling = false
   private var watching = false
 
@@ -248,25 +251,34 @@ final class ConversationModel {
     } catch { problem = error.localizedDescription }
   }
 
-  /// while a search for stories runs, the line about it keeps up; when it ends the assistant reports, and that answer
-  /// is read as it grows. A search that ends with nothing to report is let go after a few looks (the site's data-watch).
+  /// while a job runs (a search for stories, collecting, a paper search) the conversation is looked at every few seconds:
+  /// its line keeps up, and when the job ends the assistant reports, and that answer is read as it grows. A job that ends
+  /// with nothing to report is let go after a few looks (the site's data-watch). It stops when the conversation is closed.
   func watch() {
-    guard !watching, thread?.working != nil else { return }
+    guard !watching, let t = thread, t.working != nil || t.watch == true else { return }
     watching = true
     let at = cid
-    Task {
-      defer { watching = false }
+    Task { [weak self] in
       var quiet = 0
-      while quiet < 5, let cid, cid == at, live == nil {
+      while quiet < 5 {
         try? await Task.sleep(for: .seconds(3))
-        guard live == nil, let t = try? await WorkshopAPI.shared.get("/api/p\(project)/chat/\(cid)", as: ChatThread.self) else { continue }
-        quiet = t.working == nil ? quiet + 1 : 0
-        if let now = t.live { thread = t; live = now; poll(); return }
-        if t.items.count != thread?.items.count { thread = t; if t.working == nil { return } }
-        // the last count stays until the assistant speaks: between the two the page must not look finished
-        if t.working != nil || quiet >= 5 { thread?.working = t.working }
+        guard let self, let runs = await self.look(at, last: quiet == 4) else { break }
+        quiet = runs ? 0 : quiet + 1
       }
+      self?.watching = false
     }
+  }
+  /// one look: whether a job still runs, or nil when there is nothing left to watch for here
+  private func look(_ at: Int?, last: Bool) async -> Bool? {
+    guard let cid, cid == at, live == nil else { return nil }
+    guard let t = try? await WorkshopAPI.shared.get("/api/p\(project)/chat/\(cid)", as: ChatThread.self) else { return true }
+    guard self.cid == at, live == nil else { return nil }
+    let runs = t.working != nil || t.watch == true
+    if let now = t.live { thread = t; live = now; poll(); return nil }
+    if t.items.count != thread?.items.count { thread = t; if !runs { return nil } }
+    // the last count stays until the assistant speaks: between the two the page must not look finished
+    if runs || last { thread?.working = t.working }
+    return runs
   }
 
   /// the person's message: the site starts the answer and answers at once; the answer is then read as it grows
@@ -275,6 +287,7 @@ final class ConversationModel {
     guard !words.isEmpty, !sending else { return false }
     sending = true
     defer { sending = false }
+    uploads = []
     do {
       let path = cid.map { "\(project)/chat/\($0)/send" } ?? "\(project)/send"
       let (data, _) = try await WorkshopAPI.shared.post(path, [("text", words)])
@@ -316,9 +329,14 @@ final class ConversationModel {
     sending = true
     defer { sending = false }
     let api = WorkshopAPI.shared
+    let mb = { (n: Int) -> String in let m = Double(n) / 1_048_576; return m < 10 ? String(format: "%.1f", m) : String(Int(m.rounded())) }
+    uploads = files.map { Upload(line: "\($0.lastPathComponent): waiting") }
+    problem = nil
+    var now = 0
     do {
       var ids: [String] = []
-      for f in files {
+      for (n, f) in files.enumerated() {
+        now = n
         let open = f.startAccessingSecurityScopedResource()
         defer { if open { f.stopAccessingSecurityScopedResource() } }
         let bytes = try Data(contentsOf: f)
@@ -326,18 +344,25 @@ final class ConversationModel {
         guard let id = (try? JSONSerialization.jsonObject(with: begun) as? [String: Any])?["id"] as? String else { throw WorkshopAPI.Failure.server(500, "The upload could not start.") }
         var at = 0
         while at < bytes.count {
+          uploads[n].line = "\(f.lastPathComponent): \(mb(at)) of \(mb(bytes.count)) MB"
           let end = min(at + 800 * 1024, bytes.count)
           _ = try await api.postPart("\(project)/uploads/\(id)/part?offset=\(at)", bytes.subdata(in: at..<end))
           at = end
         }
+        uploads[n].line = "\(f.lastPathComponent): \(mb(bytes.count)) of \(mb(bytes.count)) MB"
         ids.append(id)
       }
+      uploads.append(Upload(line: "Taking the files in…"))
+      now = files.count
       let done = cid.map { "\(project)/chat/\($0)/uploads/done" } ?? "\(project)/uploads/done-chat"
       let (data, _) = try await api.post(done, [("ids", ids.joined(separator: ","))])
       if let next = WorkshopAPI.nextURL(data), let n = Self.conversationNumber(next) { cid = n }
       await load()
+      uploads = []
       poll()
-    } catch { problem = error.localizedDescription }
+    } catch {
+      uploads[now] = Upload(line: now < files.count ? "\(files[now].lastPathComponent): \(error.localizedDescription)" : error.localizedDescription, failed: true)
+    }
   }
 
   /// approve the sources ticked in a table, together (the site's table form); a newsletter's go to /searches
