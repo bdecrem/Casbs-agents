@@ -589,7 +589,12 @@ function startTurn(p, user, cid, text) {
   if (busy.has(key)) return `I am still answering ${busy.get(key)}. Wait for that answer, then send yours.`
   const emit = startAnswer(key, user.name)
   turn({ agent: agentFor(p.type), store: storeFor(p.public_id), project: p, user, cid, text, emit })
-    .catch(e => { log('turn failed', p.public_id, cid, e?.stack || e); storeFor(p.public_id).addMessage(cid, { role: 'assistant', kind: 'error', shown: 'Something went wrong while Claude was answering. Try again.', api: 0 }) })
+    .catch(e => {
+      log('turn failed', p.public_id, cid, e?.stack || e)
+      // deleted while it was being answered: there is nowhere to say it, and opening its store would make its folder again
+      if (!projects.projectById(p.id)) return
+      try { storeFor(p.public_id).addMessage(cid, { role: 'assistant', kind: 'error', shown: 'Something went wrong while Claude was answering. Try again.', api: 0 }) } catch (e2) { log('turn failed, not said', p.public_id, cid, e2?.message || e2) }
+    })
     .finally(() => endAnswer(key))
   return null
 }

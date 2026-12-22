@@ -6,7 +6,7 @@ This is where you make the newsletter with the assistant. Say what it is about a
 
 **Sources.** The proposed sources come ticked. Untick any you do not want, then press Approve. To add or drop one later, ask the assistant.
 
-**Designs.** Click a design to see it large, then press **Use**, or say its name. The assistant then writes the first draft in it.
+**Designs.** Click a design to see it large, then press **Use**, or say its name. The assistant asks whether you want anything changed in it, such as the colors or the picture at the top, and then writes the first draft.
 
 **The draft.** The newest draft is shown in the conversation. Ask for any change in your own words: a story, the tone, the picture at the top, the colors. It is emailed to you at its time, the way you left it.
 

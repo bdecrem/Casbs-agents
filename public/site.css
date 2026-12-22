@@ -739,7 +739,7 @@ body:has(> .desk.fill) { overflow: hidden; }
 .msg-person .msg-body p:last-child { margin-bottom: 0; }
 .msgs > .msg-steps { margin-top: 0; font-size: 14px; }
 .work { font-size: 14px; color: var(--soft); }
-.work summary { cursor: pointer; width: max-content; }
+.work summary { cursor: pointer; width: max-content; max-width: 100%; }
 .work summary:hover { color: var(--ink); }
 .msg-steps .said { color: var(--ink); }
 .live-flow > * + * { margin-top: 14px; }
@@ -1161,6 +1161,25 @@ svg .mark { stroke: var(--accent); }
 .grip:hover::after, .grip:focus-visible::after, .grip.dragging::after { left: 3px; width: 3px; background: var(--accent); }
 html.resizing, html.resizing * { cursor: col-resize !important; user-select: none; }
 html.resizing iframe { pointer-events: none; }
+
+/* the page a thumb in a newsletter opens (lib/views/reporter.mjs, vote): one card under the newsletter's own picture */
+.vote-card { max-width: 440px; margin: 0 auto; overflow: hidden; background: var(--pane); border: 1px solid var(--rule); border-radius: 18px; }
+.vote-top { display: block; width: 100%; height: auto; max-height: 220px; object-fit: cover; }
+.vote-body { padding: 28px 28px 24px; text-align: center; }
+.vote-thumb { display: inline-grid; place-items: center; width: 64px; height: 64px; margin-bottom: 16px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.vote-thumb svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.vote-thumb.down svg { transform: rotate(180deg); }
+.vote-top + .vote-body .vote-thumb { position: relative; margin-top: -60px; box-shadow: 0 0 0 5px var(--solid); }
+.vote-card h1 { margin: 0 0 12px; font-size: 26px; line-height: 32px; letter-spacing: -0.015em; }
+.vote-card p { margin: 0; }
+.vote-card .vote-story { margin-bottom: 4px; font-size: 17px; line-height: 25px; text-wrap: balance; }
+.vote-card .muted { font-size: 15px; }
+.vote-card .vote-why { margin-top: 24px; font-weight: 600; }
+.vote-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 24px; }
+.vote-why + .vote-actions { margin-top: 14px; }
+.vote-actions.quiet { gap: 4px 16px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.vote-actions .link { min-height: 40px; padding: 0; background: none; border: 0; color: var(--soft); font: inherit; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.vote-actions .link:hover { color: var(--ink); }
 
 /* ---- Night (Bart, 2026-12-17; made for the iPhone app's night look): near black, flat, warm cream ink, one orange
    accent. */

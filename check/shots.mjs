@@ -360,6 +360,22 @@ for (const width of [1440, 390]) {
   await shot(a, `72a-reporter-schedule-change${w}`)
   await shot(a, `73-reporter-edition${w}`, `${rbase}/editions/1`)
   await shot(a, `74-reporter-stories${w}`, `${rbase}/stories`)
+  // the page a thumb in the email opens, for someone not signed in: voting down (it sends its form), a reason, up, no vote
+  { const mail = await (await a.context().request.get(`${ORIGIN}${rbase}/editions/1/email`)).text()
+    const vote = (/\/vote\/[\w.-]+/.exec(mail) || [])[0]
+    if (!vote) throw new Error('no thumbs in the edition')
+    const out = await (await browser.newContext({ viewport: { width, height: 900 } })).newPage()
+    const press = async label => { await Promise.all([out.waitForEvent('load'), out.getByRole('button', { name: label }).click()]) }
+    await out.goto(`${ORIGIN}${vote}?v=down`)
+    await out.getByText('Thumbs down, saved').waitFor()
+    await shot(out, `81a-vote-down${w}`)
+    await press('Too thin')
+    await shot(out, `81b-vote-reason${w}`)
+    await press('Change to thumbs up')
+    await shot(out, `81c-vote-up${w}`)
+    await press('Remove my vote')
+    await shot(out, `81d-vote-none${w}`)
+    await out.context().close() }
   await shot(a, `75-reporter-brief${w}`, `${rbase}/brief`)
   await shot(a, `76-reporter-job${w}`, `${rbase}/jobs/1`)
   await shot(a, `77-reporter-settings${w}`, `${rbase}/settings`)

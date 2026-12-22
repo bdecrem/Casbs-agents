@@ -94,6 +94,7 @@ export function fakeReporter(msgs, result) {
   if (/test the supply/i.test(said)) return [call('find_stories', { since: '2026-12-01', until: '2026-12-07', trial: true })]
   if ((x = /keep (https?:\/\/\S+?)\.?$/i.exec(said))) return [call('keep_page', { url: x[1] })]
   if (/write the edition/i.test(said)) return [call('list_stories', { since: '2026-12-01', until: '2026-12-07' })]
+  if (/: I chose the design "/.test(said)) return text('Would you like any tweaks before I go on: the colors, the picture at the top, the type?')
   if (/five designs/i.test(said)) return [call('propose_designs', { about: 'A weekly letter for the harbour board on work and health at the quays.', tone: 'Plain and friendly.', look: 'Something cheerful.' })]
   if (/design/i.test(said)) return [call('change_design', { brief: 'Georgia throughout, section titles in deep green, generous space between items.' })]
   return text('Who reads it, and how often should it come out? Tell me too what a good week looks like: how many studies, how much local news.')
