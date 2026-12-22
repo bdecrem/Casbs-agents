@@ -2291,6 +2291,13 @@ await step('Reporter: columns that Gmail breaks are refused in a template, and t
   for (const s of ['display:flex;', 'display: inline-flex', 'padding:0;gap:12px', 'flex:1 1 200px', 'display:grid', 'align-items:center', 'margin:0 -12px 0 0', 'margin-left:-4px'])
     expect(/Gmail/.test(templateProblem(`<div style="${s}">{{newsletter}}</div>`, []) || ''), `"${s}" was allowed`)
   for (const s of ['margin:0 12px 4px 0;', 'display:inline-block;width:100%;max-width:358px']) expect(!templateProblem(`<div style="${s}">{{newsletter}}</div>`, []), `"${s}" was refused`)
+  // two columns: a story with no neighbour takes the full width
+  const { valuesOf, renderChecked } = await import('../lib/reporter/email.mjs')
+  const picked = TEMPLATES.find(t => t.key === 'picked'), press = TEMPLATES.find(t => t.key === 'press')
+  const full = (t, sizes) => { let k = 0; const sections = sizes.map((n, i) => ({ title: `S${i}`, items: Array.from({ length: n }, () => ({ story: ++k, headline: `Story ${k}`, summary: 'x', link: `https://example.org/${k}` })) }))
+    return [...renderChecked(t.template, valuesOf({ newsletter: 'N', n: 1, date: '2026-12-02', subject: 's', content: { opening: '', closing: '', sections } }, t.palette)).matchAll(/min-width:(100|50)%/g)].map(m => m[1]).join(' ') }
+  expect(full(picked, [2, 1, 3]) === '100 50 50 100', `Picked: ${full(picked, [2, 1, 3])}`)
+  expect(full(press, [3, 2]) === '100 50 50' && full(press, [1, 3, 1]) === '50 50 100' && full(press, [4]) === '50 50', `Press: ${full(press, [3, 2])} | ${full(press, [1, 3, 1])} | ${full(press, [4])}`)
   for (const t of TEMPLATES) expect(!templateProblem(t.template, [...t.template.matchAll(/src="([^"]+)"/g)].map(m => m[1])), `${t.name}: ${templateProblem(t.template, [...t.template.matchAll(/src="([^"]+)"/g)].map(m => m[1]))}`)
 })
 await step('a project deleted while it is being answered: the server goes on, and its folder does not come back', async () => {
