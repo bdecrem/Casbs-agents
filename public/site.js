@@ -561,3 +561,16 @@ document.addEventListener('click', e => {
   list.animate(calm ? [{ opacity: 0 }, { opacity: 1 }] : [{ height: '0px', opacity: 0 }, { height: `${h}px`, opacity: 1 }], { duration: T, easing: ease })
   setTimeout(() => { location.href = base }, T)
 })
+
+// thumbs up and down on a newsletter's stories (lib/reporter/votes.mjs): the page a thumb in an email opens sends its
+// form at once; in the frame on an edition's page the frame says which thumb was pressed, and this page saves it
+document.querySelector('form[data-send-now]')?.requestSubmit()
+addEventListener('message', async e => {
+  const v = e.data && e.data.vote
+  const frame = v && [...document.querySelectorAll('iframe[data-votes]')].find(f => f.contentWindow === e.source)
+  if (!frame || !/^[\w.-]+$/.test(v.ref)) return
+  try {
+    const res = await fetch(`/vote/${v.ref}`, { method: 'POST', body: new URLSearchParams({ csrf: frame.dataset.votes, vote: v.vote, reason: v.reason }), headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+    if (res.ok) e.source.postMessage({ voted: await res.json() }, '*')
+  } catch {}
+})

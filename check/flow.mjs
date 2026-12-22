@@ -1923,13 +1923,13 @@ await step('Reporter: an edition from a paper and its popular coverage, with the
   const list = await O.get(`${rproj}/editions`)
   expect(has(list, 'Edition 1') && has(list, 'Night shifts and sleep') && has(list, 'Draft'), 'the editions page is wrong')
   const e = await O.get(`${rproj}/editions/1`)
-  expect(has(e, `<iframe class="edition-frame" src="${rproj}/editions/1/email"`) && has(e, 'sandbox="allow-popups') && has(e, 'Four stories came in') && has(e, 'Email it to me') && has(e, 'Mark as final'), 'the edition page is wrong')
+  expect(has(e, `<iframe class="edition-frame" src="${rproj}/editions/1/email"`) && has(e, 'sandbox="allow-scripts allow-popups') && has(e, 'Four stories came in') && has(e, 'Email it to me') && has(e, 'Mark as final'), 'the edition page is wrong')
   const mail = await O.get(`${rproj}/editions/1/email`)
   { const db = rdb(); rlink = db.prepare('SELECT url FROM stories WHERE id = ?').get(rpaper).url; db.close() }
   expect(has(mail, `href="${rlink}"`) && has(mail, 'Journal of Example Quays') && has(mail, 'Night shifts cost dock workers an hour of sleep') && has(mail, 'Dock workers on nights lose an hour of sleep') && has(mail, 'The Example Daily') && has(mail, 'Evidence:'), 'the email lacks the story\'s own link, source or coverage')
-  expect(!has(mail, 'evil.example.org') && !has(mail, 'A made-up journal') && !has(mail, '<script'), 'the email took a link or a source from the model, or has a script')
+  expect(!has(mail, 'evil.example.org') && !has(mail, 'A made-up journal') && (mail.html.match(/<script/g) || []).length === 1, 'the email took a link or a source from the model, or has a script')
   const csp = mail.headers.get('content-security-policy')
-  expect(/default-src 'none'/.test(csp) && /frame-ancestors 'self'/.test(csp) && !/script-src/.test(csp) && /sandbox/.test(csp) && mail.headers.get('x-frame-options') === 'SAMEORIGIN', `the email's headers: ${csp}`)
+  expect(/default-src 'none'/.test(csp) && /frame-ancestors 'self'/.test(csp) && /script-src 'nonce-[\w+/=]+'$/.test(csp) && mail.html.includes(`<script nonce="${/nonce-([\w+/=]+)/.exec(csp)[1]}">`) && /sandbox/.test(csp) && !/allow-same-origin/.test(csp) && mail.headers.get('x-frame-options') === 'SAMEORIGIN', `the email's headers: ${csp}`)
 })
 await step('Reporter: "Email it to me" reaches only the signed-in person, from reporter@ola.cx, with both parts; then the hourly limit', async () => {
   await O.get(`${rproj}/editions/1`)
@@ -1948,6 +1948,25 @@ await step('Reporter: "Email it to me" reaches only the signed-in person, from r
   await O.get(`${rproj}/editions/1`)
   const over = await O.submit(`${rproj}/editions/1/send`, {})
   expect(mailbox.got.length === 20 && has(over, 'in the last hour, the most there can be') && mailbox.got.every(g => g.body.personalizations[0].to[0].email === 'owner@example.org'), `${mailbox.got.length} sent; the 21st said: ${(over.html.match(/class="notice"[^>]*>([^<]*)/) || [])[1]}`)
+})
+await step('Reporter: a thumb in the email votes with no sign-in, and only once the form is sent; the vote shows on the site and reaches the agent', async () => {
+  const mailed = mailbox.got[0].body.content[1].value
+  const [up, down] = ['up', 'down'].map(w => (mailed.match(new RegExp(`href="${ORIGIN}(/vote/[\\w.-]+\\?v=${w})"`)) || [])[1])
+  expect(up && down && !mailed.includes('<!--vote') && !mailed.includes('<script') && mailed.includes('/static/reporter/thumb-up-dark.png'), 'the email has no thumbs')
+  const V = browser('mail program'), at = down.split('?')[0]
+  const rows = () => { const db = rdb(); const r = db.prepare('SELECT * FROM votes').all(); db.close(); return r }
+  const ask = await V.get(down)
+  expect(ask.status === 200 && has(ask, 'data-send-now') && has(ask, 'Save thumbs down') && has(ask, 'Night shifts cost dock workers an hour of sleep') && rows().length === 0, 'opening the link did not ask, or already voted')
+  const saved = await V.submit(at, { vote: 'down' })
+  expect(has(saved, 'Thumbs down, saved') && has(saved, 'Too thin') && rows().length === 1 && rows()[0].vote === 'down' && rows()[0].story_id === rpaper, 'the thumbs down was not saved')
+  expect(has(await V.submit(at, { vote: 'down', reason: 'too_thin' }), 'Too thin.') && rows()[0].reason === 'too_thin', 'the reason was not saved')
+  const forged = at.replace(/\.(\d+)\.([\w-]+)$/, '.999.$2')
+  expect((await V.get(forged)).status === 404 && (await V.get(at.slice(0, -1) + (at.endsWith('A') ? 'B' : 'A'))).status === 404, 'a changed address was taken')
+  expect(has(await O.get(`${rproj}/editions/1/email`), 'thumb-down-dark-on.png'), 'the edition does not show the vote')
+  expect(/Thumbs down from Olga[^<]*: too thin/.test((await O.get(`${rproj}/stories`)).html), 'the Stories page does not show the vote')
+  expect(/Votes on its stories: 0 up, 1 down/.test((await O.get(`${rproj}/brief`)).html), 'the Brief does not count the vote')
+  await rsay('Thanks.')
+  expect(JSON.stringify(lastCall()).includes('thumbs down (too thin)'), 'the agent does not see the vote')
 })
 await step('Reporter: after Mark as final its stories are used and refused; a story sent before Reporter is refused too', async () => {
   await O.get(`${rproj}/editions/1`)

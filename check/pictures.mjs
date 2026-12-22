@@ -153,12 +153,21 @@ const pile = (x, n, w, cs) => { let o = ''; for (let i = 0; i < n; i++) o += fol
 const end = `<path d="${cut}" fill="${PAPER}"/><rect x="0" y="136" width="600" height="14" fill="${INK}"/>${pile(52, 3, 150, [INK, RED, BLUE])}${pile(224, 4, 160, [BLUE, INK, RED])}${pile(408, 2, 146, [RED, INK])}`
 return { p_top: svg(600, 270, top, SUN), p_end: svg(600, 150, end, SUN) } }
 
+// ---- the thumbs under every story (lib/reporter/votes.mjs): for dark text and for light, in outline and filled
+function thumbs() {
+  const shape = 'M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z'     // Lucide, thumbs-up
+  const out = {}
+  for (const way of ['up', 'down']) for (const [ground, ink, hole] of [['dark', '#2b2f3a', '#ffffff'], ['light', '#fff3da', '#1d2358']]) for (const on of [false, true])
+    out[`t_${way}-${ground}${on ? '-on' : ''}`] = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g${way === 'down' ? ' transform="rotate(180 12 12)"' : ''} fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke="${ink}"><path d="${shape}"${on ? ` fill="${ink}"` : ''}/>${on ? `<path d="M7 11.500v9" stroke="${hole}"/>` : ''}</g></svg>`
+  return out
+}
+
 fs.mkdirSync(OUT, { recursive: true })
-const NAMES = { f: 'picked', l: 'line', w: 'lights', c: 'catalog', p: 'press' }
+const NAMES = { f: 'picked', l: 'line', w: 'lights', c: 'catalog', p: 'press', t: 'thumb' }
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ deviceScaleFactor: 2 })
-  for (const [key, svg] of Object.entries({ ...picked(), ...line(), ...lights(), ...catalog(), ...press() })) {
+  for (const [key, svg] of Object.entries({ ...picked(), ...line(), ...lights(), ...catalog(), ...press(), ...thumbs() })) {
     const [, width, height] = svg.match(/width="(\d+)" height="(\d+)"/).map(Number)
     await page.setViewportSize({ width, height })
     await page.setContent(`<body style="margin:0">${svg.replace('<svg ', '<svg style="display:block" ')}</body>`)

@@ -458,6 +458,7 @@ route('GET', '/robots.txt', ctx => sendText(ctx.res, 200, 'User-agent: *\nDisall
 route('GET', '/favicon.ico', ctx => sendStatic(ctx.req, ctx.res, 'favicon.ico') || page(ctx, 404, views.notFound(ctx)))
 // phones ask for these at the top of the site, whatever the page's links say
 for (const name of ['apple-touch-icon.png', 'apple-touch-icon-precomposed.png']) route('GET', `/${name}`, ctx => sendStatic(ctx.req, ctx.res, 'apple-touch-icon.png') || page(ctx, 404, views.notFound(ctx)))
+reporterRoutes.voteRoutes({ route, page, redirect, sendJson })   // a thumb in a newsletter's email, public: votes.mjs
 route('GET', '/logo/:file', reporterRoutes.logo)        // a Reporter design's logo, public: email programs fetch it
 route('GET', '/static/(?<file>.+)', ctx => sendStatic(ctx.req, ctx.res, decodeURIComponent(ctx.params.file)) || page(ctx, 404, views.notFound(ctx)))
 
