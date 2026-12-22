@@ -2316,6 +2316,11 @@ await step('the apps\' data (lib/api.mjs): members read it, an outsider gets 404
   const all = await Promise.all(info.conversations.map(async k => JSON.parse((await M.get(`/api/p${proj}/chat/${k.id}`)).html).items))
   const charts = all.flat().filter(i => i.t === 'made' && i.kind === 'chart')
   expect(charts.length && charts.every(i => i.svg.startsWith('<svg') && i.svgNarrow.startsWith('<svg')), 'no chart, drawn, in the conversations')
+  // build 13 of the apps: the charts and tables placed in a document, and whether to keep looking for a job's report
+  const placed = all.flat().filter(i => i.t === 'made' && i.parts).flatMap(i => i.parts)
+  expect(placed.some(x => x.made?.kind === 'chart' && x.made.svg.startsWith('<svg')) && placed.some(x => x.made?.kind === 'table' && x.made.rows.length) && placed.some(x => x.text), 'a page\'s chart and table are not in its preview')
+  expect(all.flat().filter(i => i.t === 'made').every(i => !/\{\{/.test(i.text || '')), 'an app that shows only the text gets the {{chart}} marks')
+  expect(typeof t.watch === 'boolean' && (t.asks === null || (t.asks.text.startsWith('Waiting for you: ') && t.asks.id)), 'the apps are not told of a running job or an open ask')
   const out = JSON.parse((await N.get('/api/me')).html)
   expect(!out.projects.some(p => p.path === proj), 'an outsider\'s /api/me lists the project')
   const page = await (await fetch(`${ORIGIN}${proj}/library`, { headers: { Cookie: O.cookie(), 'User-Agent': 'Workshop TheWorkshopApp/0.1' } })).text()
@@ -2450,6 +2455,8 @@ await step('validation: counts and a table grouped by document; the human codes 
   expect(csv.status === 200 && csv.html.includes('Document,Question,Human code,Machine code,Quote,Page,What happened') && csv.html.split('\r\n').filter(Boolean).length === 52, `CSV: ${csv.html.slice(0, 120)}`)
   const chat = await O.get(sconv)
   expect(has(chat, '51 points of comparison'), 'the comparison is not shown in the conversation')
+  const inApp = JSON.parse((await O.get(`/api/p${sconv}`)).html).items.find(i => i.comparison)?.comparison
+  expect(inApp && inApp.line.startsWith('51 points of comparison: 47 agree') && inApp.points.length === 12 && inApp.points.every(x => x.doc && x.question && x.kind && x.word) && inApp.more === '39 more points; the CSV has them all.', `the apps do not get the comparison: ${JSON.stringify(inApp)?.slice(0, 300)}`)
   const job = await O.get(`${sproj}/jobs/${codeJob}`)
   expect(has(job, 'Compared with human codes'), 'the coding job does not link its comparison')
   // the human codes in no call to a model: not in the coding calls, and not in any call since the sheet came in
@@ -2519,6 +2526,7 @@ await step('Builder: offered to owners only; a member cannot start one, not even
   expect(!me.types.some(t => t.key === 'builder'), 'the app lists Builder for a member')
   const own = JSON.parse((await O.get('/api/me')).html)
   expect(own.types.some(t => t.key === 'builder'), 'the app does not list Builder for an owner')
+  expect(own.types.filter(t => t.part).map(t => t.key).join() === 'fideaux,coding,validation,designer' && me.types.every(t => t.part === false), 'the app is not told which types are single parts')
 })
 await step("Builder: a new project has the conversation, the library, Files and Runs, and the agent has Researcher's tools and the computer's", async () => {
   const r = await O.submit('/new', { type: 'builder', name: 'Quay numbers' })
@@ -2617,6 +2625,7 @@ await step('the apps\' data, as the pages show it: the overview (Researcher only
   expect(searches.length && searches.every(x => x.label && x.serviceName && x.decide.startsWith(`${rproj}/searches/`) && (x.status === 'proposed' ? x.decided === '' : /^(Approved|Declined|Retired) by /.test(x.decided))), 'Reporter\'s searches are not as the page shows them')
   const strips = rt.items.filter(i => i.t === 'designs')
   expect(strips.length && strips.every(d => d.list.length && d.list.every(c => c.name && c.email === `${rproj}/designs/${c.id}/email` && c.choose === `${rproj}/designs/${c.id}/choose`)), 'the designs are not in the conversation')
+  expect(strips.every(d => d.note === '' || /^Shown with /.test(d.note)), 'the apps do not say what the designs are shown with')
   expect(strips.flatMap(d => d.list).filter(c => c.chosen).length === 1 && strips.flatMap(d => d.list).find(c => c.chosen).chosenBy, 'the design in force is not marked once, with who chose it')
   expect(rt.items.filter(i => i.t === 'draft').length === 1 && rt.items.find(i => i.t === 'draft').email === `${rproj}/editions/2/email` && rt.items.find(i => i.t === 'draft').line === 'A draft for December 8, 2026.', 'the apps do not get the newest draft, once')
   const at = rt.items.findIndex(i => i.t === 'designs')
@@ -2729,6 +2738,7 @@ await step('Designer: offered to an owner as a part; the five templates come in 
   expect(full.status === 200 && has(full, 'drawn on a sample edition with made-up stories'), 'the full-size page of a design')
   const api = JSON.parse((await O.get(`/api/p${dconv}`)).html)
   expect(api.items.filter(i => i.t === 'designs').length === 1 && api.items.find(i => i.t === 'designs').list.length === 5, 'the apps do not get the round of five')
+  expect(api.items.find(i => i.t === 'designs').note === 'Shown with made-up stories.', 'the apps do not say what the designs are shown with')
   for (const sub of [`/designs/${ids[0]}`, `/designs/${ids[0]}/email`]) expect((await M.get(`${dproj}${sub}`)).status === 404, `${sub} answers to someone who is not an owner`)
   expect((await M.post(`${dproj}/designs/${ids[0]}/choose`, {})).status === 404, 'a non-owner could choose a design')
   const c = await O.submit(`${dproj}/designs/${ids[1]}/choose`, {})
