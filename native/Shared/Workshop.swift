@@ -314,12 +314,21 @@ final class ConversationModel {
     } catch { problem = error.localizedDescription }
   }
 
-  /// approve or decline one proposal where the page posts it: a source or paper search under /sources/<id>, a story
+  /// Decline under a table: every source still open in it
+  func declineAll(_ ids: [Int]) async {
+    guard let cid, !ids.isEmpty else { return }
+    do {
+      try await WorkshopAPI.shared.post("\(project)/chat/\(cid)/sources", [("act", "decline"), ("all", ids.map(String.init).joined(separator: ","))], json: false)
+      await load()
+    } catch { problem = error.localizedDescription }
+  }
+
+  /// approve or decline one proposal where the page posts it (a schedule takes this device's time zone): a source or paper search under /sources/<id>, a story
   /// search (Reporter) under /searches/<id>; older servers send no address, so the source route is used
   func decide(_ p: Proposal, approve: Bool) async {
     let at = p.decide ?? "\(project)/sources/\(p.id)"
     do {
-      try await WorkshopAPI.shared.post("\(at)/\(approve ? "approve" : "decline")", [], json: false)
+      try await WorkshopAPI.shared.post("\(at)/\(approve ? "approve" : "decline")", approve ? [("tz", TimeZone.current.identifier)] : [], json: false)
       await load()
     } catch { problem = error.localizedDescription }
   }

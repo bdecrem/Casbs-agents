@@ -72,8 +72,6 @@ document.addEventListener('DOMContentLoaded', () => {
       sizes.observe(thread)
       for (const x of thread.children) sizes.observe(x)
     }
-    // approving sources brings the same page back: stay at the table
-    thread.addEventListener('submit', e => { if (!e.defaultPrevented && e.target.matches('[data-sources]')) keepPlace() })
   }
   const keepPlace = () => { try { sessionStorage.setItem(place, String(Math.round(thread.scrollTop))) } catch {} }
   const reload = () => { if (!held) keepPlace(); if (location.hash) history.replaceState(history.state, '', location.pathname + location.search); location.reload() }

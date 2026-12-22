@@ -801,6 +801,17 @@ body:has(> .desk.fill) { overflow: hidden; }
 .sources tr.proposed:hover, .sources tr.proposed:has(input:checked) { background: var(--raise); }
 .sources tr.declined { opacity: .55; }
 .tick { color: var(--accent); stroke-width: 2 !important; display: block; }
+/* what waits for a yes is a card; decided, one quiet line that opens */
+.msgs > .proposals { border: 0; margin-top: 0; display: grid; gap: 16px; }
+.msgs .proposal { border: 1px solid var(--rule); border-radius: 12px; padding: 16px; }
+.decided summary, .table-done > summary { cursor: pointer; list-style: none; font-size: 15px; color: var(--soft); }
+.decided summary::-webkit-details-marker, .table-done > summary::-webkit-details-marker { display: none; }
+.decided summary:hover, .table-done > summary:hover { color: var(--ink); }
+.decided .proposals { border: 0; margin: 12px 0 0; }
+.table-done[open] > summary { margin-bottom: 12px; }
+.table-actions { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--rule); border-top: 0; border-radius: 0 0 12px 12px; }
+.table-actions .button { font-size: 14px; gap: .3em; }
+.thread > .notice { margin-top: 24px; }
 /* one main button at a time: Approve while rows are ticked, Collect when none are */
 .sources:has(tbody input:checked) .collect { display: none; }
 .sources:has(.collect):not(:has(tbody input:checked)) .approve { display: none; }

@@ -593,6 +593,26 @@ function startTurn(p, user, cid, text) {
     .finally(() => endAnswer(key))
   return null
 }
+// approving is the go-ahead: once nothing else from the same turn waits for a yes, the assistant carries on by itself
+// below (Bart, Dec 21). kind: a table's own kind, whose unticked rows were left out and do not wait.
+function goOn(ctx, p, s, back, text, kind = null) {
+  if (!s.conversation_id) return redirect(ctx.res, back)
+  const end = `${p.path}/chat/${s.conversation_id}#end`
+  if (!connected()) return redirect(ctx.res, end)
+  const store = storeFor(p.public_id)
+  const said = store.messages(s.conversation_id).filter(m => m.kind === 'said').map(m => m.id)
+  const from = Math.max(0, ...said.filter(id => id < s.message_id)), to = Math.min(Infinity, ...said.filter(id => id > s.message_id))
+  if (store.proposals(s.conversation_id).some(x => x.status === 'proposed' && !x.retired_at && x.message_id > from && x.message_id < to && (!kind || x.kind !== kind))) return redirect(ctx.res, end)
+  finish(ctx, end, startTurn(p, ctx.user, s.conversation_id, text))
+}
+// Decline under a table: every row still open in it (the field "all")
+function declineTable(ctx, p, c, mine) {
+  const store = storeFor(p.public_id)
+  const ids = new Set(String(ctx.form.all || '').split(',').map(Number))
+  const gone = store.proposals(c.id).filter(s => ids.has(s.id) && mine(s) && s.status === 'proposed' && store.decideProposal(s.id, false, ctx.user.name))
+  if (gone.length) store.addNote(`${ctx.user.name} declined the proposed ${gone[0].kind === 'search' ? 'search' : 'source'}${gone.length === 1 ? '' : gone[0].kind === 'search' ? 'es:' : 's:'} ${gone.map(s => `"${s.title}" (id ${s.id})`).join(', ')}.`)
+  redirect(ctx.res, `${p.path}/chat/${c.id}#end`)
+}
 const ensureConversation = (ctx, p) => ctx.params.cid ? conversationOf(storeFor(p.public_id), ctx.params.cid).id : storeFor(p.public_id).newConversation(ctx.user.name)
 async function sendHandler(ctx) {
   const p = projectOf(ctx)
@@ -728,7 +748,8 @@ route('POST', `${B}/sources/:sid/(?<act>approve|decline)`, ctx => {
   const back = s.conversation_id ? `${p.path}/chat/${s.conversation_id}#source-${s.id}` : p.path
   if (!store.decideProposal(s.id, approve, ctx.user.name)) return done(ctx, back, `${s.title} was already ${s.status}.`)
   store.addNote(`${ctx.user.name} ${approve ? 'approved' : 'declined'} the proposed source "${s.title}" (id ${s.id}).`)
-  redirect(ctx.res, back)
+  if (!approve) return redirect(ctx.res, back)
+  goOn(ctx, p, s, back, `I approved "${s.title}". Go ahead.`)
 }, { signedIn: true })
 // a list of addresses, approved site by site: the ticked sites (fields site<k>=<origin>); none ticked changes nothing
 route('POST', `${B}/sources/:sid/sites`, ctx => {
@@ -742,7 +763,7 @@ route('POST', `${B}/sources/:sid/sites`, ctx => {
   const r = fideaux.approveSites({ store, proposal: s.id, sites: picked, by: ctx.user.name })
   if (!r.approved.length) return done(ctx, back, 'Tick the sites you want first.')
   store.addNote(`${ctx.user.name} approved ${r.approved.length} of the sites of "${s.title}" (id ${s.id}): ${r.approved.join(', ')}${r.left.length ? `; not approved: ${r.left.join(', ')}` : ''}.`)
-  redirect(ctx.res, back)
+  goOn(ctx, p, s, back, `I approved ${plural(r.approved.length, 'site')} of "${s.title}". Go ahead.`)
 }, { signedIn: true })
 // the sources ticked in a conversation's table, approved together (fields s<id>=1); what was left is told to the agent
 route('POST', `${B}/chat/:cid/sources`, ctx => {
@@ -751,6 +772,7 @@ route('POST', `${B}/chat/:cid/sources`, ctx => {
   const c = conversationOf(store, ctx.params.cid)
   const table = /^\d+$/.test(ctx.form.table || '') ? `#sources-${ctx.form.table}` : ''
   const back = `${p.path}/chat/${c.id}${table}`
+  if (ctx.form.act === 'decline') return declineTable(ctx, p, c, s => s.kind !== 'key' && !s.spec)
   const ids = new Set(Object.keys(ctx.form).map(k => /^s(\d+)$/.exec(k)?.[1]).filter(Boolean).map(Number))
   const all = store.proposals(c.id).filter(s => s.kind !== 'key' && !s.spec && s.status === 'proposed')
   const done_ = all.filter(s => ids.has(s.id) && store.decideProposal(s.id, true, ctx.user.name))
@@ -879,7 +901,7 @@ route('POST', `${B}/jobs/:n/cancel`, ctx => {
 }, { signedIn: true })
 
 // Reporter's own pages and buttons (lib/reporter/routes.mjs)
-reporterRoutes.register({ route, B, projectOf, page, view: c => view(c), done, redirect, conversationOf, startTurn, connected: () => connected(), finish })
+reporterRoutes.register({ route, B, projectOf, page, view: c => view(c), done, redirect, conversationOf, startTurn, connected: () => connected(), finish, goOn, declineTable })
 
 // the decision log: read only. There is no route that changes or removes an entry (the table refuses it as well).
 route('GET', `${B}/decisions`, ctx => { const p = projectOf(ctx); page(ctx, 200, rv.decisions({ ...view(ctx), project: p, decisions: storeFor(p.public_id).decisions() })) }, { signedIn: true })

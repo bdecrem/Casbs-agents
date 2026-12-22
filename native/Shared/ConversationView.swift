@@ -276,21 +276,23 @@ struct StepsView: View {
   @State private var shown = false
 
   // a link inside this conversation (#designs-1) is no link here: the designs are just below
-  var plain: [Step] { steps.filter { $0.href == nil || $0.href!.hasPrefix("#") } }
-  var linked: [Step] { steps.filter { $0.href != nil && !$0.href!.hasPrefix("#") } }
+  // and a save of the brief is part of the work (the site's stepsHtml): only what was made stays in sight
+  func quiet(_ s: Step) -> Bool { s.href == nil || s.href!.hasPrefix("#") || s.href!.hasSuffix("/brief") }
+  var plain: [Step] { steps.filter(quiet) }
+  var linked: [Step] { steps.filter { !quiet($0) } }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
-      if plain.count > 3 {
+      if !plain.isEmpty {
         Button { withAnimation(.easeOut(duration: 0.15)) { shown.toggle() } } label: {
           HStack(spacing: 8) {
             FoldMark(open: shown, color: look.faint)
-            Text("\(plain.count) steps")
+            Text(plain.count == 1 ? "1 step" : "\(plain.count) steps")
           }
         }
         .buttonStyle(.plain).font(WFont.sans(Size.small)).foregroundStyle(look.soft)
         if shown { lines(plain) }
-      } else { lines(plain) }
+      }
       lines(linked)
     }
   }
@@ -322,6 +324,10 @@ struct ProposalsView: View {
   var open: (WebRef) -> Void
   @Environment(\.look) var look
   @State private var picked: Set<Int> = []
+  @State private var opened = false
+  // decided, and nothing left to collect: one line that opens (the site's foldTable)
+  var folded: Bool { !sources.isEmpty && bar.ready == 0 && (waiting.isEmpty || waiting.count < sources.count) }
+  var line: String { "\(bar.count ?? "\(sources.count) sources"). \(sources.contains { $0.status == "approved" } ? "Approved" : "Declined")." }
   #if os(iOS)
   @Environment(\.horizontalSizeClass) var sizeClass
   var narrow: Bool { sizeClass == .compact }
@@ -335,7 +341,6 @@ struct ProposalsView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      if !sources.isEmpty { table }
       if !others.isEmpty {
         VStack(alignment: .leading, spacing: 0) {
           ForEach(others) { p in
@@ -345,7 +350,13 @@ struct ProposalsView: View {
           Rectangle().fill(look.rule).frame(height: 1)
         }
       }
+      if folded {
+        Button { withAnimation(.easeOut(duration: 0.15)) { opened.toggle() } } label: { Text(line).font(WFont.sans(15)).foregroundStyle(look.soft) }.buttonStyle(.plain)
+      }
+      if !sources.isEmpty && (!folded || opened) { table }
     }
+    // everything starts ticked; what is not wanted is unticked
+    .onAppear { if waiting.count == sources.count { picked = Set(waiting.map(\.id)) } }
   }
 
   // ---- sources: the bar, then the rows, grouped by area
@@ -363,9 +374,6 @@ struct ProposalsView: View {
         if bar.ready > 0, let collect = bar.collect, picked.isEmpty, model.thread?.connected != false {
           Button("Collect \(bar.ready) approved") { Task { _ = await model.send(collect) } }
             .buttonStyle(WButton(small: true)).disabled(model.answering)
-        } else if !waiting.isEmpty {
-          Button(picked.isEmpty ? "Approve selected" : "Approve \(picked.count)") { let ids = Array(picked); picked = []; Task { await model.approve(ids) } }
-            .buttonStyle(WButton(small: true)).disabled(picked.isEmpty)
         }
       }
       .font(WFont.sans(14))
@@ -385,6 +393,16 @@ struct ProposalsView: View {
         }
       }
       .overlay(Rectangle().stroke(look.rule, lineWidth: 1))
+      if !waiting.isEmpty {
+        HStack(spacing: 12) {
+          Button(picked.isEmpty ? "Approve" : "Approve \(picked.count)") { let ids = Array(picked); picked = []; Task { await model.approve(ids) } }
+            .buttonStyle(WButton(small: true)).disabled(picked.isEmpty || model.answering)
+          if waiting.count == sources.count {
+            Button("Decline") { let ids = waiting.map(\.id); Task { await model.declineAll(ids) } }.buttonStyle(WButton(quiet: true, small: true))
+          }
+        }
+        .padding(.top, 12)
+      }
     }
   }
 
@@ -450,8 +468,21 @@ struct ProposalRow: View {
   @Environment(\.look) var look
   @State private var key = ""
   @State private var ticked: Set<Proposal.Site> = []
+  @State private var opened = false
 
+  // decided, it is one line that opens (the site's decidedLine)
   var body: some View {
+    if p.kind != "key" && p.status != "proposed" {
+      VStack(alignment: .leading, spacing: 10) {
+        Button { withAnimation(.easeOut(duration: 0.15)) { opened.toggle() } } label: {
+          Text("\(p.kind == "search" && p.label != nil ? p.label! : p.title). \(p.status == "approved" ? "Approved" : "Declined").").font(WFont.sans(15)).foregroundStyle(look.soft)
+        }.buttonStyle(.plain)
+        if opened { card }
+      }
+    } else { card }
+  }
+
+  var card: some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(p.kind == "search" && p.label != nil ? p.label! : p.title).font(WFont.sans(Size.body, .semibold)).foregroundStyle(look.ink)
       if let service = p.serviceName {
