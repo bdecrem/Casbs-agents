@@ -2200,6 +2200,8 @@ await step('Reporter steps: the format is proposed and approved into the brief; 
   const page = await O.open(fconv)
   const f = page.html.match(new RegExp(`action="${fproj}/formats/(\\d+)/approve"`))?.[1]
   expect(f && has(page, 'one featured with a long summary'), 'the format is not shown with its button')
+  const inApp = JSON.parse((await O.get(`/api/p${fconv}`)).html).items.filter(i => i.t === 'proposals').flatMap(i => i.list).find(x => x.kind === 'format')
+  expect(/one featured with a long summary/.test(inApp?.detail) && /warm and plain/.test(inApp?.detail), 'the apps get the format without its text')
   await O.submit(`${fproj}/formats/${f}/approve`, {})
   await quiet(O, fconv)
   expect(lastCall().messages.at(-1).content.some(c => /I approved the format\. Go ahead\./.test(c.text || '')), 'approving the format did not tell the agent to go on')

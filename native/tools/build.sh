@@ -22,7 +22,11 @@ case "${1:-}" in
     else echo "no Apple Development identity: signing ad hoc"; SIGN=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" AD_HOC_CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_SPECIFIER="" DEVELOPMENT_TEAM=""); fi
     xcodebuild -project Workshop.xcodeproj -scheme WorkshopMac -configuration Debug -derivedDataPath "$DD" "${SIGN[@]}" build 2>&1 | grep -E "error:|BUILD" | sort -u
     if [ "${2:-}" = shots ]; then
-      "$MACAPP/Contents/MacOS/Workshop" -WorkshopSnapshot shots -WorkshopBase "${WORKSHOP_BASE:-http://localhost:4811}" 2>&1 | grep -v '^20[0-9][0-9]-'
+      # under a name of its own, so the installed app does not remember the made-up account and its projects
+      T="$DD/shots"; rm -rf "$T"; mkdir -p "$T"; cp -R "$MACAPP" "$T/"
+      plutil -replace CFBundleIdentifier -string cx.ola.workshop.shots "$T/Workshop.app/Contents/Info.plist"
+      codesign -f -s "${ID:--}" --timestamp=none --entitlements Mac/Workshop.entitlements "$T/Workshop.app" 2>/dev/null
+      "$T/Workshop.app/Contents/MacOS/Workshop" -WorkshopSnapshot shots -WorkshopBase "${WORKSHOP_BASE:-http://localhost:4811}" ${WORKSHOP_SHOTS:-} 2>&1 | grep -v '^20[0-9][0-9]-'
     fi
     ;;
   install-mac)

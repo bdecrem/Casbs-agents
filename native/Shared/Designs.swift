@@ -51,6 +51,8 @@ final class DesignShots {
     guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first else { return nil }
     view.frame = CGRect(x: -w - 4_000, y: 0, width: w, height: h)
     view.isUserInteractionEnabled = false
+    // the page is a picture, not a screen: no room at its top for the phone's clock (a white band over every design)
+    view.scrollView.contentInsetAdjustmentBehavior = .never
     window.addSubview(view)
     defer { view.removeFromSuperview() }
     #endif

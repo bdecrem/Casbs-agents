@@ -125,7 +125,9 @@ through every screen (`window-<look>-*`: the whole window with the sidebar's tre
 Library and the help beside the conversation; needs a Researcher and a Reporter project with designs and searches waiting; with
 `WORKSHOP_SAY` it also sends a message), approves and declines a search with the app's own code, and draws each
 screen off screen (never on the screen). Opened site pages draw blank there: a web view does not paint off screen. The pictures are in the
-app's own folder, `~/Library/Containers/cx.ola.workshop/Data/tmp/shots`.
+app's own folder, `~/Library/Containers/cx.ola.workshop.shots/Data/tmp/shots` (this copy has its own id, so the
+installed app never remembers the made-up account). `WORKSHOP_SHOTS=-WorkshopReporterOnly` draws only Reporter's screens.
+A Workshop with newsletters waiting at each step: `node check/stage.mjs <new folder>` (port 4811).
 
 On the iPhone simulator (never Simulator.app; `xcrun simctl launch`), against a local Workshop only: launch with
 `-WorkshopBase http://localhost:<port> -WorkshopEmail … -WorkshopPassword …` and `-WorkshopOpen /<person>/<project>`,
@@ -152,6 +154,10 @@ that never answers, with a site that never answers but the list remembered, and 
 is busy when it should sit still, or the opening or a blank page is on the screen where the list should be; it writes
 `sheet.png` to look at. No upload without "launch check passed" on the commit being uploaded, and a look at the sheet.
 When a build changes what a phone stores (a new key, a moved default), add that state to the check's first case.
+
+When a build changes Reporter's screens, also run `tools/reporter-on-mini.sh [dir]`: it takes made-up newsletters through
+the app with a finger (approve the schedule, the sources and the format, use a design, see the draft, read the edition)
+and leaves a picture of each step to look at.
 
 **What froze builds 6 to 8** (Bart, Dec 18): from build 6 the list was rebuilt from `me.cache` in `Workshop.init`, so
 it existed from the app's very first frame, before the window was on the screen. A project opened from a list made

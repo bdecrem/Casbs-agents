@@ -34,7 +34,7 @@ xcrun simctl spawn \$U defaults read "\$P" me.cache >/dev/null 2>&1 && echo "sig
 sleep 6
 xcrun simctl terminate \$U \$B; sleep 1
 for k in WorkshopEmail WorkshopPassword WorkshopBase; do xcrun simctl spawn \$U defaults delete "\$P" \$k 2>/dev/null; done
-TEST_RUNNER_WORKSHOP_EMAIL=owner@example.org TEST_RUNNER_WORKSHOP_PASSWORD=$PW TEST_RUNNER_WORKSHOP_BASE=$BASE TEST_RUNNER_WORKSHOP_OUT=\$O xcodebuild test -project Workshop.xcodeproj -scheme WorkshopTaps -destination "platform=iOS Simulator,id=\$U" -derivedDataPath ~/workshop-taps-dd > \$O/taps.log 2>&1
+TEST_RUNNER_WORKSHOP_EMAIL=owner@example.org TEST_RUNNER_WORKSHOP_PASSWORD=$PW TEST_RUNNER_WORKSHOP_BASE=$BASE TEST_RUNNER_WORKSHOP_OUT=\$O xcodebuild test -project Workshop.xcodeproj -scheme WorkshopTaps -only-testing:WorkshopTaps/Taps -destination "platform=iOS Simulator,id=\$U" -derivedDataPath ~/workshop-taps-dd > \$O/taps.log 2>&1
 grep -E "TAPS|XCTAssert|error:|Test Case|TEST (SUCCEEDED|FAILED)|hung" \$O/taps.log | cut -c1-260 | head -30
 REMOTE
 rsync -a $MINI:workshop-taps-out/ $OUT/taps/ 2>/dev/null; ls $OUT/taps
