@@ -76,7 +76,7 @@ await step('Reporter: a design change starts from the chosen one; a new logo is 
   const d = await rdo('change_design', { brief: 'Bigger section titles.' })
   expect(has(d, 'Changed the design.'), 'the design was not changed')
   const designer = designCalls().at(-1)
-  expect(designer.model === 'claude-opus-5-6' && designer.messages[0].content[0].text.includes('The newsletter has no logo: draw none') && designer.messages[0].content[0].text.includes('#ffc9cf'), 'the designer did not start from the chosen design, or is not on Opus 5.6')
+  expect(designer.model === 'claude-opus-5-6' && designer.max_tokens === 128000 && designer.messages[0].content[0].text.includes('The newsletter has no logo: draw none') && designer.messages[0].content[0].text.includes('#ffc9cf'), 'the designer did not start from the chosen design, or is not on Opus 5.6 with room for a long design')
   const after = (() => { const db = rdb(); const x = db.prepare('SELECT logo_id, concept_id FROM designs ORDER BY id DESC LIMIT 1').get(); db.close(); return x })()
   expect(after.logo_id === null && after.concept_id === before.concept_id, 'the change lost the design it started from')
   const drawn = await O.get(`${rproj}/editions/2/email`)

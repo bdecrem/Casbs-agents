@@ -103,7 +103,7 @@ await step('a message to the assistant: answered, sent the way the plan token ne
   expect(/^\/olga\/harbour-wages\/chat\/\d+#end$/.test(r.at) && has(r, 'Tell me more') && has(r, 'Hello, I study harbour towns.'), `ended at ${r.at}: ${(r.html.match(/<section class="chat"[\s\S]{0,1500}/) || [''])[0]}`)
   conv = r.at.replace('#end', '')
   const b = lastCall()
-  expect(b.model === 'claude-fable-5-2' && b.output_config?.effort === 'high' && b.system.length === 2 && b.stream === true, 'request shape wrong')
+  expect(b.model === 'claude-fable-5-2' && b.output_config?.effort === 'high' && b.system.length === 2 && b.stream === true && b.max_tokens === 128000, 'request shape wrong')
   expect(b.messages[0].content.some(c => /Project: Harbour wages/.test(c.text)), 'opening context missing')
   const acc = await O.get('/account')
   expect(has(acc, '1,200</strong> of 100 million'), 'use not on the account page')

@@ -39,7 +39,18 @@ Bart, Dec 22, 2026: the assistant works from the latest version, tells a person 
 
 Bart, Dec 15, on an answer that ended in "Three decisions for you: 1. Leave documents 13-22 out ... 2. Leave the duplicates (25 and 29) out as well? 3. ...": "this communication is ANNOYING and PEDANTIC and UNCLEAR". It made the person do the assistant's job and pointed at numbers nobody had seen. The section "Deciding and asking" in SYSTEM (`lib/research/agent.mjs`) is the answer: housekeeping is decided and done, at most one question and only one that changes the findings, sources by name and never by number, two to five sentences. Hold any change to the instructions or to a tool's note to it.
 
-Changing SYSTEM, a tool's text or a project's model in the middle of a conversation: Claude's saved thinking is bound to all three, and Fable 5.2 answers 400 when one changed. Each answer is stored with the setup it was written under (`messages.setup`), and `history()` leaves out the thinking from before the last change. So these can be changed at any time; never send older thinking along.
+Changing SYSTEM, a tool's text or a project's model in the middle of a conversation: Claude's saved thinking is bound to all three, and Fable 5.2 and Opus 5.6 answer 400 when one changed. Each answer is stored with the setup it was written under (`messages.setup`), and `history()` leaves out the thinking from before the last change. So these can be changed at any time; never send older thinking along.
+
+## Opus 5.6 (Dec 23, 2026)
+
+Anthropic's guide: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6 . It says to keep the prompts written for 5.5 and to change one only where a behaviour it describes is seen. The live site was counted on Dec 23 (89 calls and 28 turns on 5.6):
+
+- Answer limit: `MAX_TOKENS` in `claude.mjs`, 128,000, for the conversation, reading and the designer. Thinking counts toward it. Do not set a lower one on a call that may think long or write a design.
+- Work before words: 17 of 19 Reporter turns that used a tool began without a sentence first; 5.5 did the same (13 of 13). The step lines on the page show the work, so the prompts are unchanged.
+- No refusal, no cut-off answer and no turn over its rounds in any conversation, so nothing was added for those.
+- Not added, with the reason: the text that keeps research narrow (it lowers web research scores), the one for full detail (answers 25 to 35 percent longer, against "Keep it short"), and "Make visuals look better." to the designer (a change of design keeps what the brief does not mention).
+
+When a new model comes, count again before touching a prompt.
 
 ## Through the tunnel: uploads in parts, answers by polling
 
