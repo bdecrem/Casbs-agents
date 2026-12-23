@@ -1,0 +1,83 @@
+// A project's own keys for publishers: Elsevier and Wiley.
+import fs from 'node:fs'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { DATA, fake, BROWSER, serverLog, step, has, expect } from './world.mjs'
+import { site, ELS_KEY, WILEY_KEY } from './web.mjs'
+import { M, N, pid, proj, conv } from './researcher.mjs'
+import { waitFor } from './collecting.mjs'
+import { accessJob, hasq, finds } from './papers.mjs'
+
+let keyAsk = 0
+await step('a key: asked for with what it gets and how; entered by a member; shown as its last four characters only; never sent to the model', async () => {
+  const cv = proj + conv.slice(conv.indexOf('/chat/'))
+  await M.get(cv)
+  const r = await M.submit(`${cv}/send`, { text: 'Please ask for an Elsevier key' })
+  expect(has(r, 'I asked for the key.') && has(r, 'A key for Elsevier') && has(r, '2 rows wait for it') && has(r, 'enable full-text retrieval for this key'), 'the ask does not say what it gets or how')
+  keyAsk = Number([...r.html.matchAll(/action="[^"]*\/keys\/(\d+)"/g)].map(m => m[1]).at(-1))
+  expect(keyAsk, 'no field for the key')
+  await N.get('/')
+  expect((await N.post(`${proj}/keys/${keyAsk}`, { key: ELS_KEY })).status === 404, 'an outsider could enter a key')
+  expect((await M.post(`${proj}/sources/${keyAsk}/approve`, {})).status === 404, 'the ask could be approved without a key')
+  const saved = await M.submit(`${proj}/keys/${keyAsk}`, { key: ELS_KEY })
+  expect(has(saved, 'The Elsevier key is saved.') && has(saved, 'Key added by'), 'not saved')
+  const set = await M.get(`${proj}/settings`)
+  expect(has(set, 'Ends in 7Q4z') && !has(set, ELS_KEY) && !has(saved, ELS_KEY), 'the key is shown whole, or not at all')
+  const inProject = ['project.db', 'project.db-wal'].some(n => { try { return fs.readFileSync(path.join(DATA, 'projects', pid, n)).includes(ELS_KEY) } catch { return false } })
+  expect(!inProject, 'the key is in the project\'s own file')
+  const told = await M.submit(`${cv}/send`, { text: 'What happened since?' })
+  expect(told.status === 200, 'no answer')
+  const last = JSON.stringify(fake.calls.at(-1).body)
+  expect(/added a key for Elsevier/.test(last), 'the agent was not told a key was added')
+})
+await step('a key: used for the Elsevier rows in a new search over the rows left; a one-page preview is not kept; then removed', async () => {
+  const cv = proj + conv.slice(conv.indexOf('/chat/'))
+  await M.get(cv)
+  const r = await M.submit(`${cv}/send`, { text: `Please try again the rows of paper search ${accessJob}` })
+  expect(has(r, 'I proposed it:') && hasq(r, "with the project's Elsevier key") && has(r, `the rows paper search ${accessJob} could not get`), 'the proposal does not say it uses the key')
+  const id = [...r.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1)
+  await M.submit(`${proj}/sources/${id}/approve`, {})
+  await M.get(cv)
+  const go = await M.submit(`${cv}/send`, { text: `Now start the paper search ${id}` })
+  const n = Number([...go.html.matchAll(/The paper search has started: job (\d+)\./g)].at(-1)?.[1])
+  const job = await waitFor(M, `${proj}/jobs/${n}`, /Finished/, 600)
+  const f = finds(n)
+  expect(f[6]?.outcome === 'got' && f[6].source === "Elsevier, with the project's key" && f[6].doc_id && !String(f[6].url).includes(ELS_KEY), `row 6: ${JSON.stringify(f[6])}`)
+  expect(f[7]?.outcome === 'no_access' && /one-page preview/.test(f[7].reason) && !f[7].doc_id, `row 7: ${JSON.stringify(f[7])}`)
+  if (BROWSER) expect(!f[2], 'a row already got was tried again')
+  expect(site.visits.filter(v => v.url.startsWith('/lookup/elsevier')).every(v => v.key === ELS_KEY), 'Elsevier was asked without the key')
+  expect(has(job, 'Elsevier, with the project') && !has(job, ELS_KEY), 'the job page')
+  expect(!fake.calls.some(c => JSON.stringify(c.body).includes(ELS_KEY)) && !serverLog.includes(ELS_KEY), 'the key reached the model or the log')
+  await M.get(`${proj}/settings`)
+  const gone = await M.submit(`${proj}/keys/remove`, { service: 'elsevier' })
+  expect(has(gone, 'The Elsevier key is removed.') && !has(gone, 'Ends in 7Q4z'), 'not removed')
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const left = main.prepare('SELECT count(*) AS n FROM project_keys').get().n
+  main.close()
+  expect(left === 0, 'the key is still stored')
+})
+await step('a Wiley key: asked for with the steps Wiley states; used for Wiley rows through its API, its token in the header, a second apart; an answer the guides do not describe fails the row', async () => {
+  const cv = proj + conv.slice(conv.indexOf('/chat/'))
+  await M.get(cv)
+  const r = await M.submit(`${cv}/send`, { text: 'Please ask for a Wiley key' })
+  expect(has(r, 'A key for Wiley') && has(r, '2 rows wait for it') && hasq(r, "click-through text-and-data-mining licence") && has(r, 'Ask your library first') && !/orcid/i.test(r.html), 'the ask does not give Wiley\'s steps')
+  const ask = Number([...r.html.matchAll(/action="[^"]*\/keys\/(\d+)"/g)].map(m => m[1]).at(-1))
+  const saved = await M.submit(`${proj}/keys/${ask}`, { key: WILEY_KEY })
+  expect(has(saved, 'The Wiley key is saved.'), 'not saved')
+  const p = await M.submit(`${cv}/send`, { text: `Please try again the rows of paper search ${accessJob}` })
+  expect(hasq(p, "with the project's Wiley key"), 'the proposal does not say it uses the key')
+  const id = [...p.html.matchAll(/\/sources\/(\d+)\/approve"/g)].map(m => m[1]).at(-1)
+  await M.submit(`${proj}/sources/${id}/approve`, {})
+  await M.get(cv)
+  const go = await M.submit(`${cv}/send`, { text: `Now start the paper search ${id}` })
+  const n = Number([...go.html.matchAll(/The paper search has started: job (\d+)\./g)].at(-1)?.[1])
+  await waitFor(M, `${proj}/jobs/${n}`, /Finished/, 600)
+  const f = finds(n)
+  expect(f[8]?.outcome === 'got' && f[8].source === "Wiley, with the project's key" && f[8].doc_id && !String(f[8].url).includes(WILEY_KEY), `row 8: ${JSON.stringify(f[8])}`)
+  expect(f[9]?.outcome === 'failed' && f[9].reason === "Wiley's API answered 503", `row 9: ${JSON.stringify(f[9])}`)
+  const calls = site.visits.filter(v => v.url.startsWith('/lookup/wiley'))
+  expect(calls.length === 2 && calls.every(v => v.token === WILEY_KEY) && calls[1].at - calls[0].at >= 990, `Wiley calls: ${calls.length}`)
+  expect(!fake.calls.some(c => JSON.stringify(c.body).includes(WILEY_KEY)) && !serverLog.includes(WILEY_KEY), 'the token reached the model or the log')
+  await M.get(`${proj}/settings`)
+  expect(has(await M.submit(`${proj}/keys/remove`, { service: 'wiley' }), 'The Wiley key is removed.'), 'not removed')
+})

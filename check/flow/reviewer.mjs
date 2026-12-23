@@ -1,0 +1,316 @@
+// Bibliographies, the help pages, and the Reviewer from the paper to the verdicts.
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { tinyPdf } from '../fake-claude.mjs'
+import { DATA, fake, browser, step, has, expect } from './world.mjs'
+import { O, M, N, conv } from './researcher.mjs'
+import { waitFor } from './collecting.mjs'
+
+await step('a bibliography: references from OpenAlex, Crossref and a sheet become one BibTeX file, one entry per work, unique keys, special characters escaped', async () => {
+  const bib = await import('../../lib/bib.mjs')
+  const refs = [
+    bib.fromOpenAlex({ title: 'Wages & the 50% rule_on the quay', doi: 'https://doi.org/10.5555/QUAY.1', publication_year: 1902, type: 'article',
+      authorships: [{ author: { display_name: 'Maria de la Cruz' } }, { author: { display_name: 'Jan van Dijk' } }],
+      primary_location: { source: { type: 'journal', display_name: 'Harbour {Notes}' } }, biblio: { volume: '3', first_page: '10', last_page: '20' } }),
+    bib.fromCrossref({ title: ['Wages and the rule on the quay'], DOI: '10.5555/quay.1', author: [{ family: 'Cruz', given: 'M.' }], issued: { 'date-parts': [[1902]] }, type: 'journal-article', publisher: 'Harbour Press' }),
+    bib.fromRow({ title: 'Ships of the harbour', authors: 'Hope, A.; Aurora, B.', year: '1901' }),
+    bib.fromRow({ title: 'Ships of the harbour', authors: 'Hope, A.', year: 1901, doi: '' }),
+    bib.fromRow({ title: 'Ships at sea', authors: 'Ada Hope and Bo Aurora', year: 1901 }),
+    { title: '' },
+  ]
+  const entries = bib.bibEntries(refs)
+  expect(entries.length === 3, `${entries.length} entries, not 3 (one per work)`)
+  expect(entries[0].key === 'delacruz1902wages' && entries[1].key === 'hope1901ships' && entries[2].key === 'hope1901shipsb', `keys: ${entries.map(e => e.key)}`)
+  const text = bib.toBibtex(refs, { from: 'Paper search 1' })
+  expect(text.startsWith('% 3 references: Paper search 1'), 'no heading')
+  expect(text.includes('author = {de la Cruz, Maria and van Dijk, Jan}'), 'authors not as "Family, Given"')
+  expect(text.includes('title = {Wages \\& the 50\\% rule\\_on the quay}') && text.includes('journal = {Harbour \\{Notes\\}}'), 'special characters not escaped')
+  expect(text.includes('pages = {10--20}') && text.includes('doi = {10.5555/quay.1}'), 'pages or DOI wrong')
+  expect((text.match(/^@/gm) || []).length === 3 && (text.match(/[{}]/g) || []).length % 2 === 0, 'unbalanced entries')
+  expect(bib.bibFilename('Paper search: Ünïcode & co!') === 'paper-search-unicode-co.bib', 'file name')
+})
+
+await step('"What is this?": every page a person works on links its help, which opens as a page or beside the conversation', async () => {
+  const { HELP } = await import('../../lib/help.mjs')
+  const here = (await O.follow({ location: conv })).at || conv, now = here.replace(/\/chat\/\d+$/, '')     // the project was renamed earlier
+  for (const key of Object.keys(HELP)) {
+    const r = await O.get(`/help/${key}`)
+    expect(r.status === 200 && has(r, `<h1 class="page-title">${HELP[key]}</h1>`) && has(r, 'class="doc help-doc"'), `help ${key}: ${r.status}`)
+  }
+  expect((await O.get('/help/nothing')).status === 404, 'an unknown help page did not answer 404')
+  const out = await browser('help-anon').get('/help/library')
+  expect(out.status === 303 && out.location.startsWith('/signin'), 'help is open to someone signed out')
+  const back = await O.get(`/help/library?from=${encodeURIComponent(now + '/library')}`)
+  expect(has(back, `<a href="${now}/library">Back</a>`), 'help has no way back to the page it came from')
+  for (const bad of ['//example.com/x', 'https://example.com/', '/\\example.com', '/\t/example.com', '/\n/example.com', '/ /example.com', '/x\\/example.com']) {
+    const r = await O.get(`/help/library?from=${encodeURIComponent(bad)}`)
+    expect(!has(r, '>Back</a>'), `help links back to another site: ${bad}`)
+  }
+  for (const [url, key] of [['/teams', 'teams'], ['/account', 'account'], ['/new', 'new'], [`${now}/library`, 'library'], [`${now}/outputs`, 'outputs'], [`${now}/decisions`, 'notebook'], [`${now}/settings`, 'settings']]) {
+    const r = await O.get(url)
+    expect(r.status === 200 && has(r, `class="help-link icon-button" href="/help/${key}?from=`), `${url} has no "What is this?" link to ${key}`)
+  }
+  const c = await O.get(here)
+  expect(has(c, `data-pane="${here}?open=help:conversation" aria-label="What is this?">`), 'the conversation has no "What is this?" link for the pane')
+  const pane = await O.get(`${here}?open=help:conversation`)
+  expect(has(pane, '<aside class="side paper" aria-label="What is this?">') && has(pane, `<h2>${HELP.conversation}</h2>`), 'the help does not open beside the conversation')
+  expect(!has(await O.get(`${here}?open=help:nothing`), '<aside class="side paper" aria-label="What is this?">'), 'an unknown help key opened a pane')
+})
+
+let rv = null     // the Reviewer project the next steps work in
+await step('a Reviewer project: its page asks for the paper; its rail has the paper, the library and the settings; no conversation; an outsider gets 404', async () => {
+  await M.get('/new')
+  const r = await M.submit('/new', { type: 'reviewer', name: 'Quay review' })
+  rv = r.at
+  expect(r.at === '/mo-member/quay-review' && has(r, '<h1 class="page-title">The paper</h1>') && has(r, `action="${rv}/paper"`) && has(r, 'name="files" type="file"') && has(r, 'name="csrf"'), `reviewer page: ${r.at}`)
+  expect(has(r, 'class="help-link icon-button" href="/help/reviewer?from='), 'no "What is this?" link')
+  const side = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
+  expect(side.includes(`<a class="p open" href="${rv}"`) && side.includes('>Library<') && side.includes('>Settings<') && !side.includes('>Conversation<') && !side.includes('>Outputs<'), 'the rail of a Reviewer project')
+  expect((await M.post(`${rv}/send`, { text: 'hello' })).status === 404 && (await M.get(`${rv}/outputs`)).status === 404, 'a Reviewer project has a conversation or outputs')
+  expect((await M.get(`${rv}/library`)).status === 200 && (await M.get(`${rv}/settings`)).status === 200, 'no library or settings')
+  for (const u of ['', '/library', '/settings']) { const x = await N.get(rv + u); expect(x.status === 404, `${u || '/'} answered ${x.status} to an outsider`) }
+  expect((await O.get('/help/reviewer')).status === 200, 'no help page')
+})
+await step('review tables: replacing the references clears what was built on them; a sentence on a page is kept once', async () => {
+  const { storeFor, closeStore } = await import('../../lib/research/store.mjs')
+  const s = storeFor('reviewtables1')
+  const doc = s.addDocument({ kind: 'pdf', title: 'Ships and wages', filename: 'ships.pdf', pages: 3, status: 'ok' })
+  expect(s.reviewPaper() === null, 'a paper before one was set')
+  s.setReviewPaper(doc, 'Mo Member')
+  expect(s.reviewPaper()?.id === doc, 'the paper is not kept')
+  s.setReviewRefs([{ label: '1', text: 'A. Hope (1901). Ships of the harbour.', title: 'Ships of the harbour', authors: ['A. Hope'], year: '1901' }])
+  expect(s.reviewRefs().length === 1 && s.reviewRefs()[0].n === 1 && JSON.stringify(s.reviewRefs()[0].authors) === '["A. Hope"]', 'refs')
+  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', chunk: 1, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] },
+    { page: 1, sentence: 'Ships sail [1].', chunk: 2, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
+  const cites = s.reviewCites()
+  expect(cites.length === 1 && cites[0].refs.length === 1 && cites[0].refs[0].link === 'ok', `cites: ${JSON.stringify(cites)}`)
+  // the overlap page read again by the next chunk, the same sentence with a second reference: one row, two links
+  s.setReviewRefs([{ label: '1', text: 'A. Hope (1901). Ships of the harbour.', title: 'Ships of the harbour', authors: ['A. Hope'], year: '1901' }, { label: '2', text: 'B. Quill (1902). Tides.', title: 'Tides' }])
+  s.setReviewCites([{ page: 3, sentence: 'Ships sail [1, 2].', chunk: 1, quote_status: 'found', refs: [{ n: 1, marker: '[1, 2]', link: 'ok' }] }])
+  s.addReviewCites([{ page: 3, sentence: 'Ships sail [1, 2].', chunk: 2, quote_status: 'found', refs: [{ n: 1, marker: '[1, 2]', link: 'ok' }, { n: 2, marker: '[1, 2]', link: 'ok' }] }])
+  expect(s.reviewCites().length === 1 && s.reviewCites()[0].refs.length === 2, `overlap: ${JSON.stringify(s.reviewCites())}`)
+  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', chunk: 1, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
+  s.setReviewChecks([{ cite_id: s.reviewCites()[0].id, ref_n: 1, verdict: 'supported', quote: 'Ships left at dawn.', quote_page: 1, quote_status: 'found', note: '', doc_id: doc }])
+  expect(s.reviewChecks().length === 1 && s.reviewTable().length === 1 && s.reviewTable()[0].verdict === 'supported', 'checks or table')
+  s.setReviewCites(s.reviewCites().map(c => ({ ...c })))
+  expect(s.reviewChecks().length === 0, 'new cites kept the old checks')
+  s.setReviewCites([{ page: 1, sentence: 'Ships sail [1].', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
+  s.setReviewRefs([{ label: '1', text: 'Again.', title: 'Again' }])
+  expect(s.reviewCites().length === 0 && s.reviewChecks().length === 0 && s.reviewRefs()[0].title === 'Again', 'new refs kept the old cites')
+  closeStore('reviewtables1')
+})
+// the made-up paper the Reviewer reads: a title and text on page 1, more text on 2, its references on 3
+const REVIEW_PAPER = [['Ships and wages on the quay', 'Ships sail at dawn [1]. Wages rose (Hope, 1901).'], ['The tide sets the hours of work.'],
+  ['References', '[1] A. Hope (1901). Ships of the harbour. Harbour Notes 3, 10-20.']]
+await step('Reviewer: the paper is uploaded and kept as the one paper; its DOI found by title or typed; a second paper or a bad DOI refused', async () => {
+  const up = await M.upload(`${rv}/paper`, [{ name: 'quay.pdf', data: tinyPdf(REVIEW_PAPER) }])
+  expect(has(up, 'Ships and wages on the quay') && has(up, '3 pages') && !has(up, `action="${rv}/paper"`), `the paper is not shown: ${up.at}`)
+  expect(has(up, '10.5555/quay.9'), 'the DOI was not found by the title')
+  const again = await M.upload(`${rv}/paper`, [{ name: 'other.pdf', data: tinyPdf(['Another paper entirely']) }])
+  expect(has(again, 'Start a new Reviewer project for another paper.'), 'a second paper was taken')
+  const bad = await M.submit(`${rv}/paper/doi`, { doi: 'not a doi' })
+  expect(has(bad, 'That is not a DOI. It looks like 10.1234/abcd.'), 'a bad DOI was taken')
+  const typed = await M.submit(`${rv}/paper/doi`, { doi: 'https://doi.org/10.5555/QUAY.10' })
+  expect(has(typed, '10.5555/quay.10'), 'the typed DOI is not shown')
+  await M.submit(`${rv}/paper/doi`, { doi: '10.5555/quay.9' })
+  expect((await N.post(`${rv}/paper/doi`, { doi: '10.5555/x.1' })).status === 404, 'an outsider set the DOI')
+  // a scan: no text
+  await M.get('/new')
+  const scan = await M.submit('/new', { type: 'reviewer', name: 'Scan review' })
+  const s2 = await M.upload(`${scan.at}/paper`, [{ name: 'scan.pdf', data: tinyPdf([[], []]) }])
+  expect(has(s2, 'This PDF has no readable text, so it cannot be reviewed.'), 'a scan is not called out')
+  await M.get(`${scan.at}/settings`); await M.submit(`${scan.at}/delete`, { confirm: 'Scan review' })
+})
+await step('Reviewer: references read from the PDF, a DOI found for each, a sheet in the library and a .bib; run again, nothing doubles; a scan sends nothing to Claude', async () => {
+  const { referencePages } = await import('../../lib/reviewer/citations.mjs')
+  const pages = REVIEW_PAPER.map((ls, i) => ({ page: i + 1, text: ls.join('\n') }))
+  expect(referencePages(pages).map(p => p.page).join() === '3', `reference pages: ${referencePages(pages).map(p => p.page)}`)
+  expect(referencePages([1, 2, 3, 4, 5, 6].map(n => ({ page: n, text: 'text' }))).map(p => p.page).join() === '5,6', 'no heading: the last third')
+  await M.get(rv)
+  const go = await M.submit(`${rv}/refs`, {})
+  expect(go.status === 200 && has(go, 'Listing the references'), `refs not started: ${go.status}`)
+  const done = await waitFor(M, rv, /refs\.bib/)
+  expect(has(done, '1 reference'), 'the page does not count the references')
+  const bib = await M.get(`${rv}/refs.bib`)
+  expect(bib.status === 200 && /x-bibtex/.test(bib.headers.get('content-type')) && bib.html.includes('@article{hope1901ships,') && bib.html.includes('doi = {10.5555/ships.1}'), `bib: ${bib.html.slice(0, 300)}`)
+  const lib = await M.get(`${rv}/library`)
+  expect((lib.html.match(/References of Ships and wages on the quay(?!\.csv)/g) || []).length === 1, `the references sheet is not in the library: ${(lib.html.match(/References of[^<]*/g) || []).join(' | ')}`)
+  const refsCalls = fake.calls.filter(c => /^You read the reference list/.test(String(c.body?.system?.[1]?.text || '')))
+  expect(refsCalls.length === 2 && JSON.stringify(refsCalls[1].body.messages).includes('Labels must be unique'), `duplicate labels not sent back once: ${refsCalls.length} calls`)
+  await M.get(rv)
+  await M.submit(`${rv}/refs`, {})
+  const again = await waitFor(M, rv, /List the references again/)
+  expect(has(again, '1 reference'), 'the second run changed the count')
+  const lib2 = await M.get(`${rv}/library`)
+  expect((lib2.html.match(/References of Ships and wages on the quay(?!\.csv)/g) || []).length === 1, 'a second references sheet')
+  // a scan: refused before any job or Claude call
+  await M.get('/new')
+  const scan = await M.submit('/new', { type: 'reviewer', name: 'Scan refs' })
+  await M.upload(`${scan.at}/paper`, [{ name: 'scan.pdf', data: tinyPdf([[], []]) }])
+  const before = fake.calls.length
+  const no = await M.submit(`${scan.at}/refs`, {})
+  expect(has(no, 'This PDF has no readable text') && fake.calls.length === before, 'a scan was sent to Claude')
+  await M.get(`${scan.at}/settings`); await M.submit(`${scan.at}/delete`, { confirm: 'Scan refs' })
+  expect((await N.post(`${rv}/refs`, {})).status === 404 && (await N.get(`${rv}/refs.bib`)).status === 404, 'an outsider reached the references')
+})
+await step('Reviewer: fetching the cited papers through Fideaux, then the citing sentences, each link checked', async () => {
+  const { chunksOf, linkOk } = await import('../../lib/reviewer/citations.mjs')
+  expect(JSON.stringify(chunksOf([1, 2, 3, 4, 5, 6, 7].map(n => ({ page: n, text: 't' }))).map(c => c.pages)) === '[[1,2,3],[3,4,5],[5,6,7]]', 'chunks')
+  const hope = { label: 'Hope 1901', authors: ['A. Hope'], year: '1901' }
+  expect(linkOk('[3-5]', { label: '4' }) && linkOk('[3, 7]', { label: '7' }) && !linkOk('[3, 7]', { label: '5' }), 'numeric markers')
+  expect(linkOk('(Hope, 1901)', hope) && linkOk('Hope et al. (1901)', hope) && !linkOk('(Hope, 1902)', hope) && !linkOk('(Smith, 2001)', hope), 'author-year markers')
+  const page = await M.get(rv)
+  expect(has(page, 'Fetch the cited papers') && has(page, 'It looks for the cited paper and fetches a free copy if there is one.'), 'the page does not offer the fetch')
+  const go = await M.submit(`${rv}/fetch`, {})
+  expect(go.status === 200 && has(go, 'Fetching the cited papers'), `fetch not started: ${go.status}`)
+  await waitFor(M, rv, /1 of 1 cited paper/)
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const rvId = main.prepare("SELECT public_id FROM projects WHERE slug = 'quay-review'").get().public_id
+  main.close()
+  const db = new DatabaseSync(path.join(DATA, 'projects', rvId, 'project.db'), { readOnly: true })
+  const sheet = Number(db.prepare("SELECT value FROM meta WHERE key = 'review_sheet'").get().value)
+  expect(db.prepare('SELECT doc_id FROM study_papers WHERE sheet_doc_id = ? AND row = 2').get(sheet)?.doc_id, 'no document for the cited paper')
+  const citesNow = () => {
+    const links = db.prepare('SELECT * FROM review_cite_refs').all()
+    return db.prepare('SELECT * FROM review_cites ORDER BY id').all().map(c => ({ ...c, refs: links.filter(l => l.cite_id === c.id) }))
+  }
+  await M.get(rv)
+  const c1 = await M.submit(`${rv}/cites`, {})
+  expect(c1.status === 200 && has(c1, 'Finding the citing sentences'), `cites not started: ${c1.status}`)
+  await waitFor(M, rv, /Find the citing sentences again/)
+  const cites = citesNow()
+  const by = t => cites.find(c => c.sentence === t)
+  expect(cites.length === 4 && by('Hope showed that wages doubled [1].')?.quote_status === 'not_found' && by('Ships sail at dawn [1].')?.refs[0].link === 'ok' && by('Wages rose (Hope, 1901).')?.refs[0].link === 'ok', `cites: ${JSON.stringify(cites)}`)
+  const made = by('A sentence that is in no paper (Smith, 2001).')
+  expect(made?.quote_status === 'not_found' && made.refs[0].link === 'unmatched', `a made-up sentence was not marked: ${JSON.stringify(made)}`)
+  const citeCalls = fake.calls.filter(c => /^You find the citing sentences/.test(String(c.body?.system?.[1]?.text || '')))
+  const shown = await M.get(rv)
+  expect(has(shown, '2 were not found in the paper and will not be checked'), 'the page does not say which sentences were left out')
+  expect(citeCalls.length === 2, `the citing sentences were not sent back once: ${citeCalls.length}`)
+  expect(citeCalls.every(c => !JSON.stringify(c.body.system).includes('Ships of the harbour') && JSON.stringify(c.body.messages[0]).includes('Ships of the harbour')), 'the reference list is not in the user turn')
+  await M.get(rv)
+  await M.submit(`${rv}/cites`, {})
+  await waitFor(M, rv, /Find the citing sentences again/)
+  expect(citesNow().length === 4, 'running it again doubled the sentences')
+  db.close()
+  expect((await N.post(`${rv}/fetch`, {})).status === 404 && (await N.post(`${rv}/cites`, {})).status === 404, 'an outsider started a step')
+})
+await step('Reviewer: verdicts, each with a quote found in the cited paper; a paper not fetched is not sent; a long one is read in part', async () => {
+  const before = fake.calls.length
+  await M.get(rv)
+  const go = await M.submit(`${rv}/checks`, {})
+  expect(go.status === 200 && has(go, 'Checking each citation'), `checks not started: ${go.status}`)
+  await waitFor(M, rv, /Check each citation again/)
+  const idOf = slug => {
+    const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+    try { return main.prepare('SELECT public_id FROM projects WHERE slug = ?').get(slug).public_id } finally { main.close() }
+  }
+  const checksOf = slug => {
+    const id = idOf(slug)
+    const db = new DatabaseSync(path.join(DATA, 'projects', id, 'project.db'), { readOnly: true })
+    const rows = db.prepare('SELECT c.sentence, k.* FROM review_checks k JOIN review_cites c ON c.id = k.cite_id').all()
+    db.close()
+    return rows
+  }
+  const rows = checksOf('quay-review')
+  const dawn = rows.find(r => r.sentence === 'Ships sail at dawn [1].'), wages = rows.find(r => r.sentence === 'Wages rose (Hope, 1901).')
+  expect(rows.length === 2 && !rows.some(r => /Smith|doubled/.test(r.sentence)), `unmatched links or sentences not in the paper were checked: ${JSON.stringify(rows)}`)
+  expect(dawn?.verdict === 'supported' && dawn.quote === 'Ships left the harbour at dawn in summer.' && dawn.quote_status === 'found', `dawn: ${JSON.stringify(dawn)}`)
+  expect(wages?.verdict === 'could_not_check' && wages.note === 'The quote given was not found in the cited paper.', `wages: ${JSON.stringify(wages)}`)
+  const sent = fake.calls.slice(before).filter(c => /^You check whether a cited paper/.test(String(c.body?.system?.[1]?.text || '')))
+  expect(sent.length === 2 && JSON.stringify(sent[0].body).includes('judged per work'), `checks calls: ${sent.length}`)
+  // a second Reviewer project: its reference is never fetched, so nothing is sent for it
+  await M.get('/new')
+  const two = await M.submit('/new', { type: 'reviewer', name: 'Quay review two' })
+  await M.upload(`${two.at}/paper`, [{ name: 'quay.pdf', data: tinyPdf(REVIEW_PAPER) }])
+  await M.get(two.at); await M.submit(`${two.at}/refs`, {}); await waitFor(M, two.at, /List the references again/)
+  await M.get(two.at); await M.submit(`${two.at}/cites`, {}); await waitFor(M, two.at, /Find the citing sentences again/)
+  const mid = fake.calls.length
+  await M.get(two.at); await M.submit(`${two.at}/checks`, {}); await waitFor(M, two.at, /Check each citation again/)
+  const rows2 = checksOf(two.at.split('/').pop())
+  expect(rows2.length === 2 && rows2.every(r => r.verdict === 'could_not_check' && r.note === 'The cited paper was not fetched.') && fake.calls.length === mid, `not fetched: ${JSON.stringify(rows2)}`)
+  await M.get(`${two.at}/settings`); await M.submit(`${two.at}/delete`, { confirm: 'Quay review two' })
+  // a cited paper longer than the limit: its pages that share the most words with the sentences, the note says so
+  const { citedText } = await import('../../lib/reviewer/citations.mjs')
+  const { storeFor, closeStore } = await import('../../lib/research/store.mjs')
+  const s = storeFor('reviewlong1')
+  const d = s.addDocument({ kind: 'pdf', title: 'Long', filename: 'long.pdf', pages: 3, status: 'ok' })
+  s.addPage(d, 1, 'Rope and sails. '.repeat(30)); s.addPage(d, 2, 'Ships left the harbour at dawn. '.repeat(10)); s.addPage(d, 3, 'Rope again. '.repeat(30))
+  const t = citedText(s, s.document(d), ['Ships sail at dawn from the harbour.'], 600)
+  expect(t.cut && t.text.includes('[page 2]') && !t.text.includes('[page 1]') && t.note === 'Only part of the cited paper was read: it is long.', `long: ${JSON.stringify(t).slice(0, 300)}`)
+  closeStore('reviewlong1')
+  expect((await N.post(`${rv}/checks`, {})).status === 404, 'an outsider started the checks')
+})
+await step('Reviewer: the result: counts by verdict, a row per citation with its evidence, a CSV; an outsider reaches nothing; over the allowance no job', async () => {
+  const page = await M.get(rv)
+  expect(has(page, '2 citations: 1 supported, 1 could not check'), 'no counts line')
+  const table = page.html.match(/<table[^>]*class="[^"]*review-result[\s\S]*?<\/table>/)?.[0] || ''
+  expect(table.includes('data-label="Page">Page 1</td>'), 'on a phone a row starts with a bare page number')
+  expect((table.match(/<tr>/g) || []).length === 3 && table.includes('Ships sail at dawn [1].') && table.includes('Supported') && table.includes('Could not check') && table.includes('Ships left the harbour at dawn in summer.'), `result table: ${table.slice(0, 400)}`)
+  expect(/href="[^"]*\/library\/\d+\?page=1&amp;q=Ships/.test(table), 'the evidence does not open the cited page')
+  expect(has(page, 'About ') && has(page, ' tokens'), 'the buttons do not say what they cost')
+  expect(has(page, 'href="' + rv + '/result.csv"') && has(page, 'href="' + rv + '/refs.bib"'), 'no downloads')
+  const csv = await M.get(`${rv}/result.csv`)
+  const lines = csv.html.replace(/^\ufeff/, '').trim().split('\n')
+  expect(csv.status === 200 && /text\/csv/.test(csv.headers.get('content-type')) && lines[0] === 'page,sentence,reference,verdict,evidence,evidence_page,note' && lines.length === 3, `csv: ${csv.html.slice(0, 300)}`)
+  for (const u of ['/result.csv', '/refs.bib']) expect((await N.get(rv + u)).status === 404, `${u} answered an outsider`)
+  for (const u of ['/refs', '/fetch', '/cites', '/checks']) expect((await N.post(rv + u, {})).status === 404, `${u} answered an outsider`)
+  // over the allowance: the reason, and no job
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
+  const mo = main.prepare("SELECT id FROM users WHERE handle = 'mo-member'").get().id
+  const jobsBefore = main.prepare('SELECT count(*) AS n FROM jobs').get().n
+  main.prepare('UPDATE users SET claude_limit = 1 WHERE id = ?').run(mo)
+  await M.get(rv)
+  const no = await M.submit(`${rv}/checks`, {})
+  const after = main.prepare('SELECT count(*) AS n FROM jobs').get().n
+  main.prepare('UPDATE users SET claude_limit = 100000000 WHERE id = ?').run(mo)
+  main.close()
+  expect(has(no, 'left this month') && after === jobsBefore, 'over the allowance, a job was made')
+})
+await step('Reviewer: markers read strictly, sentences kept once whatever their punctuation, review jobs named, CSV cells not formulas, a step not started twice', async () => {
+  const { linkOk, reviewCsv } = await import('../../lib/reviewer/citations.mjs')
+  const printed = { label: 'Hope 1901', authors: ['Hope, A.'], year: '1901' }
+  expect(linkOk('(Hope, 1901)', printed) && !linkOk('(Smith, 1901)', printed), 'a family name given as printed, "Hope, A."')
+  expect(!linkOk('(Smith, 2020)', { label: '20', authors: [], year: '2020' }), 'a renumbered label matched any author')
+  expect(!linkOk('(Hope, 1901b)', { label: 'Hope 1901a', authors: ['A. Hope'], year: '1901a' }) && linkOk('(Hope, 1901a)', { label: 'Hope 1901a', authors: ['A. Hope'], year: '1901a' }), 'year letters')
+  let threw = false
+  try { expect(!linkOk('(Hope, 1)', { label: 'Hope 1901', authors: ['A. Hope'], year: '[1901' }), 'a bracketed year matched') } catch (e) { threw = !/matched/.test(e.message); if (!threw) throw e }
+  expect(!threw, 'a year with a bracket threw')
+  const csv = reviewCsv([{ page: 1, sentence: '=HYPERLINK("x")', label: '1', title: '+t', verdict: 'supported', quote: '@q', quote_status: 'found', quote_page: 1, note: '-n' }])
+  expect(csv.split('\n')[1].startsWith(`1,"'=HYPERLINK`) && !/,[=+@-]/.test(csv.split('\n')[1].replace(/"'[=+@-]/g, '')), `csv: ${csv}`)
+  const { storeFor, closeStore } = await import('../../lib/research/store.mjs')
+  const s = storeFor('reviewfix1')
+  s.setReviewRefs([{ label: '1', text: 'A. Hope (1901). Ships.', title: 'Ships' }])
+  s.setReviewCites([{ page: 2, sentence: 'Ships sail at dawn [1].', chunk: 1, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'unmatched' }] }])
+  s.addReviewCites([{ page: 2, sentence: 'Ships sail at  dawn [1]', chunk: 2, quote_status: 'found', refs: [{ n: 1, marker: '[1]', link: 'ok' }] }])
+  const one = s.reviewCites()
+  expect(one.length === 1 && one[0].refs[0].link === 'ok', `punctuation made a second row: ${JSON.stringify(one)}`)
+  closeStore('reviewfix1')
+  // the job pages say what the job is
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
+  const p = main.prepare("SELECT id FROM projects WHERE slug = 'quay-review'").get()
+  const n = main.prepare("SELECT n FROM jobs WHERE project_id = ? AND kind = 'review_refs' ORDER BY id LIMIT 1").get(p.id).n
+  const jp = await M.get(`${rv}/jobs/${n}`)
+  expect(jp.status === 200 && !has(jp, 'undefined') && has(jp, 'References'), `job page: ${(jp.html.match(/<h1[^>]*>[^<]*/) || [''])[0]}`)
+  // a step already waiting: the same step is refused, and no second job is made
+  main.prepare("INSERT INTO jobs (project_id, n, user_id, kind, lane, title, spec, estimate_tokens, status, created_at) VALUES (?, 98, NULL, 'review_cites', 'claude', 'Held', '{}', 0, 'waiting', '2026-12-17')").run(p.id)
+  const count = () => main.prepare('SELECT count(*) AS k FROM jobs WHERE project_id = ?').get(p.id).k
+  const before = count()
+  await M.get(rv)
+  const twice = await M.submit(`${rv}/cites`, {})
+  const checks = await M.submit(`${rv}/checks`, {})
+  const after = count()
+  main.prepare('DELETE FROM jobs WHERE project_id = ? AND n = 98').run(p.id)
+  main.close()
+  expect(has(twice, 'already under way') && has(checks, 'citing sentences are still being found') && after === before, `a second job was made: ${before} ${after}`)
+  // what comes after the reference list is read only when asked for
+  const box = await M.get(rv)
+  expect(has(box, 'name="after" value="1"') && !/name="after" value="1"[^>]*checked/.test(box.html), 'no unticked box for the pages after the references')
+  await M.submit(`${rv}/cites`, { after: '1' })
+  await waitFor(M, rv, /Find the citing sentences again/)
+  const m2 = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true })
+  const specs = m2.prepare("SELECT spec FROM jobs WHERE project_id = ? AND kind = 'review_cites' ORDER BY id").all(p.id).map(r => JSON.parse(r.spec))
+  m2.close()
+  const pagesOf = sp => (sp.chunks || []).flatMap(c => c.pages)
+  expect(pagesOf(specs[0]).join() === '1,2' && pagesOf(specs.at(-1)).includes(3) && specs.at(-1).after === true, `pages read: ${specs.map(sp => pagesOf(sp).join('|'))}`)
+})

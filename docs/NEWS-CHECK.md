@@ -35,7 +35,7 @@ Bart, Dec 22: convert the work at ola.cx/calm-filter into a Workshop project wit
 ## Where things are
 
 - `apps/newscheck/`: `server.mjs` (routes and the extension's API), `views.mjs`, `public/` (the look, fonts and pictures), `import.mjs`, `release.mjs`, `store.mjs`, `schema.mjs`, `model.mjs` (every Claude call and its prompt), `check.mjs`, `keys.mjs`, `trending.mjs`, `door.mjs` (the client of the door).
-- Checks: the News Check steps at the end of `check/flow.mjs`; the stand-in answers in `check/fake-newscheck.mjs`.
+- Checks: the News Check steps in `check/flow/network.mjs`; the stand-in answers in `check/fake-newscheck.mjs`.
 
 ## Not done
 
