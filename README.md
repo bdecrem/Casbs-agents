@@ -72,7 +72,11 @@ node check/assets.mjs            # remakes public/og.png from public/og/og.html,
 ## Layout
 
 ```
-server.mjs        routes, the request pipeline (session, Origin and form-token checks), admin commands
+server.mjs        the request pipeline (session, Origin and form-token checks) and the order the routes are registered in
+lib/commands.mjs  the admin commands
+lib/pages.mjs     what every route answers with: a page, a redirect with a message, JSON
+lib/access.mjs    who may open what under /<person>/<project>, and which parts each type of project has
+lib/*-routes.mjs  the addresses: account, team, owner (the site's owners), project (starting one, settings, members)
 lib/config.mjs    settings from the environment
 lib/db.mjs        the SQLite file and its numbered migrations
 lib/auth.mjs      accounts, passwords (scrypt), sessions, the sign-in lockout, password resets
@@ -85,13 +89,18 @@ lib/research/     Researcher: store.mjs (the per-project SQLite file), agent.mjs
                   claude.mjs (the Messages API, streamed), ingest.mjs (PDF, CSV, XLSX), collect.mjs + fetcher.mjs
                   (collecting from the web, politely), papers.mjs (finding the papers for a sheet of studies),
                   read.mjs (reading jobs), query.mjs + queryworker.mjs
-                  (read-only SQL in its own process), markdown.mjs (the agent's answers as HTML, quotes checked)
+                  (read-only SQL in its own process), markdown.mjs (the agent's answers as HTML, quotes checked);
+                  the addresses every type shares: conversation-, library-, job- and output-routes.mjs, and turns.mjs
+                  (starting an answer, going on after an approval)
+lib/reviewer/, lib/reporter/, lib/builder/   the other types of project, each with its own routes.mjs
+lib/designer/, lib/coding/   the Designer, and document coding and validation: parts every type may use
 lib/http.mjs      security headers, cookies, form and upload bodies, the Origin check, static files
 lib/html.mjs      the html`` template tag that escapes every value
 lib/views.mjs     the suite's pages (landing, sign-in, teams, account) and the shared layout
 lib/views/        researcher.mjs and owner.mjs: the app's pages
 public/           site.css, site.js, fonts, icons, og.png
-check/            flow.mjs, fideaux.mjs, shots.mjs, assets.mjs, fake-claude.mjs
+check/            flow.mjs (its steps in check/flow/, a file per part), fideaux.mjs, shots.mjs, assets.mjs, fake-claude.mjs
+CLAUDE.md         the rules for the next agent; those of one part are in the CLAUDE.md of its folder, or in docs/
 ```
 
 ## Data
