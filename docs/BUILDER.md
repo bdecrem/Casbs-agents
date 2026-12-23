@@ -1,6 +1,6 @@
 # Builder
 
-Status: a proposal for a fifth project type, first called Coder, written Dec 17, 2026 and revised the same day after Luke's answers in Discord; Bart named it Builder the same day. Coding documents, validation and fetching from a list (components 3, 4 and 5) are built and live on casbs.ola.cx since Dec 17, in Researcher. Slice 1 is built on Dec 17: the Builder type, owners only, its agent and its sealed computer, with the Files and Runs pages (`lib/builder/`, `check/box.mjs`). The rest of component 2 and slice 5 are next. Luke and Bart edit this file; what is decided gets written here before anything is built.
+Status: a proposal for a fifth project type, first called Coder, written Dec 17, 2026 and revised the same day after Luke's answers in Discord; Bart named it Builder the same day. Coding documents, validation and fetching from a list (components 3, 4 and 5) are built and live on casbs.ola.cx since Dec 17, in Researcher. Slice 1 is built on Dec 17: the Builder type, owners only, its agent and its sealed computer, with the Files and Runs pages (`lib/builder/`, `check/box.mjs`). Since then: the internet switch and project websites (Dec 18), and the versions of a project's code and its downloads (Dec 22), components 6 to 8 below. The rest of component 2 and slice 5 are next. Luke and Bart edit this file; what is decided gets written here before anything is built.
 
 ## Where it comes from
 
@@ -20,7 +20,7 @@ Luke, on the parts: "please update all of the documents given our conversation a
 
 A Builder project is a well-tuned Claude with all of the Workshop's research tools: Library, sheets, Fideaux searches, reading runs with checked quotes, outputs and the Lab Notebook, plus pages that keep the data in order. It adds one thing: the agent can write and run its own code, in a sealed computer that belongs to the project. The data management Luke called the winning bit is the centre of the design. Everything the code makes lands in the places people already know.
 
-It is built from five components, each described below with the same four parts (what it is for, what it is fed, what it hands back, where it shows) and with what it needs from the others. Each can be built and used on its own; three of them (coding documents, validation, fetching from a list of sites) also work outside a Builder project.
+It is built from eight components, each described below with the same four parts (what it is for, what it is fed, what it hands back, where it shows) and with what it needs from the others. Each can be built and used on its own; three of them (coding documents, validation, fetching from a list of sites) also work outside a Builder project. A project uses what it needs: most only ever run scripts, some have a website, some make something people install.
 
 ## Why a new type
 
@@ -54,7 +54,7 @@ So, as proposed:
 - **Shows**: in the conversation as steps in plain words; on the Files and Runs pages (component 2).
 - **Needs**: nothing else to work. Without fetching it works on uploads and the Library; without coding documents it makes no calls to a model from code.
 
-The computer has no network and sees only its own folder (see "What the agent may not do"). It sleeps when idle and wakes on the next request. The agent calls Claude from the Workshop, never from inside the computer.
+The computer has no network, unless an owner of the site turned on the project's internet switch (component 6), and sees only its own folder (see "What the agent may not do"). It sleeps when idle and wakes on the next request. The agent calls Claude from the Workshop, never from inside the computer.
 
 ## Component 2: the pages that keep the data in order
 
@@ -80,7 +80,7 @@ Luke asked (Dec 17): "the coding includes writing code that fires off a set of s
 - **Shows**: as a job (Jobs page and a report in the conversation); the result as a table in Outputs and as a sheet in the Library; in a Builder project also as a file the scripts can use.
 - **Needs**: the job runner and the person's allowance, which exist. It does not need the sealed computer: in Researcher it runs on Library documents.
 
-The project's computer has no network, so a script never calls a model itself. The agent prepares the set and the Workshop runs it as a job, one call per row. A trial on about 15 rows runs first, and the whole set runs after a member approves the size. The cost goes on the person's allowance. Each call is one question and one answer, and the model inside the job has no tools, so there is no nested tool use. It uses Claude only for now; another model would be a later decision.
+A script never calls a model itself. (A project's website can, with the switch on, through the Workshop's door: component 6.) The agent prepares the set and the Workshop runs it as a job, one call per row. A trial on about 15 rows runs first, and the whole set runs after a member approves the size. The cost goes on the person's allowance. Each call is one question and one answer, and the model inside the job has no tools, so there is no nested tool use. It uses Claude only for now; another model would be a later decision.
 
 ## Component 4: validation
 
@@ -112,6 +112,44 @@ Yes: a third kind of Fideaux job, beside the paper search and the story search (
 - **Shows**: as a job with its rows and a CSV; the files in the Library, and in a Builder project also in the computer's folder.
 - **Needs**: nothing but Fideaux. It works in any type of project. Researcher's collecting already fetches approved addresses with the same fetcher; this job takes it to long lists, with an outcome row per address, through Fideaux's one door.
 
+## Component 6: the internet switch and a project's website
+
+Bart, Dec 18: "Add an optional network switch to Builder: off by default, on for this project, plus a way for the outside world (the Calm Filter Chrome extension and the website's visitors) to reach the box."
+
+- **For**: a project whose code has to be reached from outside or reach out: a website, or the server behind an app that runs elsewhere.
+- **Fed**: a program the project runs all the time (`serve` in its folder), or an app kept in the Workshop's own code (`apps/<name>/`), which the Workshop copies in and keeps up to date.
+- **Hands back**: a website at `/site/<project id>/`. Anyone can open it; the program decides what a visitor sees and what only a signed-in member does. It is told who the member is and whether they are the owner, an editor or a member, and gets no cookie and no password.
+- **Shows**: the switch in the project's Settings, with who turned it on and when; a Website link in the sidebar.
+- **Needs**: component 1. Only an owner of the site can turn the switch on, never a member and never the assistant.
+
+With the switch on, the computer reaches the public internet through the Workshop's proxy and nothing else: not the server, not our network, no other project. Pages of a project's website run no scripts in the browser, since they share the Workshop's address. A website calls Claude only through the Workshop's door, charged to a member of the project and stopped at their allowance; no key is in the computer.
+
+**The project's own data.** What a website or an app keeps goes in the project's own database, in tables whose names start with `app_`. So it is in the nightly backup and in the project's "Download the database", and the assistant can read it with its sql tool. The program sees those tables and none of the project's others.
+
+## Component 7: the versions of its code
+
+Bart, Dec 22: every Builder project's code is under version control, in git repositories we host ourselves, one per project, so nobody has to know GitHub.
+
+- **For**: never losing work: seeing what changed, when and for whom, and going back.
+- **Fed**: every change to the project's folder: a file the assistant writes, what a command changes, an app the Workshop puts in, code put in from outside.
+- **Hands back**: a numbered version for each change, by itself. A person or the assistant can go back to one, for all the code or for one file; what was there before stays a version. Any version downloads as a zip, and all of them as one file that git, and so GitHub, can take.
+- **Shows**: on the Versions page. The assistant reads and uses the same versions.
+- **Needs**: component 1.
+
+It is git itself, one repository per project beside the project's database on the server, in the nightly backup. The code in the project's computer cannot reach it, so nothing that runs there can change its own history. Copies of library documents, databases, files over 1 MB and files that hold keys (`.env`, `name.local.js`) are left out.
+
+## Component 8: downloads, and apps that run elsewhere
+
+Bart, Dec 22: one standard way for any Builder project to offer downloads.
+
+- **For**: something people install or keep: a Chrome extension, a program, a data file.
+- **Fed**: a file or a folder of the project's folder, a name and a version.
+- **Hands back**: a copy as of that moment, a folder as a zip, at an address that stays the same from version to version. The last five versions are kept.
+- **Shows**: on the Downloads page, and on the project's website when it shows them. The project's members can take every download. Only the project's owner can open a version to everyone, one version at a time; one that holds a key can never be opened.
+- **Needs**: component 1, and component 7 to say which version of the code it was made from.
+
+**An app that runs elsewhere**, such as a Chrome extension, an iPhone app or a Mac program, is a Builder project like any other. Its code has a folder of its own in the project and its versions with the rest; its server, if it needs one, is the project's website (component 6); it goes out as a download. It runs on people's own devices, so it does not use the project's computer or its switch, and it talks to its own project's website and nowhere else of ours. The project's computer cannot build or try everything: an extension is only files, but an iPhone or Mac app is built on a Mac, outside the Workshop, from the same code. Calm Filter is the first: its extension, its website and the reader behind both are one project.
+
 ## Each part on its own, for owners
 
 Luke, Dec 17, 2026: "the individual named tools might be used by the larger tools like researcher but I think having direct access to them can also be useful. Can the new project tab list all the components as projects for super users? This would help ensure modular architecture and aid human in the loop debugging and software testing."
@@ -122,7 +160,8 @@ So the site's owners (`CASBS_AGENTS_OWNERS`) see a second group on New project, 
 
 The server also runs Bart's other product, so code a model writes stays shut in its own computer.
 
-- The project's computer has no network. The web comes in only through a fetch a member approves, site by site, through Fideaux (component 5).
+- The project's computer has no network. The web comes in only through a fetch a member approves, site by site, through Fideaux (component 5). The one exception is a project whose internet switch an owner of the site turned on (component 6), and then only the public internet.
+- It cannot turn that switch on, make a download open to everyone, or change the versions of the code.
 - Nothing of the server is in its reach. It sees its own folder and nothing else: no other project, none of our settings.
 - Limits to start: 2 processors, 4 GB of memory, 20 GB of disk. A command in the conversation may run 2 minutes and a job 8 hours. At most 2 project computers run at once, and each goes to sleep after 30 idle minutes.
 - Claude's work is charged to the person's monthly allowance, as in every type. Long coding turns cost real allowance, and large jobs wait for an owner's yes, as today.
@@ -139,8 +178,8 @@ What we take:
 
 What we leave:
 
-- Ola's open models and its way for a project's computer to reach a model. Builder calls Claude from the Workshop, so the project's computer never talks to a model.
-- Publishing pages to the public web, and the Mac and iPhone apps.
+- Ola's open models and its way for a project's computer to reach a model. Builder calls Claude from the Workshop, so the project's computer never talks to a model by itself.
+- The Mac and iPhone apps. (Pages on the public web were on this list until Dec 18: component 6.)
 
 ## Slices
 
@@ -151,6 +190,8 @@ Each slice is one component, or a clear part of one, and ends with something a p
 3. **Coding documents as a set of calls** (component 3), with the trial first, in Researcher and in Builder. *Built and live Dec 17 in Researcher (`lib/coding/`); Builder uses the same door once it exists.*
 4. **Validation** (component 4): the counts and the table grouped by document, then the discovery list and the rulings in the Lab Notebook. *The counts and the table are built and live Dec 17 (`lib/coding/validate.mjs`); the discovery list and the rulings are not.*
 5. **Long script jobs and built reports**: scripts that run for hours with progress and a report, and HTML reports in the closed-off frame on the Files page.
+6. **The internet switch and a project's website** (component 6). *Built and live Dec 18; Calm Filter's website runs on it.*
+7. **Versions and downloads** (components 7 and 8). *Built Dec 22.*
 
 ## Settled
 
@@ -160,6 +201,8 @@ Each slice is one component, or a clear part of one, and ends with something a p
 - The components are kept apart and described on their own. Luke: "the key is to keep these components clearly articulated and modular."
 - Validation is its own component with two purposes, and its first version is the counts and the colour-coded table grouped by document (Luke's words above).
 - Fetching from a list of sites is a Fideaux job (Luke: "in effect an extension of fideaux").
+- A project's website and its internet: a switch, off by default, that only an owner of the site turns on (Bart, Dec 18). It does not change the rule above for research: papers, stories and documents still come in through Fideaux.
+- The code of every Builder project has its versions in git, on our own server, one repository per project (Bart, Dec 22).
 - The name is Builder (Bart, Dec 17: "approved", to "Builder, as Luke suggests, or Coder").
 - The sealed computers may run on the server, the Mac Studio, beside Ola's, which means keeping Ola's container service running there (Bart, Dec 17: "approved").
 

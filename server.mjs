@@ -2,6 +2,7 @@
 //   node server.mjs                              the web app on PORT (default 4810)
 //   node server.mjs users                        list the accounts
 //   node server.mjs reset-password <email>       print a one-time link to set a new password, valid for an hour
+//   node server.mjs put-code | make-download | code-repo   a Builder project's code, from outside (lib/builder/outside.mjs)
 import http from 'node:http'
 import crypto from 'node:crypto'
 import { PORT, ORIGIN, FORM_UPLOAD_KB } from './lib/config.mjs'
@@ -14,6 +15,7 @@ import { register as registerReviewer } from './lib/reviewer/citations.mjs'
 import * as box from './lib/builder/box.mjs'
 import * as reporterRoutes from './lib/reporter/routes.mjs'
 import * as network from './lib/builder/network.mjs'
+import * as outside from './lib/builder/outside.mjs'
 import { forward, PREFIX as SITE_PREFIX } from './lib/builder/forward.mjs'
 import * as schedule from './lib/reporter/schedule.mjs'
 import { connected } from './lib/research/claude.mjs'
@@ -43,7 +45,7 @@ import * as reviewerRoutes from './lib/reviewer/routes.mjs'
 import * as builderRoutes from './lib/builder/routes.mjs'
 
 migrate()
-runCommand()      // one of the commands above ends the process here; without one the site starts
+await runCommand()      // one of the commands above ends the process here; without one the site starts
 
 // ---- routes
 const routes = []
@@ -56,6 +58,7 @@ accountRoutes.register({ route })
 teamRoutes.register({ route })
 projectRoutes.registerNew({ route })
 ownerRoutes.register({ route })
+builderRoutes.registerDownload({ route })
 // "What is this?": the help for one kind of page; ?from= is the page it was opened from (a path on this site only)
 route('GET', '/help/:key', ctx => {
   const key = ctx.params.key, text = helpText(key)
@@ -164,4 +167,4 @@ parts.sweep()
 jobs.registerRunner('read', runReading)
 jobs.registerRunner('make', runMaking)
 schedule.register()
-server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs(); box.startSleeper(); schedule.start(); network.start() })
+server.listen(PORT, () => { log(`The Workshop on http://localhost:${PORT} (public address ${ORIGIN})`); jobs.startJobs(); box.startSleeper(); schedule.start(); network.start(); outside.start() })

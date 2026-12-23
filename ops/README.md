@@ -50,6 +50,8 @@
 - A new News Check (or another app in `apps/`) in a Builder project of an owner of the site:
   `node server.mjs install-app <handle>/<project> <app>`, with the server's settings. The switch alone is in the
   project's Settings, for owners of the site.
+- A Builder project's code from Claude Code (Dec 22, 2026), with the server's settings (`cd ~/casbs-agents && set -a && . ~/.casbs-agents.env && set +a`):
+  `node server.mjs code-repo <handle>/<project>`, `put-code`, `make-download` (`lib/builder/CLAUDE.md`, "Code that runs elsewhere, and changing code from outside").
 - Sockets of computers with the switch on are in `<data>/boxes/<project id>/` (not backed up; made again at start).
   A computer with the switch on is `workshop-<16 hex>-net` beside its disk `workshop-<16 hex>`.
 - `check/box.mjs` on the Studio: `CASBS_AGENTS_BOX_PREFIX=boxcheck- node --no-warnings check/box.mjs` (its own names,

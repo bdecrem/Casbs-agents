@@ -8,6 +8,8 @@ import { O, M, N, proj, lastCall } from './researcher.mjs'
 import { waitFor } from './collecting.mjs'
 import { mainDb } from './reporter-steps.mjs'
 import { bpid } from './builder.mjs'
+import { zip } from '../../lib/research/xlsx.mjs'
+import { unzip } from '../../lib/research/ingest.mjs'
 
 // ---- Builder's network switch (lib/builder/network.mjs) and the way in to a project's own server (forward.mjs);
 // then News Check as a Builder project's own code (apps/newscheck): its website, the Chrome extension's contract with
@@ -259,7 +261,7 @@ await step('News Check: its data is in the project\'s own file, kept when its se
   const off = await O.submit(`${eproj}/settings/network`, { on: '0' })
   expect(has(off, 'Off. When on') && (await siteGet(`${epid}/hello`)).status === 404, 'the echo site still answers')
 })
-await step("News Check: what Calm Filter's first server kept is copied in, twice without doubling; the extension's download; the assistant is told of the website", async () => {
+await step("News Check: what Calm Filter's first server kept is copied in, twice without doubling; the assistant is told of the website", async () => {
   const door = path.join(env.CASBS_AGENTS_BOXES_DIR, kpid, 'door.sock')
   const put = (file, obj) => new Promise(done => { const c = spawn(process.execPath, [path.join(ROOT, 'apps/newscheck', file)], { env: { PATH: process.env.PATH, WORKSHOP_DOOR: door } }); let t = ''; c.stdout.on('data', x => t += x); c.stderr.on('data', x => t += x); c.on('exit', () => done(t)); c.stdin.end(JSON.stringify(obj)) })
   const at = Date.parse('2026-12-18T20:00:00Z'), uid = '0f0e0d0c-1111-4222-8333-444455556666', buid = '0f0e0d0c-9999-4222-8333-444455556666'
@@ -271,11 +273,86 @@ await step("News Check: what Calm Filter's first server kept is copied in, twice
   expect((await put('import.mjs', old)).includes('added: 0 claims, 0 reviews by people, 0 rating changes, 0 briefs'), 'copied twice')
   const page = (await O.get(`/site/${kpid}/stories/${uid}`)).html
   expect(page.includes('Added by Pat Old') && page.includes('I saw it.') && page.includes('Lighthouse</a>') && page.includes('Harbour News'), 'the copied story')
-  const zip = Buffer.from('504b0506000000000000000000000000000000000000', 'hex')
-  expect((await put('release.mjs', { version: '3.1', file: 'calm-filter-3.1.zip', zip: zip.toString('base64') })).includes('version 3.1'), 'no release')
-  const dl = await fetch(`${ORIGIN}/site/${kpid}/download`, { headers: { Cookie: O.cookie() } })
-  expect(dl.status === 200 && dl.headers.get('content-type') === 'application/zip' && Buffer.from(await dl.arrayBuffer()).equals(zip) && (await siteGet(`${kpid}/download`)).status === 403, `the download: ${dl.status}`)
   await O.submit(`${kproj}/send`, { text: 'How does the project stand?' })
   const told = JSON.stringify(lastCall().messages)
   expect(told.includes('This project has a website of its own') && told.includes(`${ORIGIN}/site/${kpid}`) && told.includes('app_') && !told.includes('its folder is empty'), 'the assistant is not told of the website')
+})
+await step('News Check: the extension\'s scorer: verdicts by post and topic, a batch the model will not judge is halved, only with the key, metered to its maker', async () => {
+  const posts = [{ id: 'a', author: 'x', text: 'They are all fools, these harbour people' }, { id: 'b', text: 'Claim: The quay reopened on Monday' }, { id: 'c', text: 'unreadable' }, { id: 'd', text: '' }, { id: 'e', text: 'x'.repeat(9000) }]
+  expect((await kapi('POST', '/score', { posts, topics: [] })).status === 401, 'answered without the key')
+  const main = mainDb(), used = () => main.prepare('SELECT count(*) AS n FROM usage').get().n, before = used()
+  const r = await kapiKeyed('POST', '/score', { posts, topics: ['harbour', 'harbour', ' '] })
+  const { verdicts } = await r.json(), by = Object.fromEntries(verdicts.map(v => [v.id, v]))
+  expect(r.status === 200 && Object.keys(by).sort().join('') === 'abe', `the verdicts: ${JSON.stringify(verdicts)}`)
+  expect(by.a.inflammatory === true && by.a.affect === 'HAN' && by.a.about.join() === 'harbour' && by.a.claim === null && by.b.inflammatory === false && by.b.claim === 'The quay reopened on Monday' && !by.b.about.length, 'a verdict is wrong')
+  expect(used() > before, 'the calls are not recorded'); main.close()
+  expect((await kapiKeyed('POST', '/score', { posts: Array(26).fill(posts[0]) })).status === 400 && (await kapiKeyed('POST', '/score', { nothing: 1 })).status === 400, 'a wrong request was taken')
+  const long = Array.from({ length: 25 }, (_, i) => ({ id: `l${i}`, text: `${i} ${'y'.repeat(5000)}`, quoted: 'z'.repeat(5000) }))
+  const many = await Promise.all([1, 2, 3, 4, 5, 6].map(() => kapiKeyed('POST', '/score', { posts: long })))
+  expect(many.every(x => x.status === 200), `six batches at once: ${many.map(x => x.status)}`)
+})
+
+// ---- the code of a Builder project from outside, its versions, and its downloads (lib/builder/{outside,history,downloads}.mjs)
+const kslug = () => kproj.slice(1)
+const outside = (args, input) => spawnSync(process.execPath, ['--no-warnings', 'server.mjs', ...args], { cwd: ROOT, env, input })
+const outsideAsync = (args, input) => new Promise(done => { const c = spawn(process.execPath, ['--no-warnings', 'server.mjs', ...args], { cwd: ROOT, env }); let t = ''; c.stdout.on('data', d => { t += d }); c.stderr.on('data', d => { t += d }); c.on('close', code => done({ code, t })); c.stdin.end(input) })
+const ext = (version, more = {}) => zip(Object.entries({ 'manifest.json': JSON.stringify({ name: 'Calm', version }), 'content.js': 'look()\n', 'key.local.js': 'var KEY = "sesame-not-in-history"\n', ...more }).map(([name, data]) => ({ name, data: Buffer.from(data) })))
+const kdo = async (tool, input) => { await O.get(kproj); return O.submit(`${kproj}/send`, { text: `do ${tool} ${JSON.stringify(input)}` }) }
+await step('Code from outside: a folder is put in and is a version with no key in it; the Workshop\'s own copy of an app and work done in the project are not written over', async () => {
+  const one = await outsideAsync(['put-code', kslug(), 'extension', '--say', 'The extension moves in'], ext('4.0'))
+  expect(one.code === 0 && /extension\/ is in, 3 files: version \d+/.test(one.t), `put: ${one.t}`)
+  const page = await O.get(`${kproj}/versions`)
+  expect(has(page, 'The extension moves in') && has(page, 'extension/content.js (added)') && !has(page, 'key.local.js'), 'the version is not on the page, or names the key')
+  const repo = outside(['code-repo', kslug()]).stdout.toString().trim()
+  const all = spawnSync('git', ['--git-dir', repo, 'log', '-p', '--all', '--format=%B'], { encoding: 'utf8' }).stdout
+  expect(all.includes('look()') && !all.includes('sesame'), 'the key is in the history, or the code is not')
+  const app = await outsideAsync(['put-code', kslug(), 'newscheck', '--say', 'x'], ext('1'))
+  expect(app.code === 1 && app.t.includes("Workshop's own copy"), `the app's folder: ${app.t}`)
+  await kdo('write_file', { path: 'extension/content.js', content: 'look(harder)\n' })
+  const two = await outsideAsync(['put-code', kslug(), 'extension', '--say', 'x'], ext('4.1'))
+  expect(two.code === 1 && /was changed in the project .*by Olga/.test(two.t), `written over: ${two.t}`)
+  const over = await outsideAsync(['put-code', kslug(), 'extension', '--say', 'Version 4.1', '--over'], zip([{ name: 'manifest.json', data: Buffer.from('{"version":"4.1"}') }, { name: 'main.js', data: Buffer.from('go()') }]))
+  expect(over.code === 0, over.t)
+  const files = await O.get(`${kproj}/files`)
+  expect(has(files, 'extension/main.js') && !has(files, 'extension/content.js') && has(files, 'extension/key.local.js'), 'the folder is not as it was sent, or its key went')
+  const notes = kdb(); expect(notes.prepare("SELECT count(*) AS n FROM notes WHERE what = 'code'").get().n >= 2, 'the conversations are not told'); notes.close()
+  expect(outside(['put-code', 'nobody/nothing', 'x', '--say', 'x'], ext('1')).status === 1 && outside(['put-code', kslug(), 'extension'], ext('1')).status === 1, 'a wrong command was taken')
+})
+await step('Downloads: the assistant makes one of a folder; the members get it, nobody else; one with a key can never be opened to everyone; the website is told', async () => {
+  const made = await kdo('make_download', { path: 'extension', name: 'Calm Filter for Chrome' })
+  expect(has(made, 'Made a download:') && has(made, 'Calm Filter for Chrome 4.1'), 'no step line')
+  const at = `/download/${kpid}/calm-filter-for-chrome`
+  const mine = await fetch(`${ORIGIN}${at}`, { headers: { Cookie: O.cookie() } }), z = unzip(Buffer.from(await mine.arrayBuffer()))
+  expect(mine.status === 200 && mine.headers.get('content-type') === 'application/zip' && /calm-filter-for-chrome-4\.1\.zip/.test(mine.headers.get('content-disposition')) && mine.headers.get('x-content-type-options') === 'nosniff', `the download: ${mine.status}`)
+  expect([...z.keys()].sort().join() === ['key.local.js', 'main.js', 'manifest.json'].map(f => `calm-filter-for-chrome-4.1/${f}`).join() && z.get('calm-filter-for-chrome-4.1/main.js')().toString() === 'go()', `in the zip: ${[...z.keys()]}`)
+  for (const who of [N]) expect((await who.get(at)).status === 404, 'someone outside the project got it')
+  expect((await fetch(`${ORIGIN}${at}`)).status === 404 && (await fetch(`${ORIGIN}/download/${kpid}/nothing`)).status === 404, 'a visitor got it')
+  await O.get(`${kproj}/downloads`)
+  const opened = await O.submit(`${kproj}/downloads/calm-filter-for-chrome/open`, { version: '4.1' })
+  expect(has(opened, 'holds a private file') && (await fetch(`${ORIGIN}${at}`)).status === 404, 'a download with a key was opened')
+  expect(has(await O.get(`/site/${kpid}/extension`), `href="${at}"`) && has(await O.get(`/site/${kpid}/extension`), 'version 4.1') && !(await (await siteGet(`${kpid}/`)).text()).includes(at), 'the website does not show it, or shows a visitor')
+  expect(has(await kdo('make_download', { path: 'extension', name: 'calm filter for chrome' }), 'is out already'), 'the same version twice')
+  const cli = await outsideAsync(['make-download', kslug(), 'extension', '--name', 'Calm Filter for Chrome', '--version', '4.2'])
+  expect(cli.code === 0 && cli.t.includes('4.2 is on the Downloads page'), cli.t)
+})
+await step('Downloads: the project\'s owner opens one to everyone; the next version waits for the owner again; closed and removed, it is gone', async () => {
+  await kdo('write_file', { path: 'out/quays.csv', content: 'quay\nnorth\n' })
+  await kdo('make_download', { path: 'out/quays.csv', name: 'Quays' })
+  const at = `${ORIGIN}/download/${kpid}/quays`
+  expect((await fetch(at)).status === 404, 'open from the start')
+  const page = await O.get(`${kproj}/downloads`)
+  expect(has(page, 'Let anyone download version 1') && has(page, 'members can download it.'), 'the page')
+  await O.submit(`${kproj}/downloads/quays/open`, { version: '1' })
+  const got = await fetch(at)
+  expect(got.status === 200 && (await got.text()) === 'quay\nnorth\n' && /^attachment/.test(got.headers.get('content-disposition')), 'not open')
+  await kdo('write_file', { path: 'out/quays.csv', content: 'quay\nsouth\n' })
+  await kdo('make_download', { path: 'out/quays.csv', name: 'Quays' })
+  expect((await (await fetch(at)).text()).includes('north') && (await O.get(`/download/${kpid}/quays`)).html.includes('south'), 'a visitor got the version nobody opened')
+  await O.get(`${kproj}/downloads`)
+  await O.submit(`${kproj}/downloads/quays/close`)
+  expect((await fetch(at)).status === 404 && (await O.get(`/download/${kpid}/quays`)).status === 200, 'not closed')
+  expect((await N.post(`${kproj}/downloads/quays/open`, { version: '1' })).status === 404, 'someone outside opened one')
+  await O.get(`${kproj}/downloads`)
+  await O.submit(`${kproj}/downloads/quays/remove`)
+  expect((await O.get(`/download/${kpid}/quays`)).status === 404, 'not removed')
 })

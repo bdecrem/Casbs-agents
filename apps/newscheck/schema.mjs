@@ -30,9 +30,6 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS app_trend (
     day TEXT PRIMARY KEY, user_id INTEGER NOT NULL, stories TEXT, next INTEGER NOT NULL DEFAULT 0, wrote INTEGER NOT NULL DEFAULT 0,
     failed INTEGER NOT NULL DEFAULT 0, started_at TEXT NOT NULL, finished_at TEXT)`,
-  // the extension's download: one zip, put here by release.mjs (it carries the project's key, so members only)
-  `CREATE TABLE IF NOT EXISTS app_release (
-    id INTEGER PRIMARY KEY CHECK (id = 1), version TEXT NOT NULL, file TEXT NOT NULL, zip_base64 TEXT NOT NULL, at TEXT NOT NULL)`,
 ]
 // columns added after a table was first made: [table, column, type]. uid: the brief's id in Calm Filter's first server
 export const ADDED = [['app_briefs', 'uid', 'TEXT'], ['app_briefs', 'edited_by', 'TEXT'], ['app_briefs', 'edited_at', 'TEXT']]

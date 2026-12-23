@@ -43,6 +43,19 @@ try {
   const who = await inA('id -u; pwd')
   fact(who.output.trim() === '1000\n/work', 'commands run as uid 1000 in /work', who.output.trim().replace(/\n/g, ' '))
 
+  // files read and written many at once, for the versions of the code and the downloads (box.readMany, remove)
+  await box.write(A, 'code/run me "x".sh', '#!/bin/sh\necho hi\n', { exec: true })
+  await box.write(A, 'code/ünï.bin', Buffer.from([0, 10, 255, 123, 10]), { exec: false })
+  await inA('ln -s /etc/passwd code/link; ln -s /etc code/dir; mkfifo code/pipe; echo 1 > .hidden')
+  const many = await box.readMany(A, all => [...all, { path: 'code/link', size: 1 }, { path: 'code/pipe', size: 1 }, { path: 'code/gone', size: 1 }, { path: '../etc/passwd', size: 1 }])
+  const got = Object.fromEntries(many.map(f => [f.path, f]))
+  fact(got['code/run me "x".sh']?.exec === true && got['code/ünï.bin']?.exec === false && got['code/ünï.bin'].data.equals(Buffer.from([0, 10, 255, 123, 10])) && !!got['.hidden'], 'many files are read at once, byte for byte, with which can be run', Object.keys(got).join(', '))
+  line(!got['code/link'] && !got['code/pipe'] && many.length === 3, 'have the server read through a symbolic link, a pipe or a path outside the folder', Object.keys(got).join(', '))
+  await box.remove(A, ['code/run me "x".sh', 'code/ünï.bin'])
+  const left = (await box.list(A)).map(f => f.path)
+  fact(!left.includes('code/ünï.bin') && !left.includes('code/run me "x".sh') && left.includes('.hidden'), 'files are removed by name, and only those')
+  await inA('rm -rf code .hidden')
+
   // the configuration as the container service holds it
   const info = JSON.parse(execFileSync(CONTAINER_BIN, ['inspect', box.boxName(A)], { encoding: 'utf8' }))[0]?.configuration || {}
   const mounts = (info.mounts || []).map(m => m.destination)

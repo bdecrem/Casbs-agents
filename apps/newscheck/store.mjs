@@ -10,7 +10,6 @@
 //   app_keys           the Chrome extension's key: its SHA-256 and last four characters only
 //   app_daily          the morning briefs, on or off, and who they are metered to
 //   app_trend          a morning's run: the day's stories and how far it has come (so a restart carries on)
-//   app_release        the Chrome extension's download (release.mjs puts it there)
 import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { sql, one, batch } from './door.mjs'
@@ -170,10 +169,3 @@ export async function briefFor(text) {
   }
   return null
 }
-
-// ---- the extension's download
-/** { version, file, at } of the download, or null. */
-export const release = () => one('SELECT version, file, at FROM app_release WHERE id = 1')
-export const releaseZip = async () => Buffer.from((await one('SELECT zip_base64 FROM app_release WHERE id = 1'))?.zip_base64 || '', 'base64')
-export const setRelease = ({ version, file, zip }) => sql(`INSERT INTO app_release (id, version, file, zip_base64, at) VALUES (1,?,?,?,?)
-  ON CONFLICT(id) DO UPDATE SET version = excluded.version, file = excluded.file, zip_base64 = excluded.zip_base64, at = excluded.at`, version, file, zip, nowIso())

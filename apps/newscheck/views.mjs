@@ -101,7 +101,7 @@ ${install({ base, viewer, release })}` })
 }
 const install = ({ base, viewer, release }) => html`<h2 id="install">Install it</h2>
 <ol class="steps">
-<li>${viewer ? release ? html`<a href="${base}/download">Download the extension</a> <span class="quiet">(version ${release.version})</span>` : 'There is no download here yet' : html`<a href="${signIn(base, '/extension')}">Sign in to download the extension</a>`}.</li>
+<li>${viewer ? release ? html`<a href="${release.address}">Download the extension</a> <span class="quiet">(version ${release.version})</span>` : 'There is no download here yet' : html`<a href="${signIn(base, '/extension')}">Sign in to download the extension</a>`}.</li>
 <li>Unzip it.</li>
 <li>In Chrome, open <code>chrome://extensions</code>.</li>
 <li>Turn on Developer mode, top right.</li>

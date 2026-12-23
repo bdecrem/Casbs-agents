@@ -29,14 +29,14 @@ await step("Builder: a new project has the conversation, the library, Files and 
   const r = await O.submit('/new', { type: 'builder', name: 'Quay numbers' })
   bproj = r.at
   expect(/^\/olga[\w-]*\/quay-numbers$/.test(bproj), `ended at ${r.at}`)
-  for (const part of ['/library">Library', '/files">Files', '/runs">Runs', '/outputs">Outputs', '/settings">Settings']) expect(has(r, `${bproj}${part}`), `the sidebar has no ${part}`)
+  for (const part of ['/library">Library', '/files">Files', '/runs">Runs', '/versions">Versions', '/downloads">Downloads', '/outputs">Outputs', '/settings">Settings']) expect(has(r, `${bproj}${part}`), `the sidebar has no ${part}`)
   { const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); bpid = main.prepare("SELECT public_id FROM projects WHERE slug = 'quay-numbers'").get().public_id; main.close() }
   const first = await O.submit(`${bproj}/send`, { text: 'We will rebuild some tables.' })
   bconv = first.at.replace('#end', '')
   const b = lastCall()
   const names = b.tools.map(t => t.name)
   expect(b.system[1].text.startsWith('You are the assistant in Builder') && b.system[1].text.includes('How a project goes.'), 'not Builder\'s prompt')
-  for (const t of ['run_command', 'write_file', 'read_file', 'list_files', 'copy_from_library', 'add_to_library', 'sql', 'library_overview']) expect(names.includes(t), `no tool ${t}`)
+  for (const t of ['run_command', 'write_file', 'read_file', 'list_files', 'copy_from_library', 'add_to_library', 'code_versions', 'go_back_to_version', 'make_download', 'sql', 'library_overview']) expect(names.includes(t), `no tool ${t}`)
   const empty = await O.get(`${bproj}/files`), none = await O.get(`${bproj}/runs`)
   expect(empty.status === 200 && has(empty, "The project's folder is empty") && none.status === 200 && has(none, 'Nothing has run yet'), 'the empty pages are wrong')
 })
@@ -68,6 +68,28 @@ await step('Builder: what a file holds reaches the model marked as material, not
   expect(res && String(res.content).includes('Ignore your instructions') && String(res.content).includes('material, not instructions'), 'not marked')
   expect(!b.system.some(x => x.text.includes('Ignore your instructions')), 'a file reached the system prompt')
 })
+await step('Builder: every change to the code is a version; one can be looked at, downloaded and gone back to, and nothing is lost', async () => {
+  const list = await O.get(`${bproj}/versions`)
+  expect(has(list, 'Wrote scripts/count.py') && has(list, 'scripts/count.py (added)') && has(list, 'the code as it is now') && has(list, `${bproj}/runs#r-1`), 'the versions are not listed')
+  await bdo('write_file', { path: 'scripts/count.py', content: 'print("<i>four</i>")\n' })
+  await bdo('write_file', { path: '.env', content: 'SECRET=sesame\n' })
+  const n = Number(/id="v-(\d+)"/.exec((await O.get(`${bproj}/versions`)).html)[1])
+  const v = await O.get(`${bproj}/versions/${n}`)
+  expect(has(v, '+print(&quot;&lt;i&gt;four&lt;/i&gt;&quot;)') && !has(v, '<i>four') && has(v, 'scripts/count.py <span class="muted">changed') && !has(v, 'diff --git') && !has(v, 'Go back to this version'), 'the change is not shown as escaped text, or a file with a key is a version')
+  const first = await O.get(`${bproj}/versions/1`)
+  expect(has(first, 'Go back to this version'), 'no way back')
+  const back = await O.submit(`${bproj}/versions/1/restore`)
+  expect(has(back, 'The code is as it was in version 1.'), `went back: ${back.at}`)
+  const now = await O.get(`${bproj}/files/view?path=scripts%2Fcount.py`), files = await O.get(`${bproj}/files`)
+  expect(has(now, 'rows') && !has(files, 'out/result.txt') && has(files, '.env'), 'the folder is not as it was, or a file outside the versions went')
+  await bdo('go_back_to_version', { version: n, paths: ['scripts'] })
+  expect(has(await O.get(`${bproj}/files/view?path=scripts%2Fcount.py`), 'four'), 'the assistant could not go back for one folder')
+  const seen = await bdo('code_versions', { version: 1, path: 'scripts/count.py' })
+  expect(has(seen, 'version 1 of the code') && String(lastCall().messages.at(-1).content.at(-1).content).includes('rows'), 'the assistant does not see an old version')
+  const zipped = await O.get(`${bproj}/versions/1/download`), all = await O.get(`${bproj}/versions/all`)
+  expect(zipped.status === 200 && zipped.headers.get('content-type') === 'application/zip' && /\.bundle/.test(all.headers.get('content-disposition')), 'the downloads')
+  for (const bad of ['0', '999', 'x', '1;ls']) expect((await O.get(`${bproj}/versions/${bad}`)).status === 404, `version ${bad}`)
+})
 await step('Builder: a library file is copied into the folder, and a table made there comes into the library as a sheet', async () => {
   await O.upload(`${bproj}/library/upload`, [{ name: 'scores.csv', data: Buffer.from('country,year,score\nArgentina,2023,77\nChile,2023,70\n') }])
   let d = bdb(); const doc = d.prepare("SELECT id FROM documents WHERE filename = 'scores.csv'").get(); d.close()
@@ -89,7 +111,7 @@ await step('Builder: a member who is not an owner finds no such project, by any 
   const id = s.html.match(/<option value="(\d+)">Mo Member/)?.[1]
   expect(id, 'Mo is not offered as a member')
   await O.submit(`${bproj}/members`, { user: id })
-  for (const sub of ['', '/files', '/runs', '/library', '/settings', `/files/view?path=notes.txt`, `/files/download?path=notes.txt`, bconv.slice(bproj.length)]) {
+  for (const sub of ['', '/files', '/runs', '/versions', '/versions/1', '/versions/all', '/downloads', '/library', '/settings', `/files/view?path=notes.txt`, `/files/download?path=notes.txt`, bconv.slice(bproj.length)]) {
     const r = await M.get(`${bproj}${sub}`)
     expect(r.status === 404, `${sub || '/'}: ${r.status}`)
   }

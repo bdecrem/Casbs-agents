@@ -16,6 +16,7 @@
 // the project's key in x-calm-key (or Authorization: Bearer); answers allow any origin:
 //   POST /check     { claim, post: { url, author, text, quoted, time } } -> the finished claim, or { id, status: "checking" }
 //   GET  /check/:id -> the claim as it stands
+//   POST /score     { posts: [{ id, author, text, quoted, images, link }], topics } -> { verdicts: [...] } (score.mjs)
 //   POST /feedback  { id, note } -> { ok: true }   (a reader's "Wrong? Tell us", kept as a review on the story)
 //   GET  /stats     -> { claims: { verdict: count } }
 //   GET  /health    -> { ok: true }   (no key)
@@ -26,6 +27,7 @@ import { fileURLToPath } from 'node:url'
 import * as F from './store.mjs'
 import * as V from './views.mjs'
 import { answerClaim, checkAgain, resume, Refused } from './check.mjs'
+import { scorePosts, batchOf, MAX_POSTS } from './score.mjs'
 import { makeKey, removeKey, keyOf, keyUser } from './keys.mjs'
 import * as trending from './trending.mjs'
 import { writeBrief } from './model.mjs'
@@ -35,7 +37,8 @@ const DIR = path.dirname(fileURLToPath(import.meta.url))
 // the website's look, pictures and fonts, by address
 const FILES = Object.fromEntries([['style.css', 'text/css; charset=utf-8', 300], ['og.png', 'image/png', 86400], ['icon.png', 'image/png', 86400], ['inter.woff2', 'font/woff2', 86400 * 30], ['inter-tight.woff2', 'font/woff2', 86400 * 30]]
   .map(([name, type, age]) => [`/${name}`, { type, age, data: fs.readFileSync(path.join(DIR, 'public', name)) }]))
-const PER_PAGE = 50, CLAIM_MAX = 1000, BODY_MAX = 64 * 1024
+const PER_PAGE = 50, CLAIM_MAX = 1000, BODY_MAX = 64 * 1024, SCORE_BODY_MAX = 1024 ** 2
+const EXTENSION = 'calm-filter-for-chrome'          // the download's name in its address: "Calm Filter for Chrome"
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, x-calm-key, authorization', 'Access-Control-Max-Age': '600' }
 const log = (...a) => console.log(new Date().toISOString().slice(0, 19), ...a)
 const str = (v, n) => typeof v === 'string' ? v.replace(/\r/g, '').trim().slice(0, n) : ''
@@ -64,10 +67,14 @@ function viewerOf(req) {
   try { name = decodeURIComponent(String(h['x-workshop-name'] || '')) } catch {}
   return { id, name: name || 'A member', role: h['x-workshop-role'] }
 }
-async function readBody(req) {
-  if (Number(req.headers['content-length'] || 0) > BODY_MAX) return null
+// what the visitor may download of what the project offers (the Workshop's Downloads, lib/builder/downloads.mjs): the extension
+function extensionOf(req) {
+  try { return JSON.parse(decodeURIComponent(String(req.headers['x-workshop-downloads'] || '[]'))).find(d => d.slug === EXTENSION) || null } catch { return null }
+}
+async function readBody(req, max = BODY_MAX) {
+  if (Number(req.headers['content-length'] || 0) > max) return null
   let size = 0; const chunks = []
-  for await (const c of req) { size += c.length; if (size > BODY_MAX) return null; chunks.push(c) }
+  for await (const c of req) { size += c.length; if (size > max) return null; chunks.push(c) }
   const text = Buffer.concat(chunks).toString('utf8')
   if (/json/.test(req.headers['content-type'] || '')) { try { const v = JSON.parse(text || '{}'); return v && typeof v === 'object' ? v : null } catch { return null } }
   return Object.fromEntries(new URLSearchParams(text))
@@ -97,6 +104,13 @@ async function api(req, res, sub, method) {
       if (e instanceof Refused) return sendJson(res, 429, { error: 'the allowance for this month is used up' })
       throw e
     }
+  }
+  if (sub === '/score' && method === 'POST') {
+    const b = batchOf(await readBody(req, SCORE_BODY_MAX))
+    if (!b) return sendJson(res, 400, { error: `send { posts: [...] }, at most ${MAX_POSTS}` })
+    if (b.posts.length && await allowance(who)) return sendJson(res, 429, { error: 'the allowance for this month is used up' })
+    try { return sendJson(res, 200, { verdicts: await scorePosts(b.posts, b.topics, who) }) }
+    catch (e) { log('scoring failed', e?.message || e); return sendJson(res, 502, { error: 'scoring failed' }) }
   }
   const m = /^\/check\/([\w-]{1,80})$/.exec(sub)
   if (m && method === 'GET') { const c = await F.claimByUid(m[1]); return c ? sendJson(res, 200, F.record(c)) : sendJson(res, 404, { error: 'not found' }) }
@@ -136,16 +150,9 @@ async function site(req, res, sub, method, url) {
   let m
 
   if (method === 'GET' && FILES[sub]) { const f = FILES[sub]; res.writeHead(200, { 'Content-Type': f.type, 'Content-Length': f.data.length, 'Cache-Control': `max-age=${f.age}` }); return res.end(f.data) }
-  if (method === 'GET' && (sub === '/' || sub === '')) return sendPage(res, 200, V.landing({ ...ctx, release: await F.release() }))
+  if (method === 'GET' && (sub === '/' || sub === '')) return sendPage(res, 200, V.landing({ ...ctx, release: extensionOf(req) }))
   if (method === 'GET' && !viewer) throw new MembersOnly()
   if (method === 'GET' && sub === '/claims') return listPage()
-  if (method === 'GET' && sub === '/download') {
-    const rel = await F.release()
-    need(rel)
-    const zip = await F.releaseZip()
-    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${rel.file}"`, 'Content-Length': zip.length, 'Cache-Control': 'private, no-store' })
-    return res.end(zip)
-  }
   if (method === 'POST' && sub === '/claims') {
     need(V.canEdit(viewer))
     const b = await readBody(req) || {}
@@ -214,13 +221,13 @@ async function site(req, res, sub, method, url) {
     return redirect(res, `${s.base}/briefs/${old.id}?m=brief`)
   }
 
-  if (method === 'GET' && sub === '/extension') return sendPage(res, 200, V.extension({ ...ctx, key: await keyOf(), release: await F.release() }))
-  if (method === 'POST' && sub === '/extension/key') { need(V.isOwner(viewer)); const newKey = await makeKey(viewer); return sendPage(res, 200, V.extension({ ...ctx, key: await keyOf(), release: await F.release(), newKey })) }
+  if (method === 'GET' && sub === '/extension') return sendPage(res, 200, V.extension({ ...ctx, key: await keyOf(), release: extensionOf(req) }))
+  if (method === 'POST' && sub === '/extension/key') { need(V.isOwner(viewer)); const newKey = await makeKey(viewer); return sendPage(res, 200, V.extension({ ...ctx, key: await keyOf(), release: extensionOf(req), newKey })) }
   if (method === 'POST' && sub === '/extension/key/remove') { need(V.isOwner(viewer)); return redirect(res, `${s.base}/extension?m=${await removeKey() ? 'keyremoved' : 'nokey'}`) }
   throw new NotFound()
 }
 
-const API = /^\/(check|check\/[^/]+|feedback|stats|health)$/
+const API = /^\/(score|check|check\/[^/]+|feedback|stats|health)$/
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://box')
   // the addresses the pages had at ola.cx/calm-filter

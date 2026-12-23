@@ -650,6 +650,16 @@ table.docs, table.steps, table.people { width: 100%; border-collapse: collapse; 
 .runs .query { max-height: 420px; overflow-y: auto; }
 .run-files { font-size: 15px; overflow-wrap: anywhere; }
 .box-files td[data-label="File"] { overflow-wrap: anywhere; }
+/* Builder's Downloads: an address in a sentence, and what the owner can do with a download */
+.address { overflow-wrap: anywhere; }
+.download-acts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0 0; }
+/* Versions and Downloads: one entry's lines belong together, the entries apart */
+.versions > li { padding-bottom: 20px; }
+.versions > li p { margin: 0 0 4px; }
+.versions-all { margin: 24px 0 48px; }
+form + .output-downloads { margin-top: 20px; }
+.change-file { font-size: 16px; margin: 24px 0 8px; overflow-wrap: anywhere; }
+.change-file .muted { font-weight: 400; margin-left: 8px; }
 .output-made { margin: -8px 0 32px; }
 .output-table { overflow-x: auto; margin: 0 0 16px; }
 .output-table table { border-collapse: collapse; font-size: 15px; }

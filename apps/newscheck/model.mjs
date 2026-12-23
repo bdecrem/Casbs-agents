@@ -22,6 +22,8 @@ const today = () => nowIso().slice(0, 10)
 const pacificDay = () => new Date(Date.parse(nowIso())).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
 const bare = u => String(u || '').replace(/\/+$/, '')
 
+/** The model declined, or gave no usable answer: asking the same again would not help. */
+export class NoAnswer extends Error {}
 /**
  * One answer by one tool call. { model, effort, system, user, tool: { name, description, input_schema }, web, who,
  * rounds }. Returns { input, seen }: the tool's input and every text the web tools gave back. Throws with plain words.
@@ -38,13 +40,13 @@ export async function answer({ model, effort = 'low', system, user, tool, web = 
     const call = r.content.find(b => b.type === 'tool_use' && b.name === tool.name && !b._bad)
     if (call) return { input: call.input || {}, seen: seen.join('\n') }
     if (r.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content }); continue }
-    if (r.stop_reason === 'refusal') throw new Error('Claude declined to check this.')
+    if (r.stop_reason === 'refusal') throw new NoAnswer('Claude declined to check this.')
     if (nudged) break
     nudged = true
     messages.push({ role: 'assistant', content: content.length ? content : [{ type: 'text', text: '(no answer)' }] })
     messages.push({ role: 'user', content: [{ type: 'text', text: `Call ${tool.name} now with your answer.` }] })
   }
-  throw new Error('the check gave no answer')
+  throw new NoAnswer('the check gave no answer')
 }
 
 const SOURCE = { type: 'object', properties: { outlet: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, published: { type: ['string', 'null'] } }, required: ['outlet', 'title', 'url', 'published'], additionalProperties: false }

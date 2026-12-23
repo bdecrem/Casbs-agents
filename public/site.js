@@ -512,7 +512,7 @@ addEventListener('resize', () => { keptWidths(); placeGrip() })
 //   pages are the server's archivesOf(), by kind (data-kind on the project's link).
 const ARCHIVES = {
   research: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
-  builder: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/files', 'Files'], ['/runs', 'Runs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
+  builder: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/files', 'Files'], ['/runs', 'Runs'], ['/versions', 'Versions'], ['/downloads', 'Downloads'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
   reviewer: [['/library', 'Library'], ['/settings', 'Settings']],
   reporter: [['/editions', 'Editions'], ['/stories', 'Stories'], ['/brief', 'Brief'], ['/settings', 'Settings']],
   part: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/settings', 'Settings']],

@@ -6,6 +6,8 @@ import http from 'node:http'
 const SOCK = process.env.WORKSHOP_DOOR
 if (!SOCK) { console.error('WORKSHOP_DOOR is not set'); process.exit(1) }
 
+/** What the door said no with: status, and busy when it only had too many calls at that moment. */
+export class DoorError extends Error { constructor(message, status, busy) { super(message); this.status = status; this.busy = busy } }
 function post(path, body, timeoutMs) {
   return new Promise((resolve, reject) => {
     const data = Buffer.from(JSON.stringify(body))
@@ -15,7 +17,7 @@ function post(path, body, timeoutMs) {
       res.on('end', () => {
         let out
         try { out = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { return reject(new Error(`the door answered ${res.statusCode} without JSON`)) }
-        if (res.statusCode !== 200) { const e = new Error(out.error || `the door answered ${res.statusCode}`); e.status = res.statusCode; return reject(e) }
+        if (res.statusCode !== 200) return reject(new DoorError(out.error || `the door answered ${res.statusCode}`, res.statusCode, out.busy === true || res.statusCode === 503))
         resolve(out)
       })
     })

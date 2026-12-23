@@ -10,6 +10,8 @@
 # goes into the copy as _computers/<project's public id>.tar (a tar of /work, read inside the computer as `work`, so
 # the server never opens the disk or its databases). To restore one: make the project's computer again (open the project),
 # then pipe the tar into `container exec -i --user 1000:1000 <name> tar -C /work -xf -`.
+# The versions of each Builder project's code (lib/builder/history.mjs) go in as _code/<public id>.bundle, a copy git
+# makes and checks. To restore one: git clone --bare <bundle> <data>/projects/<public id>/code.git
 # Exits with an error, and writes nothing, when no drive is attached.
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/bin:/bin:/sbin
@@ -54,11 +56,17 @@ for pid in $(sqlite3 "$DATA/casbs-agents.db" "SELECT public_id FROM projects WHE
     /usr/local/bin/container run --rm --network none --no-dns --user 1000:1000 --entrypoint /bin/tar -v "$name:/work" workshop-box:2 -C /work --exclude ./lost+found -cf - . > "$WORK/_computers/$pid.tar" || echo "$STAMP could not copy the computer of $pid"
   fi
 done
+# the versions of every Builder project's code, as git's own copy: a repository can change while it is being read
+mkdir -p "$WORK/_code"
+for repo in "$DATA"/projects/*/code.git; do
+  [ -n "$(git --git-dir "$repo" for-each-ref refs/heads/main 2>/dev/null)" ] || continue
+  git --git-dir "$repo" bundle create -q "$WORK/_code/$(basename "$(dirname "$repo")").bundle" main || echo "$STAMP could not copy the versions of $(basename "$(dirname "$repo")")"
+done
 mkdir -p "${DESTS[@]}"
 OUT="$DEST/casbs-agents-$STAMP.tar.age"
 # the live database files are left out (*.db): their checked copies are in _databases; boxes/ holds only the sockets
 # of the network switch, made again at start
-tar -cf - --exclude '*.db' --exclude '*.db-wal' --exclude '*.db-shm' --exclude './boxes' -C "$DATA" . -C "$WORK" _databases _computers | age -r "$(cat "$PUB")" -o "$OUT.part"
+tar -cf - --exclude '*.db' --exclude '*.db-wal' --exclude '*.db-shm' --exclude './boxes' --exclude './projects/*/code.git' -C "$DATA" . -C "$WORK" _databases _computers _code | age -r "$(cat "$PUB")" -o "$OUT.part"
 test -s "$OUT.part" && mv "$OUT.part" "$OUT"
 for d in "${DESTS[@]}"; do # the other drives take the same file, compared byte for byte
   [ "$d" != "$DEST" ] || continue

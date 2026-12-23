@@ -6,10 +6,12 @@
 //     with "nothing comes back" gets no answer at all (the check fails)
 //   the matcher ("You compare factual claims"): the stored claim with the same words once "really" and "indeed" are
 //     taken out, else 0
+//   the scorer ("You read social media posts"): a post with "fools" is inflammatory, one with "unreadable" makes it give
+//     no answer for the whole batch, a topic is listed when the post names it, "Claim:" starts the claim a post makes
 //   the brief judge: settles a claim with "closed" as contradicted from the brief's first fact; else not settled
 //   the trends finder: two stories, one of them the brief given as id 1 when there is one
 //   the brief writer: a search with two results, and a brief citing them and one page it never saw
-export const isFcModel = s => /^You (check one factual claim|compare factual claims|answer whether a claim holds up|find the ten news stories|write a short brief on one news story)/.test(s)
+export const isFcModel = s => /^You (check one factual claim|compare factual claims|answer whether a claim holds up|find the ten news stories|read social media posts|write a short brief on one news story)/.test(s)
 
 const id = () => `toolu_${Math.random().toString(36).slice(2, 12)}`
 const call = (name, input) => ({ type: 'tool_use', id: id(), name, input })
@@ -33,6 +35,12 @@ export function fakeFcModel(system, msgs) {
     return [...search(claim, [url]), call('verdict', { verdict, summary, sources: [
       { outlet: 'Example Wire', title: `On ${slug}`, url, published: '2026-12-01' },
       { outlet: 'Nowhere', title: 'A page from memory', url: 'https://made-up.example.com/never-seen', published: null }] })]
+  }
+  if (system.startsWith('You read social media posts')) {
+    const { posts, topics_that_upset_the_reader: topics } = JSON.parse(u.split('\n')[0])
+    if (posts.some(p => /unreadable/.test(p.text))) return [{ type: 'text', text: 'I would rather not.' }]
+    return [call('verdicts', { verdicts: posts.map(p => ({ n: p.n, affect: /fools/.test(p.text) ? 'HAN' : 'NEU', inflammatory: /fools/.test(p.text), reason: /fools/.test(p.text) ? 'calls people fools' : 'plain news',
+      about: [...topics.filter(t => p.text.includes(t)), 'a topic nobody gave'], claim: /Claim: (.*)/.exec(p.text)?.[1] || null })) })]
   }
   if (system.startsWith('You compare factual claims')) {
     const nw = norm(/New claim: (.*)/.exec(u)?.[1] || '')
