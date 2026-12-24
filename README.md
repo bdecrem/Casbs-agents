@@ -56,7 +56,7 @@ node server.mjs users                       # the accounts: email, name, fellows
 node server.mjs reset-password <email>      # prints a one-time link to set a new password, valid for an hour
 ```
 
-The app sends three kinds of email, each to one address: a Reporter edition to someone in its project (when they ask, at most 20 an hour, and on the schedule), a word to the same people when an edition is an hour late or did not come, and an invitation to a project (at most 10 a day per person, `lib/invitations.mjs`). A forgotten password is handled by running `reset-password` and sending the person the link.
+The app sends three kinds of email, each to one address: a Reporter edition to someone in its project (when they ask, at most 20 an hour, and on the schedule), a word to the same people when an edition is an hour late or did not come, and to the person it goes to when a source stopped working, and an invitation to a project (at most 10 a day per person, `lib/invitations.mjs`). A forgotten password is handled by running `reset-password` and sending the person the link.
 
 ## Checks
 

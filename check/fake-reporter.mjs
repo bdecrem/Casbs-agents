@@ -59,6 +59,11 @@ export function fakeReporter(msgs, result) {
     return [call('write_edition', { date: due[1], subject: `What came in, ${due[1]}`, account: `${ids.length} new stories came in; all of them are here.`,
       sections: [{ title: 'Today', items: ids.map(id => ({ story: id, headline: `Story ${id}`, summary: 'Written from its kept text.' })) }] })]
   }
+  // sources that can no longer be read: another address for each, in its place
+  if (/^Reporter \(the app[^\n]*can no longer be read/m.test(opening)) {
+    if (result) return text(result.is_error ? `That did not work: ${result.content}` : 'I found another address for it.')
+    return [...opening.matchAll(/^- id (\d+) "([^"]+)" \(feed: (\S+)\): /gm)].map(m => call('propose_search', { label: `${m[2]}, new address`, service: 'feed', url: m[3].replace('gone.xml?', 'feed.xml?day=2026-12-18&'), why: 'The same paper at the address it uses now.', replaces: Number(m[1]) }))
+  }
   const said = msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).reverse().find(b => b.type === 'text' && /^[^:\n]{1,100}: /.test(b.text) && !/^(Newsletter project: |The counts of this search|Reporter \(the app)/.test(b.text))?.text || ''
   if (result && BART.test(said) && !/^[^:]+: do \w+ /.test(said)) return text('I saved what it is about, and proposed a daily schedule and where I would look for stories: PubMed for studies on AI and thinking, and OpenAlex for wider research on human control of AI. Approve the ones you want; then I will test how many stories they bring in a day before we talk about the format.')
   if (result) {

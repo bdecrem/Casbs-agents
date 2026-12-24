@@ -4,6 +4,8 @@ Every edition the assistant has written, newest first, with the day it is for an
 
 **When one is late.** If something goes wrong, the edition is tried again through the day. After an hour, everyone who gets it is told by email. If the day ends without it, what came in goes into the next one.
 
+**When a source stops working.** The newsletter goes on without it. If it fails for two editions, the assistant looks for another way to it, proposes it in the conversation and emails you to approve it.
+
 **Draft, sent or final.** A new edition is a draft, and the page shows its newest version. A draft for a day on the schedule goes out at its time and is then marked as sent. An edition you made outside the schedule stays a draft until you mark it final on its page.
 
 **An extra one.** Ask for an edition in the conversation, for a day or a range of days.
