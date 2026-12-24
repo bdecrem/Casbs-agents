@@ -65,6 +65,38 @@ final class Workshop {
     return recent.filter { have.contains($0.key) }.max { $0.value < $1.value }?.key
   }
 
+  /// where a project is now that was listed at another address: renamed, or given to a new owner (its address is under its
+  /// owner's name); nil: it is not this person's any more (they left it, were removed, or it was deleted)
+  private var moved: [String: String?] = [:]
+  /// the address a project has now, or nil when it is gone from the list
+  func place(_ path: String) -> String? {
+    var at = path
+    while let to = moved[at] {
+      guard let to else { return nil }
+      at = to
+    }
+    return at
+  }
+  private func follow(_ was: [ProjectRow], _ now: [ProjectRow]) {
+    let at = Dictionary(now.map { ($0.id, $0.path) }, uniquingKeysWith: { a, _ in a })
+    for p in was where at[p.id] != p.path {
+      moved.updateValue(at[p.id], forKey: p.path)
+      if let to = at[p.id], let when = recent.removeValue(forKey: p.path) {
+        recent[to] = when
+        UserDefaults.standard.set(recent, forKey: "recent.\(recentFor)")
+      }
+    }
+    // an address in the list leads nowhere else (so following one always ends)
+    for p in now where moved[p.path] != nil { moved.removeValue(forKey: p.path) }
+  }
+
+  /// a form was sent on one of the site's pages in the app: a new name, owner or member, a project left or deleted, a new
+  /// password (which comes with a new session, so its cookie is taken over first)
+  func pageSent() async {
+    await WebStore.pull()
+    await load()
+  }
+
   /// a project was opened: it goes to the top of the list, and the app opens it next time
   func opened(_ path: String) {
     guard let h = user?.handle else { return }
@@ -99,6 +131,7 @@ final class Workshop {
   }
 
   private func apply(_ m: Me, cached: Bool = false) {
+    if let had = me, m.signedIn, had.user?.email == m.user?.email { follow(had.projects ?? [], m.projects ?? []) }
     me = m
     if !cached { api.csrf = m.csrf }
     if let u = m.user {
@@ -197,7 +230,8 @@ extension WorkshopAPI {
 /// One project as the app shows it: its conversations, question and plan, jobs and pages.
 @MainActor @Observable
 final class ProjectModel {
-  let path: String
+  /// changes when the project is renamed or given to a new owner while it is open
+  var path: String
   var info: ProjectInfo?
   var problem: String?
   init(path: String) { self.path = path }
@@ -219,7 +253,7 @@ final class ProjectModel {
 /// One conversation: what was said, the answer being written, and sending.
 @MainActor @Observable
 final class ConversationModel {
-  let project: String
+  var project: String
   var cid: Int?
   var thread: ChatThread?
   var live: Live?

@@ -1,7 +1,9 @@
 // A throwaway Workshop on port 4811 (or PORT) with a stand-in assistant, Reporter projects at five points of the
-// flow, and two Researcher projects: one with every kind of output and an older ask still open, one with a source to collect
+// flow, and Researcher projects: one with every kind of output and an older ask still open, one with a source to collect,
+// one with a second person in it, to give it to; and a Builder project with versions, downloads and its website on
 // (for native/tools/flows-on-mini.sh, or to open an app or a browser on): owner@example.org / made-up-pass-4811.
-//   node check/stage.mjs <new data folder>     prints READY and the projects, then stays up until it is stopped
+//   node check/stage.mjs <new data folder>     prints JOIN and an invitation's link for that person, READY and the
+//                                              projects, then stays up until it is stopped
 import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import { DatabaseSync } from 'node:sqlite'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), DATA = process.argv[2]
 if (!DATA || fs.existsSync(DATA)) { console.error('give the path of a data folder that does not exist yet'); process.exit(2) }
@@ -10,7 +12,7 @@ fs.mkdirSync(DATA, { recursive: true })
 const fake = await startFakeClaude()
 const site = http.createServer((q, r) => { const send = (s, t, b) => { r.writeHead(s, { 'content-type': t }); r.end(b) }; if (q.url === '/robots.txt') return send(200, 'text/plain', 'User-agent: *\n'); if (q.url.startsWith('/lookup/pubmed/') || q.url.startsWith('/reporter/')) return reporterSite(q, r, send); if (q.url.startsWith('/slow/')) return setTimeout(() => send(200, 'text/html', '<title>Quay wages</title><p>Weekly pay on the quays, by season.</p>'), 9000); if (q.url.startsWith('/lookup/')) return send(200, 'application/json', '{"results":[],"message":{"items":[]}}'); send(404, 'text/plain', 'no') })
 await new Promise(r => site.listen(0, '127.0.0.1', r)); const SITE = `http://127.0.0.1:${site.address().port}`
-const mail = http.createServer(async (q, r) => { for await (const _ of q); r.writeHead(202); r.end() }); await new Promise(r => mail.listen(0, '127.0.0.1', r))
+const letters = [], mail = http.createServer(async (q, r) => { let b = ''; for await (const c of q) b += c; letters.push(b); r.writeHead(202); r.end() }); await new Promise(r => mail.listen(0, '127.0.0.1', r))
 for (const [f, t] of [['claude-token', 'fake-token'], ['sendgrid-key', 'made-up'], ['openalex-key', 'made-up']]) fs.writeFileSync(path.join(DATA, f), t + '\n', { mode: 0o600 })
 const PORT = Number(process.env.PORT || 4811), ORIGIN = `http://localhost:${PORT}`
 const env = { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(PORT), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN, CASBS_AGENTS_OWNERS: 'owner@example.org', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: path.join(DATA, 'claude-token'),
@@ -64,4 +66,14 @@ for (const [name, stop] of [['Format waiting', 1], ['Designs waiting', 2], ['Dra
   await x.press(/formaction="([^"]*\/designs\/\d+\/choose)"/); await open(x.c)
   await x.run('write_edition', { date: NEXT, subject: 'Night shifts and sleep', opening: 'One study this week.', account: 'Two stories came in; both fit the brief.', sections: [{ title: 'Today', items: [{ story: 1, headline: 'Night shifts cost dock workers an hour of sleep', summary: 'Forty dock workers were followed for six weeks. Those on nights slept an hour less.' }, { story: 2, headline: 'The fish market opens a night hall', summary: 'A night hall opens so the late boats can sell their catch.' }] }] })
 }
+const scores = await project('Score reader', 'A small tool that reads the score sheets.', 'builder')
+await scores.run('write_file', { path: 'scripts/scores.py', content: 'print("scores")\n' }); await scores.run('write_file', { path: 'out/scores.csv', content: 'country,score\nNorway,4\n' })
+await scores.run('make_download', { path: 'out/scores.csv', name: 'Score table' }); await go('GET', `${scores.p}/settings`); await submit(`${scores.p}/settings/network`, { on: '1' })
+// someone else: Ada Cole, a member of Harbour ledger, whose own Night ferry the owner is invited to and has not joined
+const invite = async (p, email) => { await go('GET', `${p}/settings`); await go('POST', `${p}/members/invite`, { email, role: 'member' }); return /\/join\/[\w-]+/.exec(letters.at(-1))[0] }
+const ledger = await project('Harbour ledger', 'What did the harbour pay, year by year?', 'researcher'), link = await invite(ledger.p, 'ada@example.org')
+const bea = [...jar]; jar.clear()
+await go('GET', `/signup?invite=${link.split('/').pop()}`); await submit('/signup', { invite: link.split('/').pop(), name: 'Ada Cole', email: 'ada@example.org', password: 'made-up-pass-4811' })
+console.log('JOIN', ORIGIN + await invite((await project('Night ferry', 'Who took the night ferry?', 'researcher')).p, 'owner@example.org'))
+jar.clear(); for (const [k, v] of bea) jar.set(k, v)
 const me = JSON.parse((await go('GET', '/api/me')).html); console.log('READY', JSON.stringify((me.projects || []).map(p => p.path)))

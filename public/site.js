@@ -1,10 +1,36 @@
 // The little the pages need from JavaScript; every form also works without it.
-// - a form with data-confirm asks before it is sent
+// - a form with data-confirm asks before it is sent. The iPhone and Mac apps' web view shows no window.confirm and answers
+//   no by itself, so for them (data-app) the question is a <dialog> in the page
 document.addEventListener('submit', e => {
-  const msg = e.target.getAttribute && e.target.getAttribute('data-confirm')
-  if (msg && !window.confirm(msg)) e.preventDefault()
+  const form = e.target, msg = form.getAttribute && form.getAttribute('data-confirm')
+  if (msg && !asked.has(form)) {
+    if (!document.documentElement.hasAttribute('data-app')) { if (!window.confirm(msg)) e.preventDefault() }
+    else { e.preventDefault(); askInPage(form, msg, e.submitter); return }
+  }
   for (const i of e.target.querySelectorAll ? e.target.querySelectorAll('input[data-tz]') : []) { try { i.value = i.value || Intl.DateTimeFormat().resolvedOptions().timeZone || '' } catch {} }
 })
+const asked = new WeakSet()     // the form whose question was just answered with yes
+function askInPage(form, msg, button) {
+  const box = el('dialog', 'ask'), row = el('div', 'actions')
+  const no = el('button', 'button secondary', 'Cancel'), yes = el('button', 'button', button?.textContent.trim() || 'Continue')
+  const words = el('p', '', msg)
+  words.id = 'ask-words'
+  box.setAttribute('aria-labelledby', words.id)
+  row.append(no, yes)
+  box.append(words, row)
+  box.addEventListener('close', () => box.remove())
+  no.addEventListener('click', () => box.close())
+  yes.addEventListener('click', () => {
+    box.close()
+    asked.add(form)
+    form.requestSubmit(button)
+    asked.delete(form)
+  })
+  document.body.append(box)
+  box.tabIndex = -1
+  box.showModal()
+  box.focus()     // the question, not Cancel, which would come up ringed
+}
 document.addEventListener('DOMContentLoaded', () => {
   // a proposed schedule without a time zone of its own takes this browser's
   for (const i of document.querySelectorAll('input[data-tz]')) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || '' } catch {} }

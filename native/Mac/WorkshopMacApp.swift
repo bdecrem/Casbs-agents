@@ -77,16 +77,22 @@ struct MacRoot: View {
       }.frame(maxWidth: .infinity, maxHeight: .infinity).background(look.background)
     case .signedIn:
       NavigationSplitView {
-        ProjectList(current: { if case .project(let p) = shown { return p }; return nil }(),
-                    openProject: { p in if case .project(p) = shown { nav.ask("") } else { pick = .project(p) } },
+        ProjectList(current: { if case .project(let p) = shown { return app.place(p) }; return nil }(),
+                    openProject: { p in if case .project(let a) = shown, app.place(a) == p { nav.ask("") } else { pick = .project(p) } },
                     newProject: { pick = .new }, open: { pick = .web($0) }, nav: nav)
           .background(look.top)
           .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
       } detail: {
         detail.background(look.background)
       }
+      // the open project is not theirs any more (left on its Settings page, removed, deleted): the one before it
+      .onChange(of: gone) { _, yes in if yes { pick = nil } }
+      // back from the browser or the mail: an invitation accepted there is a project in the list
+      .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await app.load() } }
     }
   }
+
+  var gone: Bool { if case .project(let p) = pick { return app.place(p) == nil }; return false }
 
   /// what is open: what was picked, else the last project, else the first, else a new project
   var shown: Pick {
@@ -106,6 +112,8 @@ struct MacRoot: View {
           .background(look.background)
       }
       .id(p)
+      // what was opened stays open when the list changes under it (a new name or owner)
+      .onAppear { if pick == nil { pick = .project(p) } }
     case .web(let ref):
       WebScreen(ref: ref).id(ref.path)
     }

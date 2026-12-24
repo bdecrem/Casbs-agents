@@ -30,8 +30,19 @@ enum WebStore {
 final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
   var onPath: ((String) -> Void)?
   var onTitle: ((String) -> Void)?
+  /// a form was sent on the page, and the page that answers it is there
+  var onSent: (() -> Void)?
+  private var sending = false
   var downloads: [WKDownload: URL] = [:]
-  var loaded: URL?
+  private var asked: URL?
+
+  /// loads what the app asks for, once: a link followed on the page is not undone when the app draws itself again, and a
+  /// page that is there already (a project's settings, after its address changed) is not loaded a second time
+  func show(_ url: URL, in v: WKWebView) {
+    guard asked != url else { return }
+    asked = url
+    if v.url?.path != url.path { v.load(URLRequest(url: url)) }
+  }
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
     guard let url = action.request.url else { return .cancel }
@@ -40,6 +51,11 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDown
       if action.navigationType == .linkActivated || action.targetFrame == nil { openOutside(url); return .cancel }
     }
     if action.shouldPerformDownload { return .download }
+    if action.targetFrame?.isMainFrame != false {
+      // a Builder project's own website is a site of its own, for the browser
+      if url.path.hasPrefix("/site/") { openOutside(url); return .cancel }
+      if action.request.httpMethod == "POST" { sending = true }
+    }
     return .allow
   }
 
@@ -52,6 +68,7 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDown
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     if let p = webView.url?.path { onPath?(p) }
     if let t = webView.title, !t.isEmpty { onTitle?(t.components(separatedBy: " · ").first ?? t) }
+    if sending { sending = false; onSent?() }
   }
 
   // a link that asks for a new window (target=_blank) on this site: open it here
@@ -101,8 +118,15 @@ enum SavedFile {
     return url
   }
 
+  #if os(macOS)
+  /// the last file saved, for the check that draws off screen (Mac/Snapshot.swift), which opens no Finder window
+  @MainActor static var saved: URL?
+  #endif
+
   @MainActor static func show(_ url: URL) {
     #if os(macOS)
+    saved = url
+    if Snapshot.outputDirectory != nil { return }
     NSWorkspace.shared.activateFileViewerSelecting([url])
     #else
     let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
@@ -115,18 +139,20 @@ enum SavedFile {
   }
 }
 
-/// one of the site's pages; `reloadKey` changes to load it again
+/// one of the site's pages. After a form sent on it the app asks the site again who this is and what they have.
 struct WebPage: View {
   var path: String
   var onPath: ((String) -> Void)? = nil
   var onTitle: ((String) -> Void)? = nil
+  var onSent: (() async -> Void)? = nil
+  @Environment(Workshop.self) var app
   @Environment(\.look) var look
   @State private var ready = false
 
   var body: some View {
     ZStack {
       look.background
-      if ready { WebViewRep(url: WorkshopAPI.shared.url(path), look: look, onPath: onPath, onTitle: onTitle) }
+      if ready { WebViewRep(url: WorkshopAPI.shared.url(path), look: look, onPath: onPath, onTitle: onTitle, onSent: { Task { await app.pageSent(); await onSent?() } }) }
     }
     .task(id: path) { await WebStore.sync(); ready = true }
   }
@@ -138,18 +164,19 @@ struct WebViewRep: NSViewRepresentable {
   var look: Look
   var onPath: ((String) -> Void)?
   var onTitle: ((String) -> Void)?
+  var onSent: (() -> Void)?
   func makeCoordinator() -> WebCoordinator { WebCoordinator() }
   func makeNSView(context: Context) -> WKWebView {
     let v = WKWebView(frame: .zero, configuration: webConfig())
     v.navigationDelegate = context.coordinator
     v.uiDelegate = context.coordinator
     v.setValue(false, forKey: "drawsBackground")
-    v.load(URLRequest(url: url))
+    context.coordinator.show(url, in: v)
     return v
   }
   func updateNSView(_ v: WKWebView, context: Context) {
-    context.coordinator.onPath = onPath; context.coordinator.onTitle = onTitle
-    if v.url?.path != url.path, context.coordinator.loaded != url { context.coordinator.loaded = url; v.load(URLRequest(url: url)) }
+    context.coordinator.onPath = onPath; context.coordinator.onTitle = onTitle; context.coordinator.onSent = onSent
+    context.coordinator.show(url, in: v)
   }
 }
 #else
@@ -158,6 +185,7 @@ struct WebViewRep: UIViewRepresentable {
   var look: Look
   var onPath: ((String) -> Void)?
   var onTitle: ((String) -> Void)?
+  var onSent: (() -> Void)?
   func makeCoordinator() -> WebCoordinator { WebCoordinator() }
   func makeUIView(context: Context) -> WKWebView {
     let v = WKWebView(frame: .zero, configuration: webConfig())
@@ -167,12 +195,12 @@ struct WebViewRep: UIViewRepresentable {
     v.backgroundColor = .clear
     v.scrollView.backgroundColor = .clear
     v.allowsBackForwardNavigationGestures = true
-    v.load(URLRequest(url: url))
+    context.coordinator.show(url, in: v)
     return v
   }
   func updateUIView(_ v: WKWebView, context: Context) {
-    context.coordinator.onPath = onPath; context.coordinator.onTitle = onTitle
-    if v.url?.path != url.path, context.coordinator.loaded != url { context.coordinator.loaded = url; v.load(URLRequest(url: url)) }
+    context.coordinator.onPath = onPath; context.coordinator.onTitle = onTitle; context.coordinator.onSent = onSent
+    context.coordinator.show(url, in: v)
   }
 }
 #endif

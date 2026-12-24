@@ -224,11 +224,19 @@ struct PhoneShell: View {
       }
     }
     .background(look.background)
+    // the open project is not theirs any more (left on its Settings page, removed, deleted): the list, without it
+    .onChange(of: gone) { _, yes in
+      guard yes else { return }
+      slide(false)
+      Task { try? await Task.sleep(for: .milliseconds(500)); if gone { side = nil; pushed = [] } }
+    }
   }
 
+  var gone: Bool { if case .project(let p) = side { return app.place(p) == nil }; return false }
+
   var list: some View {
-    ProjectList(current: { if case .project(let p) = side { return p }; return nil }(),
-                openProject: { show(.project($0)) }, newProject: { show(.new) }, open: { show(.web($0)) }, chooseLook: chooseLook)
+    ProjectList(current: { if case .project(let p) = side { return app.place(p) }; return nil }(),
+                openProject: { p in if case .project(let a) = side, app.place(a) == p { slide(true) } else { show(.project(p)) } }, newProject: { show(.new) }, open: { show(.web($0)) }, chooseLook: chooseLook)
       .padding(.trailing, side == nil ? 0 : Self.strip)
       .background(look.background)
   }

@@ -46,6 +46,8 @@ struct ProjectInfo: Decodable {
   var planStatus: String
   var signedBy: String?
   var signedAt: String?
+  /// a Builder project's own website (/site/<id>), when its switch is on: it opens in the browser
+  var website: String?
   /// whether the type has the overview beside its conversation (Researcher; not Reporter); older servers: by type
   var overview: Bool?
   /// the "What is this?" page of the conversation (/help/<key>)

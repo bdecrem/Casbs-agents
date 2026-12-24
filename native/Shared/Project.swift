@@ -19,6 +19,7 @@ struct ProjectScreen: View {
   var nav: SideNav? = nil
   @Environment(Workshop.self) var app
   @Environment(\.look) var look
+  @Environment(\.openURL) var openURL
   #if os(iOS)
   @Environment(\.horizontalSizeClass) var sizeClass
   var phone: Bool { sizeClass == .compact }
@@ -81,6 +82,13 @@ struct ProjectScreen: View {
     .onAppear { nav?.model = model; nav?.shown = shownSide }
     .onChange(of: shownSide) { _, v in nav?.shown = v }
     .onChange(of: nav?.askCount) { _, _ in if let nav { take(nav.asked) } }
+    // renamed, or given to a new owner, while it is open: the same screen goes on at the address it has now
+    .onChange(of: app.place(path)) { _, now in
+      guard let now, now != model.path else { return }
+      model.path = now
+      conv?.project = now
+      Task { await model.load() }
+    }
     .task {
       app.opened(path)
       await model.load()
@@ -100,6 +108,7 @@ struct ProjectScreen: View {
         Picker("Pages", selection: Binding(get: { overviewOpen && sub.isEmpty && pane == nil ? Self.overviewTag : sub },
                                            set: { v in
                                              if v == Self.overviewTag { sub = ""; pane = nil; setOverview(true) }
+                                             else if v == Self.websiteTag { openWebsite() }
                                              else { if phone { setOverview(false) }; sub = v }
                                            })) {
           ForEach(info.pageList(overview: hasOverview), id: \.0) { s, label in Text(label).tag(s) }
@@ -122,13 +131,17 @@ struct ProjectScreen: View {
   #endif
   /// the overview's place in a list of the project's pages (a path under the project never starts with "#")
   static let overviewTag = "#overview"
+  /// a Builder project's own website, which opens in the browser
+  static let websiteTag = "#website"
+  func openWebsite() { if let w = info?.website { openURL(WorkshopAPI.shared.url(w)) } }
 
   /// what is open beside the conversation (or instead of it), as the sidebar marks it: the overview, one of the pages,
   /// or nothing it lists ("")
   var shownSide: String {
     if !sub.isEmpty { return sub }
-    if let pane, let info, pane.path.hasPrefix(info.project.path) {
-      let s = String(pane.path.dropFirst(info.project.path.count))
+    // (a page opened before the project's address changed is still that page)
+    if let pane, let info, let root = [info.project.path, path].first(where: { pane.path.hasPrefix($0) }) {
+      let s = String(pane.path.dropFirst(root.count))
       return info.pageList.contains { $0.0 == s && !s.isEmpty } ? s : ""
     }
     return overviewOpen ? Self.overviewTag : ""
@@ -141,6 +154,8 @@ struct ProjectScreen: View {
     guard let info else { return }
     if s == Self.overviewTag {
       if pane != nil || !sub.isEmpty { pane = nil; sub = ""; setOverview(true) } else { setOverview(!overviewOpen) }
+    } else if s == Self.websiteTag {
+      openWebsite()
     } else if s.isEmpty {
       sub = ""; pane = nil
     } else if info.project.conversation {
@@ -156,7 +171,7 @@ struct ProjectScreen: View {
           #if os(macOS)
           MacBar(title: info.pageList.first { $0.0 == sub }?.1 ?? "")
           #endif
-          WebPage(path: info.project.path + sub).id(sub)
+          WebPage(path: info.project.path + sub, onSent: { await model.load() }).id(sub)
         }
       } else if info.project.conversation, let conv {
         HStack(spacing: 0) {
@@ -175,7 +190,7 @@ struct ProjectScreen: View {
           #if os(macOS)
           MacBar(title: info.project.typeLabel)
           #endif
-          WebPage(path: info.project.path)
+          WebPage(path: info.project.path, onSent: { await model.load() })
         }
       }
     } else if let p = model.problem {
@@ -193,7 +208,7 @@ struct ProjectScreen: View {
     if let pane {
       let kept: CGFloat? = paneWidth > 0 ? fit(paneWidth) : nil
       edge($paneWidth, now: kept ?? (room - 1) / 2)
-      PaneView(ref: pane, close: { self.pane = nil }).frame(minWidth: kept ?? 360, maxWidth: kept ?? .infinity)
+      PaneView(ref: pane, close: { self.pane = nil }, sent: { await model.load() }).frame(minWidth: kept ?? 360, maxWidth: kept ?? .infinity)
     } else if overviewOpen {
       let w: CGFloat = overviewWidth > 0 ? fit(overviewWidth) : 360
       edge($overviewWidth, now: w)
@@ -377,6 +392,8 @@ struct OverviewPanel: View {
 struct PaneView: View {
   var ref: WebRef
   var close: () -> Void
+  /// a form was sent on the page
+  var sent: () async -> Void = {}
   @Environment(\.look) var look
   @State private var title = ""
   var body: some View {
@@ -388,7 +405,7 @@ struct PaneView: View {
       }
       .padding(.leading, 24).padding(.trailing, 16).frame(height: 56)
       .overlay(alignment: .bottom) { Rectangle().fill(look.rule).frame(height: 1) }
-      WebPage(path: ref.path, onTitle: { title = $0 }).id(ref.path)
+      WebPage(path: ref.path, onTitle: { title = $0 }, onSent: sent).id(ref.path)
     }
   }
 }
@@ -418,10 +435,11 @@ extension ProjectInfo {
     return [first] + rest
   }
 
-  /// the same, with the overview after the conversation when the project has one
+  /// the same, with the overview and a Builder project's website after the conversation when the project has them, in the
+  /// order of the site's rail
   func pageList(overview: Bool) -> [(String, String)] {
     let all = pageList
-    return overview ? [all[0], (ProjectScreen.overviewTag, "Overview")] + all.dropFirst() : all
+    return [all[0]] + (overview ? [(ProjectScreen.overviewTag, "Overview")] : []) + (website != nil ? [(ProjectScreen.websiteTag, "Website")] : []) + all.dropFirst()
   }
 }
 

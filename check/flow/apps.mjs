@@ -26,3 +26,16 @@ await step('the apps\' data (lib/api.mjs): members read it, an outsider gets 404
   const site = await (await fetch(`${ORIGIN}${proj}/library`, { headers: { Cookie: O.cookie() } })).text()
   expect(!site.includes('data-app'), 'a browser\'s page is marked for the app')
 })
+await step('a project given to a new owner while an app has it open: the old address leads the app to the new one, for members only', async () => {
+  await O.get('/new'); const old = (await O.submit('/new', { type: 'researcher', name: 'Tide tables' })).at
+  const cid = (await O.submit(`${old}/send`, { text: 'When is high water?' })).at.match(/\/chat\/(\d+)/)[1]
+  await O.get(`${old}/settings`); await O.submit(`${old}/rename`, { name: 'Tide tables', slug: 'high-water' })
+  const at = old.replace('tide-tables', 'high-water')
+  for (const sub of ['', `/chat/${cid}`]) {
+    const r = await O.get(`/api/p${old}${sub}`), n = await N.get(`/api/p${old}${sub}`)
+    expect(r.status === 301 && r.location === `/api/p${at}${sub}` && (await O.get(r.location)).status === 200, `${sub || 'the project'}: ${r.status} ${r.location}`)
+    expect(n.status === 404, `an outsider is told where it went: ${n.status}`)
+  }
+  expect(JSON.parse((await O.get(`/api/p${at}`)).html).website === null, 'a project without a website has one')
+  await O.get(`${at}/settings`); await O.submit(`${at}/delete`, { confirm: 'Tide tables' })
+})

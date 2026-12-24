@@ -473,7 +473,6 @@ struct AccountMenu: View {
   var body: some View {
     Menu {
       Button("Account") { open(WebRef(path: "/account", title: "Account")) }
-      Button("Teams") { open(WebRef(path: "/teams", title: "Teams")) }
       if app.user?.owner == true { Button("Site admin") { open(WebRef(path: "/owners", title: "Site admin")) } }
       Divider()
       // the four looks as tiles (LookChooser.swift): the Settings window on the Mac, a sheet on the iPhone

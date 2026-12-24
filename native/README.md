@@ -51,7 +51,7 @@ Mac (the same id: one App Store Connect record, "CASBS Workshop"). No voice.
   has the question and the plan (each folding, with "Talk about this", the plan's steps marked), jobs, the
   conversations and "Start a new conversation". Reporter has no overview and opens its latest conversation.
 - **The site's own pages, inside the app** (signed in, without the site's sidebar): Library, Outputs, Lab
-  Notebook, Settings, jobs, Reporter's editions, stories and brief, the Reviewer's paper, Account, Teams,
+  Notebook, Settings, jobs, Reporter's editions, stories and brief, the Reviewer's paper, Account,
   Site admin. On a Mac and an iPad they open beside the conversation; on a phone they are pushed.
 - **Data**: `/api/*` on the Workshop's server (`lib/api.mjs` there), reads only; changes go through the site's
   forms with the CSRF token `/api/me` gives.
@@ -132,7 +132,9 @@ screen off screen (never on the screen). Opened site pages draw blank there: a w
 app's own folder, `~/Library/Containers/cx.ola.workshop.shots/Data/tmp/shots` (this copy has its own id, so the
 installed app never remembers the made-up account). `WORKSHOP_SHOTS=-WorkshopReporterOnly` draws only Reporter's screens;
 `-WorkshopConversationOnly` a Researcher's outputs, and tries the upload lines, the download, the dragged edge and the wheel
-over a draft (macOS slows a window nobody sees, so the wheel's count is sometimes 0: run it again).
+over a draft (macOS slows a window nobody sees, so the wheel's count is sometimes 0: run it again);
+`-WorkshopMembersOnly` gives a project to its member and leaves it, on Settings in the app's own web view, saves a download
+and draws a Builder project's sidebar (it must print "members: all right").
 A Workshop with both kinds of project: `node check/stage.mjs <new folder>` (port 4811, or `PORT`).
 
 On the iPhone simulator (never Simulator.app; `xcrun simctl launch`), against a local Workshop only: launch with
@@ -161,10 +163,11 @@ is busy when it should sit still, or the opening or a blank page is on the scree
 `sheet.png` to look at. No upload without "launch check passed" on the commit being uploaded, and a look at the sheet.
 When a build changes what a phone stores (a new key, a moved default), add that state to the check's first case.
 
-When a build changes the conversation or Reporter's screens, also run `tools/flows-on-mini.sh [dir]` (about three minutes):
-with a finger, on two simulators at once, it takes made-up newsletters through the app (approve the schedule, the sources
+When a build changes the conversation, Reporter's screens or how the site's pages open in the app, also run
+`tools/flows-on-mini.sh [dir]` (about four minutes): with a finger, on two simulators at once, it takes made-up newsletters through the app (approve the schedule, the sources
 and the format, use a design, press a thumb in the draft, read the edition) and a Researcher's conversations (a job that
-reports, a plan, every kind of output, a download, the line to an open ask), and leaves a picture of each step to look at.
+reports, a plan, every kind of output, a download, the line to an open ask), gives a project to its member and leaves it,
+opens a Builder project's pages and an invitation from an email, and leaves a picture of each step to look at.
 The newsletters' pictures are empty boxes there: iOS 26 refuses them over plain http, and the site is https.
 
 **What froze builds 6 to 8** (Bart, Dec 18): from build 6 the list was rebuilt from `me.cache` in `Workshop.init`, so

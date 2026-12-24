@@ -180,6 +180,17 @@ for (const width of process.argv[3] ? [Number(process.argv[3])] : [1440, 390]) {
 
   await add(news, `ines.${tag}@example.org`, 'editor')
   await shot(a, `16-members-owner${w}`, `${news}/settings`)
+  // the same page in the iPhone and Mac apps, whose web view has no window.confirm: the question stands in the page
+  // (site.js askInPage), and the form is sent only after a yes
+  { const ctx = await browser.newContext({ viewport: a.viewportSize(), deviceScaleFactor: width > 600 ? 1 : 2, userAgent: 'Workshop TheWorkshopApp/0.1', storageState: await a.context().storageState() }), m = await ctx.newPage()
+    const ask = async () => { await m.click('form[action$="/members/withdraw"] button'); await m.waitForSelector('dialog.ask[open]') }
+    await m.goto(`${ORIGIN}${news}/settings`); await ask()
+    await shot(m, `16a-app-asks${w}`)
+    await m.click('dialog.ask .secondary'); await m.waitForSelector('dialog.ask', { state: 'detached' })
+    if (!/Invited as an editor/.test(await m.content())) throw new Error('in the apps, Cancel did not leave things as they were')
+    await ask(); await Promise.all([m.waitForEvent('load'), m.click('dialog.ask .button:not(.secondary)')])
+    if (!/The invitation is withdrawn/.test(await m.content())) throw new Error('in the apps, a yes did not send the form')
+    await ctx.close() }
   await add(news, 'not an address')
   await shot(a, `17-members-error${w}`)
   await shot(a, `17-home${w}`, '/home')

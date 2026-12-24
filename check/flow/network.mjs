@@ -49,6 +49,7 @@ await step('Network switch: a project member (not an owner of the site) cannot t
 await step('Network switch: an owner of the site turns it on; the site answers a plain error while nothing runs; off again closes it', async () => {
   const on = await O.submit(`${eproj}/settings/network`, { on: '1' })
   expect(has(on, 'On since') && has(on, 'turned on by Olga') && has(on, `${ORIGIN}/site/${epid}/`) && has(on, 'Turn off'), 'the settings do not show it on')
+  expect(JSON.parse((await O.get(`/api/p${eproj}`)).html).website === `/site/${epid}`, 'the apps are not told of the website')
   const down = await siteGet(`${epid}/`)
   expect(down.status === 502 && (await down.text()).includes('This site is not running right now.'), `with nothing running: ${down.status}`)
   const off = await O.submit(`${eproj}/settings/network`, { on: '0' })

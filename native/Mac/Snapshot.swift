@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 /// `Workshop -WorkshopSnapshot <dir> -WorkshopBase http://localhost:4811` with WORKSHOP_EMAIL and WORKSHOP_PASSWORD
 /// set: signs in to that Workshop (a local one with made-up data, never casbs.ola.cx), goes through the app's own
@@ -41,6 +42,7 @@ enum Snapshot {
       if let e = await app.signIn(email: env["WORKSHOP_EMAIL"] ?? "", password: env["WORKSHOP_PASSWORD"] ?? "") { print("sign-in: \(e)"); exit(1) }
       print("signed in as \(app.user?.name ?? "?"), \(app.projects.count) projects")
       if CommandLine.arguments.contains("-WorkshopReporterOnly") { await reporter(app, dir); print("done: \(dir.path)"); exit(0) }
+      if CommandLine.arguments.contains("-WorkshopMembersOnly") { await members(app, dir); print("done: \(dir.path)"); exit(0) }
       if CommandLine.arguments.contains("-WorkshopConversationOnly") { await conversation(app, dir); print("done: \(dir.path)"); exit(0) }
       for look in Look.names.map(\.0) {
         app.look = .named(look)
@@ -114,6 +116,69 @@ enum Snapshot {
   /// What check/stage.mjs has for a conversation (alone with -WorkshopConversationOnly): every kind of output, the line to
   /// an older ask, files on their way, a file saved, the draft with its thumbs, the edge of the page beside it dragged,
   /// the single parts of a new project
+  /// Settings in the app's own web view, with its own coordinator (an off-screen window runs no tasks, so the view is made
+  /// here): the owner of Harbour ledger (check/stage.mjs) gives it to its member and leaves it, a download is saved, and a
+  /// Builder project's website goes to the browser. Prints what went wrong, or "members: all right".
+  static func members(_ app: Workshop, _ dir: URL) async {
+    app.look = .night
+    await WebStore.sync()
+    guard let ledger = app.projects.first(where: { $0.name == "Harbour ledger" }), let scores = app.projects.first(where: { $0.name == "Score reader" }) else { print("members: no such projects"); return }
+    var bad: [String] = []
+    let size = CGSize(width: 520, height: 1500), web = WebCoordinator(), v = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: webConfig())
+    v.navigationDelegate = web; v.uiDelegate = web
+    let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false; window.contentView = v
+    var sent = 0
+    web.onSent = { Task { await app.pageSent(); sent += 1 } }
+    let run = { (js: String) async -> String in (try? await v.evaluateJavaScript("String(\(js))")) as? String ?? "" }
+    let until = { (what: String, ok: () async -> Bool) async in
+      for _ in 0..<60 { if await ok() { return }; try? await Task.sleep(for: .milliseconds(200)) }
+      bad.append(what)
+    }
+    let picture = { (name: String) async in
+      if let i = try? await v.takeSnapshot(configuration: nil), let t = i.tiffRepresentation { try? NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png")) }
+    }
+    web.show(WorkshopAPI.shared.url("\(ledger.path)/settings"), in: v)
+    await until("Settings never came") { await run("!!document.querySelector('form[action$=\"/transfer\"]')") == "true" }
+    await picture("members-settings")
+    _ = await run("document.querySelector('form[action$=\"/transfer\"] button').click()")
+    await until("nothing asks before the transfer") { await run("document.querySelector('dialog[open]')?.textContent.includes('Transfer Harbour ledger?')") == "true" }
+    await picture("members-asks")
+    _ = await run("document.querySelector('dialog[open] .button:last-child').click()")
+    await until("the project was not given away") { sent == 1 && app.place(ledger.path) != ledger.path }
+    let now = app.place(ledger.path) ?? "nowhere"
+    print("members: \(ledger.path) is at \(now), owned by \(app.projects.first { $0.id == ledger.id }?.owner ?? "?")")
+    if now != "/ada/harbour-ledger" { bad.append("the app did not follow it") }
+    await picture("members-given")
+    let m = ProjectModel(path: ledger.path); await m.load()
+    if m.info?.project.path != now { bad.append("its old address does not answer: \(m.problem ?? "")") }
+    _ = await run("document.querySelector('form[action$=\"/leave\"] button').click()")
+    await until("nothing asks before leaving") { await run("!!document.querySelector('dialog[open]')") == "true" }
+    _ = await run("document.querySelector('dialog[open] .button:last-child').click()")
+    await until("it was not left") { sent == 2 && app.place(ledger.path) == nil }
+    if app.projects.contains(where: { $0.id == ledger.id }) { bad.append("a project that was left is still in the list") }
+
+    let s = ProjectModel(path: scores.path); await s.load()
+    print("members: \(s.info?.pageList(overview: true).map(\.1).joined(separator: ", ") ?? "?")")
+    if let info = s.info {
+      let nav = SideNav(); nav.model = s
+      let c = ConversationModel(project: scores.path, cid: info.conversations.first?.id); await c.load()
+      shot(MacRoot(start: .project(scores.path), loaded: s, conversation: c, overview: false), app, "members-builder", dir, size: CGSize(width: 1180, height: 900), wait: 30)
+      if info.website == nil { bad.append("no website") }
+    }
+    for page in ["versions", "downloads"] {
+      web.show(WorkshopAPI.shared.url("\(scores.path)/\(page)"), in: v)
+      await until("\(page) never came") { v.url?.path.hasSuffix(page) == true && !v.isLoading }
+      await picture("members-\(page)")
+    }
+    SavedFile.saved = nil
+    _ = await run("document.querySelector('a[download]').click()")
+    await until("the download was not saved") { SavedFile.saved != nil }
+    if let f = SavedFile.saved { print("members: saved \(f.lastPathComponent), \((try? Data(contentsOf: f).count) ?? 0) bytes"); try? FileManager.default.removeItem(at: f) }
+    window.close()
+    print(bad.isEmpty ? "members: all right" : "FAILED: \(bad.joined(separator: "; "))")
+  }
+
   static func conversation(_ app: Workshop, _ dir: URL) async {
     app.look = .night
     let open = { (path: String) async -> (ProjectModel, ConversationModel)? in

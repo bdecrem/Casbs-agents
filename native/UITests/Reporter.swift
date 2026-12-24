@@ -52,7 +52,7 @@ final class Reporter: XCTestCase {
     back()
 
     open("The Harbour Letter"); sleep(6); shot("5-designs")
-    press("Use Picked"); see("This is the design now.", "the choice does not show"); sleep(6); shot("6-design-chosen")
+    press("Use Picked"); see("Picked. Chosen.", "the choice does not show", 25); sleep(6); shot("6-design-chosen")
     back()
   }
 
@@ -64,7 +64,10 @@ final class Reporter: XCTestCase {
     // the thumbs work where the draft stands
     let down = app.webViews.links.matching(NSPredicate(format: "label CONTAINS %@", "Thumbs down")).firstMatch
     XCTAssertTrue(down.waitForExistence(timeout: 10), "the draft in the conversation has no thumbs")
-    for _ in 0..<4 where !down.isHittable { app.webViews.firstMatch.swipeUp() }
+    // into what the newsletter's frame shows, which ends above its button: a link further down counts as hittable all the
+    // same, and a tap on it lands on the box to write in
+    let end = app.buttons["Read edition 1"].firstMatch
+    for _ in 0..<6 where down.frame.maxY > end.frame.minY - 60 { app.webViews.firstMatch.swipeUp(velocity: .slow); sleep(1) }
     down.tap(); see("What was wrong?", "a thumbs down in the conversation was not saved")
     // the question comes under the thumbs, below what the newsletter's frame shows: scrolled to first
     app.webViews.firstMatch.swipeUp(velocity: .slow); sleep(1); shot("7-voted")

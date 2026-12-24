@@ -36,7 +36,7 @@ Bart, Dec 22, 2026: "it gets pretty weird to keep all 3 builds in line when i'm 
 Bart, Dec 23, 2026: "we're going to get rid of the concept of teams, and we're going to instead liven up the concept of members"; "three levels of participation: owner, member, and editor"; in every type of project.
 
 - People belong to a project, never to a group above it, and nothing about them goes in the menu behind the person's name. They are added in the project's Settings by email and show as pending until they accept (`lib/invitations.mjs`); there is no other way in, and the page never says whether an address has an account.
-- One owner. "Transfer ownership" gives the project to someone already in it, with "Stay a member" ticked (`transfer` in `lib/projects.mjs`). Anything that hangs on the owner or on one member (a schedule, a key, an allowance) must say in that function, and in `removeMember`, where it goes.
+- One owner. "Transfer ownership" gives the project to someone already in it, with "Stay a member" ticked (`transfer` in `lib/projects.mjs`); after that the old owner can leave like any member (Bart, Dec 24), in the apps too. Anything that hangs on the owner or on one member (a schedule, a key, an allowance) must say in that function, and in `removeMember`, where it goes.
 - "Email me a copy" is a newsletter's setting, in its Settings, not in any other type.
 
 ## The repo is public
