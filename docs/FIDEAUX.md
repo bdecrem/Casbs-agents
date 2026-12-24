@@ -121,7 +121,7 @@ A story is new when the run is the first to find it, so a second run over an ove
 ### Known limits
 
 - A feed lists only its latest items (often a few dozen), so it cannot reach far back; the run's note says how far it went. Items without a date are left out and counted.
-- One run takes at most 20 searches, 200 stories a search (the newest first in PubMed), a feed of 5 MB, and a window of 366 days.
+- A run takes any number of searches, one after the other; one that fails is noted and the rest go on. 200 stories a search (the newest first in PubMed), a feed of 5 MB, and a window of 366 days.
 - OpenAlex's abstracts come as a list of words and their places, which Fideaux puts back in order; punctuation is kept, but line breaks and headings are not.
 
 ### For the next developer

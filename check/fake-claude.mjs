@@ -59,7 +59,7 @@ One row per entry. Each field gets a value plus the exact quote.
 const IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude."
 
 export async function startFakeClaude() {
-  const calls = []
+  const calls = [], fake = { calls, refuse: '', window: 0 }
   const server = http.createServer(async (req, res) => {
     const chunks = []
     for await (const c of req) chunks.push(c)
@@ -73,6 +73,12 @@ export async function startFakeClaude() {
     if ('temperature' in body || 'thinking' in body || body.tool_choice?.type === 'any' || body.tool_choice?.type === 'tool') {
       res.writeHead(400, { 'content-type': 'application/json' })
       return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'field not allowed on this model' } }))
+    }
+    // fake.refuse: every request is refused with these words; fake.window: a longer conversation is refused as the real one does
+    const no = fake.refuse || (fake.window && JSON.stringify(body.messages).length > fake.window ? 'prompt is too long: 1000001 tokens > 1000000 maximum' : '')
+    if (no) {
+      res.writeHead(400, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: no } }))
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     let slow = false
@@ -196,7 +202,7 @@ export async function startFakeClaude() {
     res.end()
   })
   await new Promise(r => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${server.address().port}/v1/messages`, calls, close: () => server.close() }
+  return Object.assign(fake, { url: `http://127.0.0.1:${server.address().port}/v1/messages`, close: () => server.close() })
 }
 
 // what the stand-ins answer to a reading request: one quote copied from the first page, one that is on no page

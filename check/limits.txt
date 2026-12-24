@@ -1,0 +1,40 @@
+# Every line of the server that refuses for a number, and who is there to hear it (check/rules.mjs, rule 3). One a line:
+#   <file> | <the number, as the code names it> | <who hears it, and what they can do>
+# Bart, Dec 23, 2026: "that is a TERRIBLE BUG to have some limit that just breaks the entire thing, unbeknownst at due to no
+# fault by the user". A number may refuse a person or the assistant at the moment they ask, with words on what to do
+# instead. It may not stop what runs by itself (a job, a schedule, an edition, a project's own site): that works through
+# all of it, does the rest later, or leaves something out and says so. When the honest answer for a new line is "nobody",
+# change the code, not this list.
+lib/builder/agent.mjs | 20_000 | the assistant, which puts the command in a file and runs that
+lib/builder/agent.mjs | 5 | the assistant, which makes a large file with a script
+lib/builder/box.mjs | 1000 | the assistant or a person naming a path, who gives a shorter one
+lib/builder/box.mjs | LIMITS | the assistant or a person at work, who tries again; a site that always runs is never refused for a count
+lib/builder/door.mjs | SQL_MAX | the author of a project's code, at the first run of the statement
+lib/builder/door.mjs | ROWS_BYTES | the author of a project's code; 64 MB in one answer is a query without a LIMIT
+lib/builder/door.mjs | BATCH_MAX | the author of a project's code, at the first run of the batch
+lib/builder/downloads.mjs | MAX_FILES | the person or assistant making a download, who picks a smaller folder
+lib/builder/network.mjs | 100 | whoever sets up the server: a socket's path has a fixed length, seen at the first start
+lib/builder/outside.mjs | PUT | the person putting code in from outside, on the command line
+lib/coding/coding.mjs | CODING_MAX_FIELDS | the assistant, when it proposes the coding, before anyone approves it
+lib/coding/coding.mjs | 30 | the assistant, when it proposes the coding, before anyone approves it
+lib/coding/coding.mjs | CODING_MAX_ROWS | the assistant, when it proposes the coding, before anyone approves it
+lib/fideaux.mjs | PAPERS_MAX_ROWS | the assistant, when it proposes the search; it proposes the rest as a second one
+lib/fideaux.mjs | STORIES_MAX_DAYS | the assistant, which asks for a shorter window; an edition's own is a month at most
+lib/http.mjs | 64 | the person sending a form in the browser
+lib/invitations.mjs | INVITES_PER_DAY | the person inviting, on the page
+lib/reporter/agent.mjs | PART_CHARS | the assistant, which writes that part of the brief shorter
+lib/reporter/edition.mjs | 12 | the assistant, which writes the edition again with fewer sections
+lib/reporter/edition.mjs | 60 | the assistant, which writes the edition again with fewer stories
+lib/reporter/edition.mjs | 6 | the person who asked for a design, and the assistant, which tries again
+lib/reporter/email.mjs | 1 | not a limit: a template's block that was never closed
+lib/reporter/logo.mjs | PNG_MAX | the person who asked for a picture, and the assistant, which tries again
+lib/reporter/logo.mjs | 1 | not a limit: the picture came out in another size than it was drawn
+lib/reporter/steps.mjs | PART_CHARS | the assistant, which proposes the format in fewer words
+lib/research/chart.mjs | SERIES | the assistant, which folds the rest into "Other"
+lib/research/chart.mjs | 60 | the assistant, which groups the categories
+lib/research/claude.mjs | 3 | a person at once; a job or an edition tries again later by itself
+lib/research/fetcher.mjs | MAX_REDIRECTS | nobody needs to: that one page is listed as not fetched and the job goes on
+lib/research/fetchlist.mjs | FETCH_MAX_ADDRESSES | the assistant, when it proposes the list, before anyone approves it
+lib/research/outputs.mjs | MAX_TABS | the assistant, which makes a second spreadsheet
+lib/research/parts.mjs | UPLOAD_MB | the person uploading, on the page
+lib/research/parts.mjs | PART_MAX | the page's own script, which sends smaller parts

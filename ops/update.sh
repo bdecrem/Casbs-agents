@@ -6,7 +6,7 @@ export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 git -C "$ROOT" fetch -q
 NEW=$(git -C "$ROOT" rev-parse '@{u}')
-# the Workshop's two hard rules (check/rules.mjs), in the version about to run and on it, before anything changes here
+# the Workshop's hard rules (check/rules.mjs), in the version about to run and on it, before anything changes here
 if git -C "$ROOT" cat-file -e "$NEW:check/rules.mjs" 2>/dev/null; then
   RULES=$(mktemp -d)
   git -C "$ROOT" show "$NEW:check/rules.mjs" > "$RULES/rules.mjs"

@@ -1,4 +1,4 @@
 #!/bin/sh
-# The Workshop's two hard rules (check/rules.mjs) on what is about to be committed. Turned on in a checkout with:
+# The Workshop's hard rules (check/rules.mjs) on what is about to be committed. Turned on in a checkout with:
 #   git config core.hooksPath .githooks
 exec node --no-warnings check/rules.mjs --staged

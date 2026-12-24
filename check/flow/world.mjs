@@ -47,12 +47,13 @@ export const mailbox = http.createServer(async (req, res) => {
   for await (const c of req) chunks.push(c)
   const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
   if (mailbox.refuse) { res.writeHead(500); return res.end() }
-  // invitations to a project are kept apart from the editions
-  ;(/\/join\//.test(body.content[0].value) ? mailbox.invitations : mailbox.got).push({ path: req.url, auth: req.headers.authorization, body })
+  // invitations to a project, and what a newsletter's readers are told when an edition is late, are kept apart from the editions
+  ;(/\/join\//.test(body.content[0].value) ? mailbox.invitations : body.from.name === 'The Workshop' ? mailbox.notices : mailbox.got).push({ path: req.url, auth: req.headers.authorization, body })
   res.writeHead(202); res.end()
 })
 mailbox.got = []
 mailbox.invitations = []
+mailbox.notices = []
 mailbox.refuse = false
 await new Promise(r => mailbox.listen(0, '127.0.0.1', r))
 fs.writeFileSync(path.join(DATA, 'sendgrid-key'), 'made-up-sendgrid-key\n', { mode: 0o600 })

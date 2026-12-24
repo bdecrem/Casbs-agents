@@ -12,6 +12,12 @@ export function reporterSite(req, res, send) {
     return send(200, 'application/json', JSON.stringify({ header: { type: 'esearch' }, esearchresult: { count: String(ids.length), retmax: String(ids.length), retstart: '0', idlist: ids } }))
   }
   if (u.pathname === '/lookup/pubmed/efetch.fcgi') return send(200, 'text/xml', `<?xml version="1.0" ?>\n<PubmedArticleSet>${q.get('id').split(',').map(id => rptXml(RPT_PAPERS.find(r => r.pmid === id))).join('')}</PubmedArticleSet>`)
+  // one made-up story for a day, a different one for every n
+  if (u.pathname === '/reporter/feed.xml' && u.searchParams.get('day')) {
+    const day = u.searchParams.get('day'), n = Number(u.searchParams.get('n'))
+    return send(200, 'application/rss+xml', `<?xml version="1.0"?><rss version="2.0"><channel><title>Quay Paper ${n}</title><link>https://news.example.org/${n}</link>
+<item><title>Tide table ${n} of ${day}</title><link>https://news.example.org/${day}/${n}</link><pubDate>${new Date(`${day}T09:00:00Z`).toUTCString()}</pubDate><description>The tide of ${day} at quay ${n}, written up for the harbour.</description></item></channel></rss>`)
+  }
   if (u.pathname === '/reporter/feed.xml') return send(200, 'application/rss+xml', `<?xml version="1.0"?><rss version="2.0"><channel><title>The Example Quay Gazette</title><link>https://news.example.org/</link>
 <item><title>Ferry timetable changes for winter</title><link>https://news.example.org/ferry</link><pubDate>Thu, 03 Dec 2026 09:00:00 GMT</pubDate><description>The winter ferry leaves an hour earlier from the east quay.</description></item>
 <item><title>Fish market opens a night hall</title><link>https://news.example.org/hall</link><pubDate>Sat, 05 Dec 2026 09:00:00 GMT</pubDate><description>A night hall opens so the late boats can sell their catch.</description></item></channel></rss>`)

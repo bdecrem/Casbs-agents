@@ -163,7 +163,7 @@ The server also runs Bart's other product, so code a model writes stays shut in 
 - The project's computer has no network. The web comes in only through a fetch a member approves, site by site, through Fideaux (component 5). The one exception is a project whose internet switch an owner of the site turned on (component 6), and then only the public internet.
 - It cannot turn that switch on, make a download open to everyone, or change the versions of the code.
 - Nothing of the server is in its reach. It sees its own folder and nothing else: no other project, none of our settings.
-- Limits to start: 2 processors, 4 GB of memory, 20 GB of disk. A command in the conversation may run 2 minutes and a job 8 hours. At most 2 project computers run at once, and each goes to sleep after 30 idle minutes.
+- Limits to start: 2 processors, 4 GB of memory, 20 GB of disk. A command in the conversation may run 2 minutes and a job 8 hours. At most 2 project computers run at once for people at work, and each goes to sleep after 30 idle minutes; one whose site always runs (component 6) is not counted, so it neither waits for a place nor takes one.
 - Claude's work is charged to the person's monthly allowance, as in every type. Long coding turns cost real allowance, and large jobs wait for an owner's yes, as today.
 
 ## From Ola

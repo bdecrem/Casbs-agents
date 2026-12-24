@@ -1,7 +1,9 @@
-// The Workshop's two hard rules (CLAUDE.md, "Rules of engagement"), checked before every commit (.githooks/pre-commit)
+// The Workshop's hard rules (CLAUDE.md, "Rules of engagement"), checked before every commit (.githooks/pre-commit)
 // and before every deploy (ops/update.sh):
 //   1. fetching: all fetching from the web goes through Fideaux. No private fetchers.
 //   2. project-code: no project code runs inside the main server.
+//   3. limits: work that runs by itself is never refused for a number. Every line of the server that refuses for one is
+//      in check/limits.txt, with who is there to hear it.
 // When work hits one: stop and tell Bart which rule and why. If he says to do it anyway, add a line to
 // check/exceptions.txt naming the exception and that Bart approved it; never loosen the lists below to get past it.
 //
@@ -62,8 +64,18 @@ const PLATFORM_VIEWS = ['builder', 'designs', 'look', 'outputs', 'owner', 'repor
 const PLATFORM_TYPES = ['researcher', 'reviewer', 'factchecker', 'reporter', 'fideaux', 'coding', 'validation', 'designer', 'builder']
 const OUTSIDE_SERVER = ['apps', 'lab']
 
+// ---- rule 3, limits. Bart, Dec 23, 2026, after a newsletter with 21 searches got no edition because a run took at most
+// 20: "that is a TERRIBLE BUG to have some limit that just breaks the entire thing, unbeknownst at due to no fault by
+// the user ... it's super dumb to have that kind of code!" So a line that throws or refuses because something is more than a
+// number has a line in check/limits.txt: "<file> | <the number, as the code names it> | <who hears it, and what they can
+// do>". It may refuse only a person or the assistant, at the moment they ask. A job, a schedule or an edition goes on: it
+// works through all of it, does the rest later, or leaves something out and says so.
+const REFUSES = /(?<![=<])>=?\s*(?:\w+\.)*([A-Z][A-Z0-9_]{2,}|\d[\d_]*)\b.*\b(?:throw|refused:)/
+const NOT_A_LIMIT = /\.status\b|\b0x/                          // an answer's HTTP status; a character's code
+
 const WHAT = {
   fetching: 'All fetching from the web goes through Fideaux (lib/fideaux.mjs, lib/research/fetcher.mjs): no private fetchers.',
+  limits: 'Work that runs by itself is never refused for a number. A line that refuses for one says in check/limits.txt who is there to hear it.',
   'project-code': "No project code runs inside the main server: a project's own code goes in apps/<name>/ and runs in its Builder project's computer.",
 }
 
@@ -82,7 +94,7 @@ function load() {
     entries = out.map(l => { const [meta, file] = l.split('\t'); const m = meta.split(' '); return { file, sha: REF ? m[2] : m[1] } })
   } else entries = git('ls-files', '-co', '--exclude-standard', '-z').toString().split('\0').filter(Boolean).map(file => ({ file }))
   const files = entries.map(e => e.file)
-  const want = entries.filter(e => SCANNED.test(e.file) || e.file === 'check/exceptions.txt')
+  const want = entries.filter(e => SCANNED.test(e.file) || ['check/exceptions.txt', 'check/limits.txt'].includes(e.file))
   const text = new Map()
   if (REF || STAGED) {
     if (want.length) {
@@ -113,6 +125,16 @@ function check({ files, text }) {
       if (sh) { if (SHELL_FETCH.test(t)) add('fetching', file, i + 1, 'curl or wget', line); return }
       for (const [what, re] of FETCHING) if (re.test(line)) { add('fetching', file, i + 1, what, line); return }
       if (SPAWNED_FETCH.test(line)) add('fetching', file, i + 1, 'a spawned curl or wget', line)
+    })
+  }
+
+  // a number that refuses work, and nobody said who hears it
+  const said = new Set((text.get('check/limits.txt') || '').split('\n').filter(l => l.trim() && !l.startsWith('#')).map(l => l.split('|').map(s => s.trim())).filter(p => p.length === 3 && p[2].length >= 15).map(p => `${p[0]} ${p[1]}`))
+  for (const [file, body] of text) {
+    if (!(file === 'server.mjs' || file.startsWith('lib/')) || !/\.mjs$/.test(file)) continue
+    body.split('\n').forEach((line, i) => {
+      const m = /^\s*\/\//.test(line) || NOT_A_LIMIT.test(line) ? null : REFUSES.exec(line)
+      if (m && !said.has(`${file} ${m[1]}`)) add('limits', file, i + 1, `refuses for a number, ${m[1]}, and check/limits.txt does not say who hears it`, line)
     })
   }
 
@@ -162,7 +184,7 @@ function exceptions(body) {
     if (!line || line.startsWith('#')) return
     const parts = line.split('|').map(s => s.trim())
     const [rule, file, why, approval] = parts
-    if (parts.length !== 4 || !(rule in WHAT) || !file || !why) bad.push(`line ${i + 1}: needs four parts, "<rule> | <file> | <what and why> | approved by Bart <YYYY-MM-DD>", with rule fetching or project-code`)
+    if (parts.length !== 4 || !(rule in WHAT) || !file || !why) bad.push(`line ${i + 1}: needs four parts, "<rule> | <file> | <what and why> | approved by Bart <YYYY-MM-DD>", with rule fetching, limits or project-code`)
     else if (!/^approved by Bart \d{4}-\d{2}-\d{2}$/.test(approval || '')) bad.push(`line ${i + 1}: no approval ("approved by Bart <YYYY-MM-DD>"); an exception counts only once Bart approved it`)
     else list.push({ rule, file, why, approval, re: new RegExp('^' + file.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'), used: 0 })
   })

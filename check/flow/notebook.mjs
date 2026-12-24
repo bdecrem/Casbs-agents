@@ -160,7 +160,7 @@ await step('an older project file without the decision log opens, keeps everythi
   const before = JSON.stringify([db.prepare('SELECT * FROM meta').all(), db.prepare('SELECT * FROM conversations').all(), db.prepare('SELECT * FROM messages').all()])
   db.close()
   const s = storeFor(old)
-  const after = JSON.stringify([s.db.prepare('SELECT * FROM meta').all(), s.db.prepare('SELECT * FROM conversations').all(), s.db.prepare('SELECT * FROM messages').all().map(({ setup, ...m }) => m)])   // setup: a column added since
+  const after = JSON.stringify([s.db.prepare('SELECT * FROM meta').all(), s.db.prepare('SELECT * FROM conversations').all().map(({ cut_to, drop_to, cut_at, ...c }) => c), s.db.prepare('SELECT * FROM messages').all().map(({ setup, ...m }) => m)])   // columns added since
   expect(before === after, 'the upgrade changed what was there')
   expect(s.db.prepare('PRAGMA user_version').get().user_version === MIGRATIONS.length && s.decisions().length === 0, 'the decision log was not added')
   s.replacePlan('- A new plan.', 'Ann Old')

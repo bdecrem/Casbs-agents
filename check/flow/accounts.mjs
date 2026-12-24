@@ -1,6 +1,7 @@
-// The two hard rules, the landing page, accounts, a project's members (invited by email, their roles, the transfer to a new
+// The hard rules, the landing page, accounts, a project's members (invited by email, their roles, the transfer to a new
 // owner), the form checks, passwords and the lockout.
 import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { ROOT, DATA, env, mailbox, browser, invite, step, has, expect } from './world.mjs'
@@ -9,9 +10,23 @@ export const A = browser('a'), B = browser('b'), C = browser('c')
 const PW_A = 'correct horse battery', PW_B = 'second-person-pass', PW_C = 'third person pass'
 let at = '', link = ''      // the project, and the last invitation's link
 
-await step("the Workshop's two hard rules hold (check/rules.mjs)", async () => {
+await step("the Workshop's hard rules hold (check/rules.mjs)", async () => {
   const r = spawnSync(process.execPath, ['--no-warnings', path.join(ROOT, 'check/rules.mjs'), '--root', ROOT], { encoding: 'utf8' })
   expect(r.status === 0, `\n${r.stdout}${r.stderr}`)
+})
+await step('the limits rule: a line that refuses for a number is stopped until check/limits.txt says who hears it', async () => {
+  const root = path.join(DATA, 'made-up-repo')
+  for (const d of ['lib', 'check']) fs.mkdirSync(path.join(root, d), { recursive: true })
+  spawnSync('git', ['init', '-q', root])
+  const check = () => spawnSync(process.execPath, ['--no-warnings', path.join(ROOT, 'check/rules.mjs'), '--root', root], { encoding: 'utf8' })
+  fs.writeFileSync(path.join(root, 'check/exceptions.txt'), '')
+  fs.writeFileSync(path.join(root, 'lib/jobs.mjs'), "if (list.length > MOST) throw new Error('too many')\n")
+  const stopped = check()
+  expect(stopped.status === 1 && stopped.stdout.includes('lib/jobs.mjs:1') && stopped.stdout.includes('MOST'), `let through: ${stopped.stdout}${stopped.stderr}`)
+  fs.writeFileSync(path.join(root, 'check/limits.txt'), 'lib/jobs.mjs | MOST | the person who asks, on the page\n')
+  const ok = check()
+  expect(ok.status === 0, `${ok.stdout}${ok.stderr}`)
+  fs.rmSync(root, { recursive: true, force: true })
 })
 
 await step('landing page answers, with the security headers', async () => {

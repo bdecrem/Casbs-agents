@@ -119,12 +119,28 @@ await step('The door: the project\'s own app_ tables only; nothing else of the p
     const r = await ask({ sql })
     expect(r.status === 400, `the door ran: ${sql}`)
   }
+  // an answer is held to a size, not to a number of rows: an app does not break the day its table passes 5,000
+  await ask({ sql: 'CREATE TABLE app_many (x)' }); await ask({ sql: 'INSERT INTO app_many VALUES (1)' })
+  await ask({ batch: Array.from({ length: 13 }, () => ({ sql: 'INSERT INTO app_many SELECT x FROM app_many' })) })
+  const many = await ask({ sql: 'SELECT x FROM app_many' }), huge = await ask({ sql: "SELECT printf('%.*c', 10000000, 'x') AS t FROM app_many" })
+  expect(many.status === 200 && many.results[0].rows.length === 8192, `a table of 8,192 rows: ${many.status} ${JSON.stringify(many).slice(0, 200)}`)
+  expect(huge.status === 400 && huge.error.includes('LIMIT'), `an answer of 80 GB: ${huge.status}`)
+  await ask({ sql: 'DROP TABLE app_many' })
   const claude = await new Promise((resolve, reject) => {
     const data = JSON.stringify({ user: 999999, check: true })
     const req = http.request({ socketPath: sock, path: '/claude', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': data.length } }, res => { res.resume(); res.on('end', () => resolve(res.statusCode)) })
     req.on('error', reject); req.end(data)
   })
   expect(claude === 403, `Claude for someone outside the project: ${claude}`)
+})
+await step('Room for computers: sites that always run take no place from people at work, and never wait for one', async () => {
+  const { noPlace, netName, boxName } = await import('../../lib/builder/box.mjs')
+  const c = (id, state = 'running') => ({ id, state })
+  const sites = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(p => c(netName(p)))
+  expect(noPlace(sites, false) === null && noPlace(sites, true) === null, 'seven sites leave no room for one computer')
+  const work = [c(boxName('h')), c(boxName('i'))]
+  expect(noPlace([...sites, c(boxName('h')), c(boxName('i'), 'stopped')], false) === null, 'a second person at work was refused')
+  expect(/already running/.test(noPlace([...sites, ...work], false)) && noPlace([...sites, ...work], true) === null, 'a third person at work, or a site beside two')
 })
 await step('News Check: the extension key is made by the project owner, shown once, kept only as a hash; the address answers only with it', async () => {
   const before = await O.get(`/site/${kpid}/extension`)

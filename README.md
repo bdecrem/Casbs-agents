@@ -56,7 +56,7 @@ node server.mjs users                       # the accounts: email, name, fellows
 node server.mjs reset-password <email>      # prints a one-time link to set a new password, valid for an hour
 ```
 
-The app sends two kinds of email, each to one address: a Reporter edition to someone in its project (when they ask, at most 20 an hour, and on the schedule), and an invitation to a project (at most 10 a day per person, `lib/invitations.mjs`). A forgotten password is handled by running `reset-password` and sending the person the link.
+The app sends three kinds of email, each to one address: a Reporter edition to someone in its project (when they ask, at most 20 an hour, and on the schedule), a word to the same people when an edition is an hour late or did not come, and an invitation to a project (at most 10 a day per person, `lib/invitations.mjs`). A forgotten password is handled by running `reset-password` and sending the person the link.
 
 ## Checks
 
@@ -84,7 +84,7 @@ lib/invitations.mjs   adding someone to a project by email
 lib/projects.mjs  owners, projects and members, model settings, the usage ledger and allowances, approvals
 lib/fideaux.mjs   Fideaux, the paper search: the one door any project type's agent uses (tools, guide, handlers)
 lib/keys.mjs      a project's keys for publishers (Elsevier, Wiley)
-lib/jobs.mjs      jobs that run in the background, one at a time per lane
+lib/jobs.mjs      jobs that run in the background, one at a time in each queue (scheduled editions have their own)
 lib/research/     Researcher: store.mjs (the per-project SQLite file), agent.mjs (the agent loop and its tools),
                   claude.mjs (the Messages API, streamed), ingest.mjs (PDF, CSV, XLSX), collect.mjs + fetcher.mjs
                   (collecting from the web, politely), papers.mjs (finding the papers for a sheet of studies),
