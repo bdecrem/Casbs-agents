@@ -68,6 +68,10 @@ export const setClock = iso => fs.writeFileSync(CLOCK, iso)
 setClock(new Date().toISOString())
 env.CASBS_AGENTS_CLOCK_FILE = CLOCK
 env.CASBS_AGENTS_SCHEDULE_TICK_MS = '300'
+// where the backup drives are plugged in, for Site admin (pages.mjs)
+export const VOLUMES = path.join(DATA, 'volumes')
+fs.mkdirSync(VOLUMES)
+env.CASBS_AGENTS_VOLUMES = VOLUMES
 export let server, serverLog = ''
 export async function startServer() {
   server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })

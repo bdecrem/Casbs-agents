@@ -75,7 +75,12 @@ const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS
   CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50',
   CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'),
   CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup`, CASBS_AGENTS_MAIL_URL: `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`, CASBS_AGENTS_SENDGRID_KEY_FILE: path.join(DATA, 'sendgrid-key'),
-  CASBS_AGENTS_BOX: 'stand-in', CASBS_AGENTS_NETWORK_TICK_MS: '300' }
+  CASBS_AGENTS_BOX: 'stand-in', CASBS_AGENTS_NETWORK_TICK_MS: '300', CASBS_AGENTS_VOLUMES: path.join(DATA, 'volumes') }
+// two backup drives, one plugged in, for Site admin (lib/backups.mjs)
+fs.mkdirSync(path.join(DATA, 'volumes', 'One'), { recursive: true })
+const ago = h => new Date(Date.now() - h * 3600e3).toISOString()
+const backups = (runs, away) => fs.writeFileSync(path.join(DATA, 'backups.json'), JSON.stringify({ attached: ['sandisk'], swapped: ago(away), drives: { sandisk: { volume: 'One', last: ago(6) }, ssk: { volume: 'Two', last: ago(away + 8) } }, runs }))
+const goodRun = { started: ago(6), finished: ago(5.98), ok: true, drives: ['sandisk'], bytes: 4_051_390_344, left: [] }
 // Builder's network switch: the sockets in a short folder (a socket's path is limited), News Check from the repo
 const BOXES = fs.mkdtempSync('/tmp/cas-')
 env.CASBS_AGENTS_BOXES_DIR = BOXES
@@ -246,7 +251,10 @@ for (const width of process.argv[3] ? [Number(process.argv[3])] : [1440, 390]) {
   await shot(a, `36-settings-owner${w}`, base + '/settings')
   await shot(b, `37-settings-member${w}`, base + '/settings')
   await shot(b, `38-projects${w}`, '/projects')
+  backups([goodRun], 60)
   await shot(a, `39-owner-people${w}`, '/owners')
+  backups([{ ...goodRun, started: ago(30), left: ['could not copy the computer of ab12cd34'] }, { started: ago(6), finished: ago(5.98), ok: false, drives: [], bytes: 0, left: [], error: 'the copy of casbs-agents.db is damaged' }], 240)
+  await shot(a, `39a-owner-people-trouble${w}`, '/owners')
   await shot(a, `40-owner-projects${w}`, '/owners/projects')
   await shot(a, `41-owner-approvals${w}`, '/owners/approvals')
   await shot(a, `42-account-use${w}`, '/account')

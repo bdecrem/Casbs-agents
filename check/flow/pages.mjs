@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { tinyPdf } from '../fake-claude.mjs'
-import { DATA, ORIGIN, fake, browser, step, has, expect } from './world.mjs'
+import { DATA, ORIGIN, VOLUMES, fake, browser, step, has, expect } from './world.mjs'
+import { runStarted, runFinished, backupState } from '../../lib/backups.mjs'
 import { O, M, N, pid, proj, conv, moveProject } from './researcher.mjs'
 
 await step('over the monthly limit: refused in plain words, no call to Claude', async () => {
@@ -20,6 +21,58 @@ await step('over the monthly limit: refused in plain words, no call to Claude', 
   const acc = await M.get('/account')
   expect(has(acc, 'of 1,000 tokens'), 'limit not shown to the member')
   await O.submit('/owners/limit', { user: mid, millions: '100' })
+})
+await step('Site admin says when the last backup was and how it went, when the drives were swapped, and who was here', async () => {
+  const HOUR = 3600e3, t0 = Date.now() - 12 * 24 * HOUR, bk = () => backupState(DATA, VOLUMES)
+  const stamp = t => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z').replace(/:/g, '')
+  const plug = (volume, name) => { fs.mkdirSync(path.join(VOLUMES, volume, 'ola-backups'), { recursive: true }); fs.writeFileSync(path.join(VOLUMES, volume, 'ola-backups', 'drive.json'), JSON.stringify({ name })); fs.mkdirSync(path.join(VOLUMES, volume, 'casbs-agents-backups'), { recursive: true }) }
+  const unplug = volume => fs.rmSync(path.join(VOLUMES, volume), { recursive: true })
+  const run = (t, { volumes = [], code = 0, output = '' }) => {
+    runStarted(DATA, t)
+    for (const v of volumes) fs.writeFileSync(path.join(VOLUMES, v, 'casbs-agents-backups', `casbs-agents-${stamp(t)}.tar.age`), 'x'.repeat(2_000_000))
+    return runFinished(DATA, VOLUMES, { code, output }, t + 60e3)
+  }
+  let r = await O.get('/owners')
+  expect(has(r, 'No backup has run yet.') && has(r, 'None yet'), 'nothing said before the first backup')
+  plug('One', 'sandisk'); plug('Two', 'ssk')
+  expect(run(t0, { volumes: ['One', 'Two'] }).ok && bk().in.length === 2 && bk().swapped === null, 'the first backup')
+  unplug('Two')
+  expect(bk().in[0].name === 'sandisk' && bk().away[0].name === 'ssk' && Date.now() - Date.parse(bk().swapped) < 60e3, 'a drive taken away does not show at once')
+  const t1 = Date.now() - 2 * HOUR
+  expect(run(t1, { volumes: ['One'] }).ok && bk().trouble === null && bk().due, 'a drive away for 12 days is not due')
+  r = await O.get('/owners')
+  expect(has(r, 'Complete, 2 MB on SanDisk.') && has(r, 'SanDisk is plugged in. SSK is away, with a copy from') && has(r, 'Time to swap them.'), 'the backup and the drives are not on the page')
+  // the script says it is done and no drive has the copy; one with a part left out; one that waits for a click; a missed night
+  const lost = run(t1 + 10e3, { output: `${stamp(t1)} no backup drive is attached: nothing written\n`, code: 1 })
+  expect(!lost.ok && bk().trouble.kind === 'failed' && bk().last.started === new Date(t1).toISOString(), 'a failed backup hides the last good one')
+  expect(has(await O.get('/owners'), 'failed: no backup drive is attached: nothing written.'), 'the failure is not on the page')
+  expect(!run(t1 + 20e3, { code: 0 }).ok, 'a backup with no copy on a drive counts as done')
+  expect(run(t1 + 30e3, { volumes: ['One'], output: `${stamp(t1)} could not copy the computer of ab12\n` }).left.length === 1 && has(await O.get('/owners'), 'It could not copy the computer of ab12.'), 'what was left out is not said')
+  runStarted(DATA, t1 + 40e3)
+  expect(bk().trouble.kind === 'stuck' && has(await O.get('/owners'), 'started and did not finish'), 'a backup that hangs is not said')
+  runFinished(DATA, VOLUMES, { code: 1, output: '' }, t1 + 50e3)
+  expect(backupState(DATA, VOLUMES, Date.now() + 30 * HOUR).trouble.kind === 'failed', 'a failure is forgotten the next day')
+  run(t1 + 60e3, { volumes: ['One'] })
+  expect(backupState(DATA, VOLUMES, Date.now() + 30 * HOUR).trouble.kind === 'missed' && bk().trouble === null, 'a missed night is not said')
+  unplug('One'); plug('Two', 'ssk')
+  expect(bk().in[0].name === 'ssk' && bk().away[0].name === 'sandisk' && !bk().due, 'a swap does not show at once')
+  unplug('Two')
+  expect(has(await O.get('/owners'), 'No backup drive is plugged in.'), 'no drive plugged in is not said')
+  expect((await M.get('/owners')).status === 404, 'a member sees Site admin')
+})
+await step('active users: who did something in the last 24 hours, not a page left open that asks for news', async () => {
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
+  const seen = () => main.prepare("SELECT seen_at FROM users WHERE name = 'Mo Member'").get().seen_at
+  const old = new Date(Date.now() - 25 * 3600e3).toISOString(), listed = async () => /Active users<\/dt>[\s\S]*?Mo Member,[\s\S]*?<\/dl>/.test((await O.get('/owners')).html)
+  try {
+    await M.get('/account')
+    expect(await listed(), 'someone who opened a page is not active')
+    main.prepare("UPDATE users SET seen_at = ? WHERE name = 'Mo Member'").run(old)
+    expect(!(await listed()), 'someone who was here 25 hours ago is active')
+    expect((await M.get(`${conv}/live`)).status === 200 && (await M.get(`/api/p${conv}`)).status === 200 && seen() === old, 'a page left open counts')
+    await M.get(conv)
+    expect(seen() > old && await listed(), 'coming back does not count')
+  } finally { main.close() }
 })
 await step('approvals: nothing waiting is said plainly; a waiting job is approved by an owner only', async () => {
   const empty = await O.get('/owners/approvals')

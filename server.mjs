@@ -46,10 +46,10 @@ import * as builderRoutes from './lib/builder/routes.mjs'
 migrate()
 await runCommand()      // one of the commands above ends the process here; without one the site starts
 
-// ---- routes
+// ---- routes. quiet: an open page or app asks this by itself, so it does not count as the person being active (auth.seen)
 const routes = []
-const route = (method, pattern, handler, { signedIn = false, upload = false, raw = false } = {}) =>
-  routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), handler, signedIn, upload, raw })
+const route = (method, pattern, handler, { signedIn = false, upload = false, raw = false, quiet = false } = {}) =>
+  routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), handler, signedIn, upload, raw, quiet })
 
 // Each part of the site registers its own routes. The first route that fits an address answers it, so the order counts:
 // a project lives at /<person>/<project> (lib/access.mjs), and those routes come after every word the site uses itself.
@@ -99,6 +99,7 @@ async function handle(req, res, here) {
   // a Builder project's own site (lib/builder/forward.mjs): forwarded to its computer with no cookie and no form token
   if (url.pathname.startsWith(SITE_PREFIX)) {
     const found = auth.sessionFor(readCookies(req)[SESSION_COOKIE])
+    if (found && req.headers['sec-fetch-dest'] === 'document') auth.seen(found.user)
     try { if (forward(req, res, url, found && found.user.status === STATUS_OK ? found.user : null)) return } catch (e) { log('error', 'forward', url.pathname, e?.stack || e); if (!res.headersSent) return sendText(res, 500, 'Something went wrong.') }
   }
   try {
@@ -122,6 +123,7 @@ async function handle(req, res, here) {
     const r = routes.find(r => r.method === method && r.re.test(url.pathname))
     if (!r) return page(ctx, 404, views.notFound({ user: ctx.user, csrf: ctx.csrf }))
     ctx.params = url.pathname.match(r.re).groups || {}
+    if (ctx.user && !r.quiet) auth.seen(ctx.user)
 
     if (method === 'POST') {
       // every state change: from our own origin, with the form's token

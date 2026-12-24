@@ -10,6 +10,10 @@
 - Backup: launchd `cx.casbs-agents.backup`, 4:10 every night, `ops/backup.mjs` → `ops/backup.sh`. An encrypted copy
   of everything in the data folder (databases, papers, uploads) goes to `casbs-agents-backups/` on every backup drive plugged in; 3 nightly, 2 weekly and 1 monthly copy are kept (`ops/keep.mjs`). It is
   encrypted to Ola's backup key, so the same recovery key opens it (the command is at the top of `backup.sh`).
+- How each backup went is on Site admin (`/owners`), with the last swap of the two drives and who was here in the last 24
+  hours (Dec 24, 2026). `ops/backup.mjs` writes `<data>/backups.json` (`lib/backups.mjs`): a run counts as done only when its
+  copy is on a drive. The page says so when a run failed, hung, left something out or did not happen, when no drive is
+  plugged in, and when the drive that is away is more than 8 days behind.
 - 2026-12-11: the first run hung at its first write to the drive. macOS asks on the Studio's screen whether the
   program may use a removable volume, and the job waits until someone clicks Allow. Ola's own backup job had been
   waiting the same way since Dec 1. If `launchctl print gui/$(id -u)/cx.casbs-agents.backup` says "running" for

@@ -600,7 +600,10 @@ table.docs, table.steps, table.people { width: 100%; border-collapse: collapse; 
 .block > table:last-child { margin-bottom: 0; }
 .block > table:last-child tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 760px) { .block > table.docs:last-child tr:last-child { border-bottom: 0; } }
-.tabs + p.muted { margin-bottom: 40px; }
+.tabs + p.muted, .site-facts + p.muted { margin-bottom: 40px; }
+.site-facts { grid-template-columns: 140px 1fr; gap: 16px; margin-bottom: 48px; }
+.site-facts .sub { font-weight: 400; margin-top: 2px; }
+.site-facts .doc-problem { color: var(--error); }
 
 /* ---- Docs (owners): a list of links, then each document as readable text */
 .docs-list > li:first-child { border-top: 0; }
