@@ -83,7 +83,8 @@ const goesOutOn = async date => {       // the edition people have already, date
   expect(r?.status === 'sent', `the run: ${JSON.stringify(r)}`)
 }
 await step('Reporter: a member turns on "Email me a copy" in the newsletter\'s Settings and gets each edition too; other projects have no such setting', async () => {
-  await addTo(O, fproj, M, 'mo@example.org')
+  const joined = await addTo(O, fproj, M, 'mo@example.org')
+  expect(/\/chat\/\d+$/.test(joined.at) && has(joined, 'You joined '), `joining does not lead into the conversation with its message: ${joined.at} ${joined.html.match(/class="notice"[^>]*>[^<]*/g)}`)
   const mine = await O.get(`${fproj}/settings`)
   expect(has(mine, 'Email me a copy') && has(mine, 'emailed to you at owner@example.org') && !has(mine, 'action="' + fproj + '/settings/copy"'), 'the one who gets the editions is offered a copy')
   const s = await M.get(`${fproj}/settings`)
