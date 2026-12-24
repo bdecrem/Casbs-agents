@@ -1,5 +1,5 @@
 // Screenshots of every page, signed out and signed in, at 1440 and 390 wide, against a fresh server with made-up people.
-//   node check/shots.mjs <dir>
+//   node check/shots.mjs <dir> [1440 or 390]      one width only: the two can run side by side, each on its own server
 // Needs Playwright. It is not a dependency of this repo: set PLAYWRIGHT to a folder holding node_modules/playwright
 // (default: the hilma checkout next to this repo).
 import { LOOK_LIST } from '../lib/look.mjs'
@@ -59,7 +59,14 @@ await new Promise(r => site.listen(0, '127.0.0.1', r))
 const SITE = `http://127.0.0.1:${site.address().port}`
 fs.writeFileSync(path.join(DATA, 'claude-token'), 'fake-token\n', { mode: 0o600 })
 // a stand-in for the mail service, so the edition page shows "Email it to me" as it is where email is set up
-const mailbox = http.createServer((req, res) => { req.resume(); req.on('end', () => { res.writeHead(202); res.end() }) })
+// (it keeps the last invitation: its link and how it looks)
+const mailbox = http.createServer(async (req, res) => {
+  const chunks = []
+  for await (const c of req) chunks.push(c)
+  const [text, html] = JSON.parse(Buffer.concat(chunks).toString('utf8')).content.map(c => c.value), link = text.match(/\/join\/[\w-]+/)?.[0]
+  if (link) Object.assign(mailbox, { link, html })
+  res.writeHead(202); res.end()
+})
 await new Promise(r => mailbox.listen(0, '127.0.0.1', r))
 fs.writeFileSync(path.join(DATA, 'sendgrid-key'), 'made-up-sendgrid-key\n', { mode: 0o600 })
 fs.writeFileSync(path.join(DATA, 'inkling-key'), 'fake-inkling-key\n', { mode: 0o600 })
@@ -121,7 +128,7 @@ async function fill(page, url, fields, button) {
   await Promise.all([page.waitForLoadState('load'), page.click(`button:has-text("${button}")`)])
 }
 
-for (const width of [1440, 390]) {
+for (const width of process.argv[3] ? [Number(process.argv[3])] : [1440, 390]) {
   const w = `-${width}`
   const tag = width === 1440 ? 'w' : 'p'
   // signed out
@@ -139,36 +146,43 @@ for (const width of [1440, 390]) {
   await shot(out, `04-signin-error${w}`)
   await fill(out, '/signup', { name: '', email: 'not-an-email', password: 'short' }, 'Create account')
   await shot(out, `05-signup-errors${w}`)
-  await shot(out, `06-not-found${w}`, '/teams/nothing-here')
+  await shot(out, `06-not-found${w}`, '/nothing/here')
   await shot(out, `07-invitation-gone${w}`, '/join/not-a-real-token')
 
-  // a fellow signs up, makes a team, invites a colleague
+  // a fellow signs up, starts a newsletter and adds a colleague, who joins through the link in the email
   const a = await person(width)
   await fill(a, '/signup', { name: 'Margaret Okafor', email: `margaret.${tag}@example.edu`, password: 'long enough password',
     fellowship_year: '2026-27', affiliation: 'University of Michigan' }, 'Create account')
   await shot(a, `10-home-empty${w}`)
-  await shot(a, `11-teams-empty${w}`, '/teams')
-  await fill(a, '/teams', { name: 'Migration and memory reading group' }, 'Create team')
-  const teamUrl = new URL(a.url()).pathname
-  await shot(a, `12-team-new${w}`)
-  await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
-  await shot(a, `13-team-link${w}`)
-  const link = new URL(await a.inputValue('#invite-link')).pathname
+  await a.goto(ORIGIN + '/new'); await a.click('label:has(input[name="type"][value="reporter"])')
+  await a.fill('[name="name"]', 'Migration research weekly')
+  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Start project")')])
+  const news = new URL(a.url()).pathname
+  await shot(a, `11-members-alone${w}`, `${news}/settings`)
+  const add = async (at, email, role = 'member') => {
+    await a.goto(`${ORIGIN}${at}/settings`); await a.fill('#f-email', email); await a.selectOption('#f-role', role)
+    await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Add member")')])
+    return mailbox.link
+  }
+  const link = await add(news, `daniel.${tag}@law.example.edu`)
+  await shot(a, `12-members-pending${w}`)
+  { const m = await person(width); await m.setContent(mailbox.html); await shot(m, `13-invitation-email${w}`); await m.close() }
 
   const b = await person(width)
   await shot(b, `08-join-signed-out${w}`, link)
   await b.goto(ORIGIN + link)
   await Promise.all([b.waitForLoadState('load'), b.click('text=Create an account and join')])
   await shot(b, `09-signup-invited${w}`)
-  await b.fill('[name="name"]', 'Daniel Reyes'); await b.fill('[name="email"]', `daniel.${tag}@law.example.edu`); await b.fill('[name="password"]', 'another long password')
+  await b.fill('[name="name"]', 'Daniel Reyes'); await b.fill('[name="password"]', 'another long password')
   await Promise.all([b.waitForLoadState('load'), b.click('button:has-text("Create account")')])
-  await shot(b, `14-team-as-member${w}`)
+  await shot(b, `14-joined${w}`)
+  await shot(b, `15-members-as-member${w}`, `${news}/settings`)
 
-  await fill(a, teamUrl, { email: `ines.${tag}@example.org` }, 'Make an invitation link')
-  await a.goto(ORIGIN + teamUrl)
-  await shot(a, `15-team-owner${w}`)
-  await shot(a, `16-home${w}`, '/home')
-  await shot(a, `17-teams${w}`, '/teams')
+  await add(news, `ines.${tag}@example.org`, 'editor')
+  await shot(a, `16-members-owner${w}`, `${news}/settings`)
+  await add(news, 'not an address')
+  await shot(a, `17-members-error${w}`)
+  await shot(a, `17-home${w}`, '/home')
   await shot(a, `18-account${w}`, '/account')
   await shot(b, `19-account-member${w}`, '/account')
 
@@ -217,9 +231,7 @@ for (const width of [1440, 390]) {
   await shot(a, `34-library-search${w}`, `${proj.replace(/\/chat\/\d+$/, '')}/library?q=dockers+season`)
   await shot(a, `35-reader${w}`, cite)
   const base = proj.replace(/\/chat\/\d+$/, '')
-  await a.goto(ORIGIN + base + '/settings')
-  await a.selectOption('#f-user', { index: 0 })
-  await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Add to project")')])
+  { const l = await add(base, `daniel.${tag}@law.example.edu`); await b.goto(ORIGIN + l); await Promise.all([b.waitForLoadState('load'), b.click('button:has-text("Join project")')]) }
   await shot(a, `36-settings-owner${w}`, base + '/settings')
   await shot(b, `37-settings-member${w}`, base + '/settings')
   await shot(b, `38-projects${w}`, '/projects')
@@ -567,8 +579,7 @@ for (const width of [1440, 390]) {
   }
 
   // a signed-in person opens an invitation
-  await fill(a, teamUrl, { email: '' }, 'Make an invitation link')
-  const link2 = new URL(await a.inputValue('#invite-link')).pathname
+  const link2 = await add(news, `ines2.${tag}@example.org`)
   const c = await person(width)
   await fill(c, '/signup', { name: 'Ines Park', email: `ines2.${tag}@example.org`, password: 'yet another password' }, 'Create account')
   await shot(c, `20-join-signed-in${w}`, link2)

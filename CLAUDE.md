@@ -30,6 +30,14 @@ Bart, Dec 22, 2026: "it gets pretty weird to keep all 3 builds in line when i'm 
 3. Site changes must keep working with the apps people already have.
 4. "Native batch" means: do the whole queue, test, and send one build each for iPhone and Mac. Suggest one when the queue reaches 10 items.
 
+## Members, not teams
+
+Bart, Dec 23, 2026: "we're going to get rid of the concept of teams, and we're going to instead liven up the concept of members"; "three levels of participation: owner, member, and editor"; in every type of project.
+
+- People belong to a project, never to a group above it, and nothing about them goes in the menu behind the person's name. They are added in the project's Settings by email and show as pending until they accept (`lib/invitations.mjs`); there is no other way in, and the page never says whether an address has an account.
+- One owner. "Transfer ownership" gives the project to someone already in it, with "Stay a member" ticked (`transfer` in `lib/projects.mjs`). Anything that hangs on the owner or on one member (a schedule, a key, an allowance) must say in that function, and in `removeMember`, where it goes.
+- "Email me a copy" is a newsletter's setting, in its Settings, not in any other type.
+
 ## The repo is public
 
 No secrets, keys, passwords, real people's data or database files in it. Settings come from the environment; the data folder is gitignored. Test data in checks is made up.
@@ -79,7 +87,7 @@ Where a new thing goes, whatever the part:
 - Sessions: a random 32-byte token in an HttpOnly, SameSite=Lax cookie (Secure and `__Host-` over https); only its SHA-256 is stored; 30 days, renewed on use; signing out deletes the row. A new password ends every other session.
 - Every state change is a POST, refused unless Origin (or Referer) is one of the addresses in `CASBS_AGENTS_ORIGIN` and the form carries the session's CSRF token (signed out: the token in the form cookie). New forms must include `csrfField(csrf)`.
 - Sign-in gives one message for an unknown email and a wrong password; ten wrong tries for one email or from one address in ten minutes lock it for ten minutes. The client address comes from `X-Forwarded-For` only when `CASBS_AGENTS_TRUST_PROXY=1`.
-- Emails are stored lower-cased and unique. Every query a page shows is filtered by what the signed-in person may see; a team, invitation or other id that is not theirs answers 404, never 403.
+- Emails are stored lower-cased and unique. Every query a page shows is filtered by what the signed-in person may see; a project, invitation or other id that is not theirs answers 404, never 403.
 - Tokens in links (invitations, resets) are stored only as hashes, are single-use and expire.
 - Headers on every answer: a CSP with no inline script or style, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'` (`lib/http.mjs`). Do not loosen the CSP; put scripts and styles in files.
 - Affiliation is not checked yet. `admissionFor()` in `lib/auth.mjs` is the one place that will decide a new account's `status`; any status but `active` is already kept out by the server.

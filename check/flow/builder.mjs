@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { DATA, step, has, expect } from './world.mjs'
+import { DATA, addTo, step, has, expect } from './world.mjs'
 import { O, M, proj, lastCall } from './researcher.mjs'
 import { rproj, rconv } from './reporter.mjs'
 
@@ -107,10 +107,7 @@ await step('Builder: a library file is copied into the folder, and a table made 
   expect(has(again, 'duplicate'), 'the same file was added twice')
 })
 await step('Builder: a member who is not an owner finds no such project, by any address, also in the app', async () => {
-  const s = await O.get(`${bproj}/settings`)
-  const id = s.html.match(/<option value="(\d+)">Mo Member/)?.[1]
-  expect(id, 'Mo is not offered as a member')
-  await O.submit(`${bproj}/members`, { user: id })
+  await addTo(O, bproj, M, 'mo@example.org')
   for (const sub of ['', '/files', '/runs', '/versions', '/versions/1', '/versions/all', '/downloads', '/library', '/settings', `/files/view?path=notes.txt`, `/files/download?path=notes.txt`, bconv.slice(bproj.length)]) {
     const r = await M.get(`${bproj}${sub}`)
     expect(r.status === 404, `${sub || '/'}: ${r.status}`)

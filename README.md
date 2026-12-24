@@ -56,14 +56,14 @@ node server.mjs users                       # the accounts: email, name, fellows
 node server.mjs reset-password <email>      # prints a one-time link to set a new password, valid for an hour
 ```
 
-The app sends one kind of email: a Reporter edition to the person who asks for it ("Email it to me", at most 20 an hour). A forgotten password is handled by running `reset-password` and sending the person the link; an invitation link is copied by the team owner and sent by them.
+The app sends two kinds of email, each to one address: a Reporter edition to someone in its project (when they ask, at most 20 an hour, and on the schedule), and an invitation to a project (at most 10 a day per person, `lib/invitations.mjs`). A forgotten password is handled by running `reset-password` and sending the person the link.
 
 ## Checks
 
 ```
 node check/flow.mjs              # walks the whole app over HTTP on a temporary server; exit 0 only if every step passed
 node --no-warnings check/fideaux.mjs   # a Reporter project gets a paper, runs story searches and keeps a web page through lib/fideaux.mjs
-node check/shots.mjs <dir>       # screenshots of every page, signed out and in, at 1440 and 390 wide
+node check/shots.mjs <dir>       # screenshots of every page, signed out and in, at 1440 and 390 wide (a width after <dir>: only that one)
 node check/assets.mjs            # remakes public/og.png from public/og/og.html, and favicon.ico
 ```
 
@@ -76,11 +76,11 @@ server.mjs        the request pipeline (session, Origin and form-token checks) a
 lib/commands.mjs  the admin commands
 lib/pages.mjs     what every route answers with: a page, a redirect with a message, JSON
 lib/access.mjs    who may open what under /<person>/<project>, and which parts each type of project has
-lib/*-routes.mjs  the addresses: account, team, owner (the site's owners), project (starting one, settings, members)
+lib/*-routes.mjs  the addresses: account, owner (the site's owners), project (starting one, settings, members)
 lib/config.mjs    settings from the environment
 lib/db.mjs        the SQLite file and its numbered migrations
 lib/auth.mjs      accounts, passwords (scrypt), sessions, the sign-in lockout, password resets
-lib/teams.mjs     teams, members, invitation links
+lib/invitations.mjs   adding someone to a project by email
 lib/projects.mjs  owners, projects and members, model settings, the usage ledger and allowances, approvals
 lib/fideaux.mjs   Fideaux, the paper search: the one door any project type's agent uses (tools, guide, handlers)
 lib/keys.mjs      a project's keys for publishers (Elsevier, Wiley)
@@ -96,7 +96,7 @@ lib/reviewer/, lib/reporter/, lib/builder/   the other types of project, each wi
 lib/designer/, lib/coding/   the Designer, and document coding and validation: parts every type may use
 lib/http.mjs      security headers, cookies, form and upload bodies, the Origin check, static files
 lib/html.mjs      the html`` template tag that escapes every value
-lib/views.mjs     the suite's pages (landing, sign-in, teams, account) and the shared layout
+lib/views.mjs     the suite's pages (landing, sign-in, joining a project, account) and the shared layout
 lib/views/        researcher.mjs and owner.mjs: the app's pages
 public/           site.css, site.js, fonts, icons, og.png
 check/            flow.mjs (its steps in check/flow/, a file per part), fideaux.mjs, shots.mjs, assets.mjs, fake-claude.mjs
@@ -105,7 +105,7 @@ CLAUDE.md         the rules for the next agent; those of one part are in the CLA
 
 ## Data
 
-`<CASBS_AGENTS_DATA>/casbs-agents.db` holds accounts, teams, projects, members, settings, the usage ledger and the keys
+`<CASBS_AGENTS_DATA>/casbs-agents.db` holds accounts, projects, members, invitations, settings, the usage ledger and the keys
 members entered for a service (an Elsevier key), which are never in the project's own file.
 Each project has its own file, `<CASBS_AGENTS_DATA>/projects/<id>/project.db`: its uploaded files, their text,
 conversations, question, plan (and where the work is on it), proposed sources, what each job did (and, for a paper search,

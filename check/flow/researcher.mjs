@@ -4,23 +4,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { tinyPdf } from '../fake-claude.mjs'
-import { DATA, fake, browser, step, has, expect } from './world.mjs'
+import { DATA, fake, browser, addTo, step, has, expect } from './world.mjs'
 
 // ---- Researcher: owners, projects, the conversation, uploads, limits, approvals
 export const O = browser('owner'), M = browser('member'), N = browser('outsider')
 export let pid = '', proj = '', conv = ''
 export const moveProject = to => { proj = to }      // its address changed (check/flow/pages.mjs)
 export const lastCall = () => fake.calls[fake.calls.length - 1]?.body
-await step('owner, member and outsider sign up; the member joins the owner\'s team', async () => {
+await step('owner, member and outsider sign up', async () => {
   for (const [x, n, e, h] of [[O, 'Olga Owner', 'owner@example.org', 'olga'], [M, 'Mo Member', 'mo@example.org', 'mo-member'], [N, 'Nia Outsider', 'nia@example.org', 'nia']]) {
     await x.get('/signup'); const r = await x.submit('/signup', { name: n, email: e, password: 'long enough password' })
     expect(r.at === `/${h}`, `${n} ended at ${r.at}`)
   }
-  await O.get('/teams'); const t = await O.submit('/teams', { name: 'Harbour group' })
-  const inv = await O.submit(`${t.at}/invitations`, { email: '' })
-  const link = new URL(inv.html.match(/value="(http:\/\/localhost:\d+\/join\/[\w-]+)"/)[1]).pathname
-  await M.get(link); const j = await M.submit(link, {})
-  expect(has(j, 'You joined Harbour group'), 'member did not join')
 })
 await step('owner pages: owners see them, everyone else gets 404', async () => {
   const home = await O.get('/olga')
@@ -51,15 +46,9 @@ await step('create a project; an outsider gets 404 everywhere in it', async () =
   const send = await N.post(`${proj}/send`, { text: 'let me in' })
   expect(send.status === 404, `outsider could send: ${send.status}`)
 })
-await step('the project owner adds a team member; the member cannot change settings or download', async () => {
-  const s = await O.get(`${proj}/settings`)
-  expect(has(s, 'Mo Member (mo@example.org)') && !has(s, 'Nia Outsider'), 'candidates wrong')
-  const id = s.html.match(/<option value="(\d+)">Mo Member/)[1]
-  const outsiderId = String(Number(id) + 1)
-  const bad = await O.post(`${proj}/members`, { user: outsiderId })
-  expect(bad.status === 404, `added someone outside the teams: ${bad.status}`)
-  const r = await O.submit(`${proj}/members`, { user: id })
-  expect(has(r, 'Mo Member is now in the project.'), 'not added')
+await step('the project owner adds a member; the member cannot change settings or download', async () => {
+  const r = await addTo(O, proj, M, 'mo@example.org')
+  expect(r.at === proj && has(r, 'You joined Harbour wages.'), `not added: ${r.at}`)
   const list = await M.get('/mo-member')
   expect(has(list, 'Harbour wages'), 'member does not see the project')
   const ms = await M.get(`${proj}/settings`)

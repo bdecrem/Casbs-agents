@@ -122,14 +122,13 @@ says something else, this section wins, as the Dec 11 section does. His words ar
     | `/` | landing page; signed in, goes to your own page |
     | `/signin`, `/signup`, `/reset/<token>`, `/join/<token>` | getting in |
     | `/account` | your profile, password, your Claude use this month and your limit |
-    | `/teams`, `/teams/<id>` | your teams |
     | `/<person>` | that person's projects, as far as you may see them |
     | `/<person>/<project>` | the project: opens on its latest conversation |
     | `/<person>/<project>/chat/<n>` | one conversation |
     | `/<person>/<project>/library` | its documents, with search |
     | `/<person>/<project>/library/<n>` | one document in the reader (`?page=7` opens at a page) |
     | `/<person>/<project>/outputs`, `/outputs/<n>` | tables, charts, pages and documents the agent made |
-    | `/<person>/<project>/settings` | models, members, download the database, rename, delete |
+    | `/<person>/<project>/settings` | models, members, transfer to a new owner, download the database, rename, delete |
     | `/owners`, `/owners/projects`, `/owners/approvals` | Bart and Luke: people and limits, model and effort per project, jobs waiting |
 
     A person's name in addresses is chosen at sign-up (lowercase letters, digits and hyphens); a project's comes
@@ -225,8 +224,8 @@ Proposed: a fellow meets a project as these parts.
   checked. Results as a table.
 - **Outputs.** Everything the assistant makes (tables, charts, documents, pages, coding results) in one place,
   downloadable.
-- **Members.** People from the fellow's team. Bart: "the account holder can create teams and team members can be
-  non-casbs folks".
+- **Members.** People the owner adds to the project by email, CASBS fellows or not; owner, editor or member. (Bart
+  dropped teams on Dec 23, 2026: "we're going to instead liven up the concept of members".)
 - **Engine.** Claude or Inkling 2 Mini. Bart: "maybe that's set at the project level as a setting, with Claude as
   the default for now."
 

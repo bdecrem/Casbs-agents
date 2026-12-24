@@ -12,7 +12,7 @@ as the project chooses. Five slices, each ending with something a person can try
 - A monthly Claude allowance per person (`users.claude_limit`, 100 million tokens by default), a ledger of every
   Claude call (`usage`: who, project, step, model, tokens), the allowance and this month's use on the account page,
   and an owner page listing people with their use and a form to change an allowance.
-- Projects: a name, an owner, members added from the owner's teams. One SQLite file per project
+- Projects: a name, an owner, members the owner adds by email. One SQLite file per project
   (`<data>/projects/<id>/project.db`) holds its library, conversations and later its collected data and artifacts;
   the accounts file holds only the project row, its members, its settings and the usage ledger. The project's
   owner downloads the file (a consistent copy). Someone outside the project gets 404 for every address in it.

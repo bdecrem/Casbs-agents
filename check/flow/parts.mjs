@@ -1,7 +1,7 @@
 // The parts on their own (Fideaux, Document coding, Validation, Designer), for the owners of the site.
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { DATA, ORIGIN, fake, step, has, expect } from './world.mjs'
+import { DATA, ORIGIN, fake, addTo, step, has, expect } from './world.mjs'
 import { O, M, N, lastCall } from './researcher.mjs'
 import { waitFor } from './collecting.mjs'
 import { designCalls } from './reporter-design.mjs'
@@ -66,10 +66,10 @@ await step('parts: an owner starts each part as a project and runs one call thro
   expect(rail.includes('class="p open"') && rail.includes('>Library<') && rail.includes('>Outputs<') && !rail.includes('Notebook'), 'the rail of a part')
 })
 await step('parts: a member added to a part\'s project still cannot see it, open it or send to it, by its address or a direct POST', async () => {
+  const j = await addTo(O, partAt.coding, M, 'mo@example.org')
+  expect(j.at === '/mo-member', `the member ended at ${j.at}`)
   const s = await O.get(`${partAt.coding}/settings`)
-  const id = s.html.match(/<option value="(\d+)">Mo Member/)?.[1]
-  expect(id, 'the member is not offered')
-  await O.submit(`${partAt.coding}/members`, { user: id })
+  expect(has(s, 'Mo Member') && has(s, 'Only owners of the site can own this kind of project.') && !has(s, 'name="stay"'), 'it can be given to someone who cannot open it')
   for (const sub of ['', '/library', '/outputs', '/settings', '/chat/1']) expect((await M.get(`${partAt.coding}${sub}`)).status === 404, `a member opened ${sub || 'the project'}`)
   expect((await M.post(`${partAt.coding}/send`, { text: 'hello' })).status === 404, 'a member could send')
   expect((await N.get(partAt.fideaux)).status === 404, 'an outsider opened a part')

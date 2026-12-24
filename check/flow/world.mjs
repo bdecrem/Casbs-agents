@@ -45,10 +45,15 @@ delete env.CASBS_AGENTS_LIBRARY_PROXY
 export const mailbox = http.createServer(async (req, res) => {
   const chunks = []
   for await (const c of req) chunks.push(c)
-  mailbox.got.push({ path: req.url, auth: req.headers.authorization, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+  const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  if (mailbox.refuse) { res.writeHead(500); return res.end() }
+  // invitations to a project are kept apart from the editions
+  ;(/\/join\//.test(body.content[0].value) ? mailbox.invitations : mailbox.got).push({ path: req.url, auth: req.headers.authorization, body })
   res.writeHead(202); res.end()
 })
 mailbox.got = []
+mailbox.invitations = []
+mailbox.refuse = false
 await new Promise(r => mailbox.listen(0, '127.0.0.1', r))
 fs.writeFileSync(path.join(DATA, 'sendgrid-key'), 'made-up-sendgrid-key\n', { mode: 0o600 })
 env.CASBS_AGENTS_MAIL_URL = `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`
@@ -138,6 +143,22 @@ export function browser(name) {
   b.forget = () => jar.clear()
   b.cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
   return b
+}
+
+// ---- adding someone to a project, as its owner does under Members: the page after, the email, and the link in it
+export async function invite(x, at, email, role = 'member') {
+  const before = mailbox.invitations.length
+  await x.get(`${at}/settings`)
+  const page = await x.submit(`${at}/members/invite`, { email, role })
+  const mail = mailbox.invitations.slice(before).at(-1)?.body
+  return { page, mail, link: mail?.content[0].value.match(/\/join\/[\w-]+/)?.[0] }
+}
+// the same, and they accept: the page they end on
+export async function addTo(x, at, y, email, role) {
+  const { page, link } = await invite(x, at, email, role)
+  expect(link, `no invitation went to ${email}: ${page.status}`)
+  await y.get(link)
+  return y.submit(link, {})
 }
 
 // ---- steps

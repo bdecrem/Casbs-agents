@@ -46,7 +46,7 @@ await step('"What is this?": every page a person works on links its help, which 
     const r = await O.get(`/help/library?from=${encodeURIComponent(bad)}`)
     expect(!has(r, '>Back</a>'), `help links back to another site: ${bad}`)
   }
-  for (const [url, key] of [['/teams', 'teams'], ['/account', 'account'], ['/new', 'new'], [`${now}/library`, 'library'], [`${now}/outputs`, 'outputs'], [`${now}/decisions`, 'notebook'], [`${now}/settings`, 'settings']]) {
+  for (const [url, key] of [['/account', 'account'], ['/new', 'new'], [`${now}/library`, 'library'], [`${now}/outputs`, 'outputs'], [`${now}/decisions`, 'notebook'], [`${now}/settings`, 'settings']]) {
     const r = await O.get(url)
     expect(r.status === 200 && has(r, `class="help-link icon-button" href="/help/${key}?from=`), `${url} has no "What is this?" link to ${key}`)
   }

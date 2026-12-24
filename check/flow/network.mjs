@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import http from 'node:http'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { ROOT, DATA, ORIGIN, fake, env, setClock, server, startServer, step, has, expect } from './world.mjs'
+import { ROOT, DATA, ORIGIN, fake, env, setClock, server, startServer, addTo, step, has, expect } from './world.mjs'
 import { O, M, N, proj, lastCall } from './researcher.mjs'
 import { waitFor } from './collecting.mjs'
 import { mainDb } from './reporter-steps.mjs'
@@ -36,9 +36,7 @@ await step('Network switch: off by default, shown to owners of the site only, an
   expect(names.length && !names.some(n => /network|site|internet/i.test(n)), `the agent has a tool for it: ${names.join(', ')}`)
 })
 await step('Network switch: a project member (not an owner of the site) cannot turn it on, by any address; the admin command refuses other projects', async () => {
-  const s = await O.get(`${eproj}/settings`)
-  const uid = s.html.match(/<option value="(\d+)">Mo Member/)?.[1]
-  await O.submit(`${eproj}/members`, { user: uid })
+  await addTo(O, eproj, M, 'mo@example.org')
   await M.get('/mo-member')
   expect((await M.post(`${eproj}/settings/network`, { on: '1' })).status === 404, 'a member turned it on')
   expect((await O.post(`${eproj}/settings/network`, { on: '1' }, { Origin: 'https://evil.example' })).status === 403, 'a form from another site turned it on')
@@ -181,9 +179,10 @@ await step('News Check: the extension\'s contract: check on the web, the finishe
 })
 await step('Editor role: a member is made an editor by the project owner; an editor adds stories and reviews, a member and a visitor cannot; only the owner rates', async () => {
   const uid = (() => { const main = mainDb(); const r = main.prepare("SELECT id FROM users WHERE handle = 'mo-member'").get().id; main.close(); return r })()
-  await O.submit(`${kproj}/members`, { user: String(uid) })
+  const joined = await addTo(O, kproj, M, 'mo@example.org')
+  expect(joined.at.startsWith(`/site/${kpid}`) && joined.status === 200, `a new member did not land on the project's site: ${joined.at} ${joined.status}`)
   const s = await O.get(`${kproj}/settings`)
-  expect(has(s, 'Make an editor') && has(s, 'editors can also add'), 'no way to make an editor')
+  expect(has(s, 'Make an editor') && has(s, 'only editors and the owner add to what it keeps'), 'no way to make an editor')
   // a member: reads, but adds nothing
   const mine = await M.get(`/site/${kpid}/claims`)
   expect(mine.status === 200 && !has(mine, 'Add a story') && has(mine, 'Mo Member'), 'a member is offered to add a story')

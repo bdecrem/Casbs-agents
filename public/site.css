@@ -435,25 +435,7 @@ fieldset.optional > .hint { margin: 0; padding: 4px 0 24px; font-size: 15px; }
 .mini .mini-l { width: 46cqw; height: 2cqw; border-radius: 1cqw; background: var(--soft); }
 .mini .mini-l.short { width: 34cqw; }
 .mini .mini-b { width: 17cqw; height: 7cqw; margin-top: 2cqw; border-radius: 1.5cqw; background: var(--accent); }
-.small-h { font-size: 17px; margin: 32px 0 8px; }
 .block-note { padding-top: 24px; border-top: 1px solid var(--rule); font-size: 15px; }
-/* on a team page the sections end in ruled lists, so they are set apart by space alone */
-.team-page .block { border-top: 0; padding: 0; margin-top: 64px; }
-.team-page .subtitle + .block, .team-page .new-link + .block { margin-top: 0; }
-.team-page .block-note { margin-top: 64px; }
-
-.new-link { background: var(--raise); padding: 24px; margin: 0 0 40px; border-radius: 3px; max-width: 880px; }
-.new-link h2 { font-size: 20px; margin-bottom: 8px; }
-.copy-row { display: flex; gap: 8px; margin-top: 16px; }
-.copy-row input { flex: 1; font-size: 15px; }
-
-table.members { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
-.members th { text-align: left; font-size: 14px; font-weight: 600; color: var(--soft); padding: 0 16px 8px 0; border-bottom: 1px solid var(--ink); }
-.members td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rule); vertical-align: baseline; }
-.members .email { overflow-wrap: anywhere; }
-.members .actions-cell { text-align: right; white-space: nowrap; padding-right: 0; }
-.members .actions-cell form + form { margin-left: 20px; }
-
 
 /* ---- Researcher. Project page at 1440: 1120 = conversation 736 + gap 64 + side 320. The person's messages sit right on
    the wash, the assistant's answers run full width on white; tool steps are one muted line each. */
@@ -796,6 +778,7 @@ body:has(> .desk.fill) { overflow: hidden; }
 .pick-all { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 600; }
 .pick-all[hidden] { display: none; }
 .check-line { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+.stay input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .sources input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .sources table { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1px solid var(--rule); border-top: 0; }
 .sources tr { border-top: 1px solid var(--rule); scroll-margin-top: 72px; }
@@ -940,7 +923,7 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .stack thead:has(a) tr { display: flex; flex-wrap: wrap; gap: 4px 16px; }
   .stack thead:has(a) tr::before { content: "Sort by"; font-size: 14px; color: var(--soft); }
   .output-table .stack thead th { padding: 0; border: 0; }
-  .copy-row input, .limit-form select { font-size: 16px; }
+  .limit-form select { font-size: 16px; }
 }
 @media (max-width: 760px) {
   .msgs .sources thead { display: none; }
@@ -951,18 +934,6 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .two-col { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .block { padding: 32px 0; }
-  .copy-row { flex-direction: column; }
-  .copy-row input { flex: none; }
-  .team-page .block, .team-page .block-note { margin-top: 48px; }
-  table.members, .members tbody, .members tr, .members td { display: block; width: 100%; }
-  .members thead { display: none; }
-  .members tr { border-top: 1px solid var(--rule); padding: 12px 0; }
-  .members tr:last-child { border-bottom: 1px solid var(--rule); }
-  .members td { border: 0; padding: 0; }
-  .members td[data-label="Name"] { font-weight: 600; }
-  .members td[data-label="Name"] .sub, .members td[data-label="Name"] .muted { font-weight: 400; }
-  .members td[data-label="Role"] { color: var(--soft); font-size: 15px; }
-  .members .actions-cell { text-align: left; padding-top: 8px; }
 
   .project-grid { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .search { flex-direction: column; margin-bottom: 32px; }

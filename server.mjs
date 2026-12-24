@@ -1,4 +1,4 @@
-// CASBS Agents: one sign-in for the agent apps CASBS fellows use, with accounts and teams. See README.md.
+// CASBS Agents: one sign-in for the agent apps CASBS fellows use, with accounts and projects. See README.md.
 //   node server.mjs                              the web app on PORT (default 4810)
 //   node server.mjs users                        list the accounts
 //   node server.mjs reset-password <email>       print a one-time link to set a new password, valid for an hour
@@ -34,7 +34,6 @@ import { projectOf, conversationOf, B } from './lib/access.mjs'
 import { startTurn, goOn, declineTable } from './lib/research/turns.mjs'
 import { runCommand } from './lib/commands.mjs'
 import * as accountRoutes from './lib/account-routes.mjs'
-import * as teamRoutes from './lib/team-routes.mjs'
 import * as ownerRoutes from './lib/owner-routes.mjs'
 import * as projectRoutes from './lib/project-routes.mjs'
 import * as conversationRoutes from './lib/research/conversation-routes.mjs'
@@ -55,7 +54,6 @@ const route = (method, pattern, handler, { signedIn = false, upload = false, raw
 // Each part of the site registers its own routes. The first route that fits an address answers it, so the order counts:
 // a project lives at /<person>/<project> (lib/access.mjs), and those routes come after every word the site uses itself.
 accountRoutes.register({ route })
-teamRoutes.register({ route })
 projectRoutes.registerNew({ route })
 ownerRoutes.register({ route })
 builderRoutes.registerDownload({ route })

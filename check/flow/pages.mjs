@@ -134,7 +134,7 @@ await step('addresses: words the site uses are refused, old addresses move, nobo
   const mine = await O.get('/olga')
   expect(mine.status === 301 && mine.location === '/olga-o', 'owner is not sent to the new handle')
 })
-await step('the sidebar: every project listed, no switcher; the open one with its archive pages under it, each opening in the pane; teams, account and the look in the menu behind the name; no small labels, no edge bars', async () => {
+await step('the sidebar: every project listed, no switcher; the open one with its archive pages under it, each opening in the pane; account and the look in the menu behind the name; no small labels, no edge bars', async () => {
   const r = await O.get(proj + '/library')
   const rail = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
   expect(!rail.includes('class="menu switch"') && rail.includes(`<a class="p open" href="${proj}"`), 'a switcher, or the open project is not marked')
@@ -144,7 +144,7 @@ await step('the sidebar: every project listed, no switcher; the open one with it
   const pane = await O.get(`${proj}/outputs?pane=1`)
   expect(pane.status === 200 && /<div class="desk"><aside class="side archive"/.test(pane.html) && !pane.html.includes('class="rail') && has(pane, `href="${proj}/outputs">Open as a page</a>`), 'the pane of an archive page')
   const you = rail.slice(rail.indexOf('class="menu you"'))
-  expect(['href="/account"', 'href="/account#look"', 'href="/teams"', 'action="/signout"'].every(x => you.includes(x) && rail.split(x).length === 2), 'something of the person is outside their menu')
+  expect(['href="/account"', 'href="/account#look"', 'action="/signout"'].every(x => you.includes(x) && rail.split(x).length === 2), 'something of the person is outside their menu')
   expect(!/<h\d/.test(rail), 'a heading label is back in the sidebar')
   const css = fs.readFileSync(new URL('../../public/site.css', import.meta.url), 'utf8')
   expect(!/inset -?[1-9]px 0 0|border-left: [2-9]px solid var\(--accent/.test(css), 'a coloured edge bar is back')
