@@ -118,7 +118,7 @@ Bart, Dec 18: "Add an optional network switch to Builder: off by default, on for
 
 - **For**: a project whose code has to be reached from outside or reach out: a website, or the server behind an app that runs elsewhere.
 - **Fed**: a program the project runs all the time (`serve` in its folder), or an app kept in the Workshop's own code (`apps/<name>/`), which the Workshop copies in and keeps up to date.
-- **Hands back**: a website at `/site/<project id>/`. Anyone can open it; the program decides what a visitor sees and what only a signed-in member does. It is told who the member is and whether they are the owner, an editor or a member, and gets no cookie and no password.
+- **Hands back**: a website at `/site/<name>/`. Anyone can open it; the program decides what a visitor sees and what only a signed-in member does. It is told who the member is and whether they are the owner, an editor or a member, and gets no cookie and no password.
 - **Shows**: the switch in the project's Settings, with who turned it on and when; a Website link in the sidebar.
 - **Needs**: component 1. Only an owner of the site can turn the switch on, never a member and never the assistant.
 

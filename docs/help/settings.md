@@ -4,9 +4,9 @@ How this project runs, and who is in it.
 
 **Claude for this project.** Which Claude model the project uses, from the fastest to the strongest, and how hard it thinks (effort). The site's owners set these; they see the cost.
 
-**Internet and a website** (Builder projects). Off unless an owner of the site turns it on. When it is on, the code in the project's computer can reach the public internet, and the project can run a website that anyone can open, at the address shown here. What a visitor sees there is up to the project; it can keep pages for its members only. The page says who turned it on and when. Turning it off closes the website and seals the computer again; nothing it stored is lost.
+**Website** (Builder projects). Shown when the project has something on the web: its address, who put it there and when. Anyone who has the address can open it. A page the assistant published can be taken down here by anyone in the project; ask the assistant to publish it again. A website that runs on the project's computer is turned off by an owner of the site; what it stored is kept.
 
-**Page on the web** (Builder projects). Shown when the project has published a page: its address, who published it and when. Anyone who has the address can open it. Take it down here, or ask the assistant to; ask the assistant to publish it again.
+**Internet access** (Builder projects, for owners of the site). Off unless an owner of the site turns it on. When it is on, the code in the project's computer can reach the public internet, and the project can run a website that keeps what its visitors add; it can have pages for its members only. A page that only shows something does not need it: ask the assistant to publish it.
 
 **Members.** Everyone in the project sees and adds to everything in it, conversations included. The owner adds someone by email, as a member or an editor. They get a link that works for two weeks, and show as pending until they accept; someone new makes an account through it, with their own name and password. On a project's website, only editors and the owner add to what it keeps. You can leave a project you do not own.
 

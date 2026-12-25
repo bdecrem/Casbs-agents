@@ -27,7 +27,7 @@ await step('Network switch: off by default, shown to owners of the site only, an
   const r = await O.submit('/new', { type: 'builder', name: 'Echo desk' })
   eproj = r.at; epid = pidOf('echo-desk')
   const s = await O.get(`${eproj}/settings`)
-  expect(has(s, 'Internet and a website') && has(s, 'Off. When on') && has(s, `${eproj}/settings/network`) && has(s, 'Turn on'), 'the owner of the site has no switch')
+  expect(has(s, 'Internet access') && !has(s, '>Website<') && has(s, 'Off. When on') && has(s, `${eproj}/settings/network`) && has(s, 'Turn on'), 'the owner of the site has no switch')
   { const main = mainDb(); const n = main.prepare('SELECT count(*) AS n FROM box_network').get().n; main.close(); expect(n === 0, 'a project has the network on by default') }
   expect((await siteGet(`${epid}/`)).status === 404 && (await O.get(`/site/${epid}/`)).status === 404, 'a site answers with the switch off')
   // the agent has no way to it: none of its tools is about the network
@@ -48,22 +48,25 @@ await step('Network switch: a project member (not an owner of the site) cannot t
 })
 await step('Network switch: an owner of the site turns it on; the site answers a plain error while nothing runs; off again closes it', async () => {
   const on = await O.submit(`${eproj}/settings/network`, { on: '1' })
-  expect(has(on, 'On since') && has(on, 'turned on by Olga') && has(on, `${ORIGIN}/site/${epid}/`) && has(on, 'Turn off'), 'the settings do not show it on')
-  expect(JSON.parse((await O.get(`/api/p${eproj}`)).html).website === `/site/${epid}`, 'the apps are not told of the website')
+  expect(has(on, 'On since') && has(on, 'turned on by Olga') && has(on, '>Website</h2>') && !has(on, 'Internet access') && has(on, `${ORIGIN}/site/echo-desk/`) && has(on, 'Turn off'), 'the settings do not show it on')
+  expect(JSON.parse((await O.get(`/api/p${eproj}`)).html).website === '/site/echo-desk', 'the apps are not told of the website')
+  expect((await siteGet('echo-desk/')).status === 502, 'its address with a name does not lead to it')
   const down = await siteGet(`${epid}/`)
   expect(down.status === 502 && (await down.text()).includes('This site is not running right now.'), `with nothing running: ${down.status}`)
   const off = await O.submit(`${eproj}/settings/network`, { on: '0' })
-  expect(has(off, 'Off. When on') && (await siteGet(`${epid}/`)).status === 404, 'it is not off')
+  expect(has(off, 'Off. When on') && (await siteGet(`${epid}/`)).status === 404 && (await siteGet('echo-desk/')).status === 404, 'it is not off')
 })
 await step('Forward: no cookie, no secret, the member only on our own forms, no script, no cookie back, no address elsewhere, limits', async () => {
   const out = installApp(eproj.slice(1), 'echo')
-  expect(out.status === 0 && out.stdout.includes(`/site/${epid}/`), `install-app: ${out.stderr}`)
+  expect(out.status === 0 && out.stdout.includes('/site/echo-desk/'), `install-app: ${out.stderr}`)
   let r
   for (let i = 0; i < 100; i++) { r = await siteGet(`${epid}/hello?x=1`); if (r.status === 200) break; await new Promise(x => setTimeout(x, 100)) }
   expect(r.status === 200, `the app did not start: ${r.status}`)
   const seen = await r.json()
   expect(seen.url === '/hello?x=1' && seen.headers['x-workshop-base'] === `/site/${epid}` && !seen.headers['x-workshop-user'], `a visitor: ${JSON.stringify(seen.headers)}`)
   // a signed-in owner of the project: the cookie stays here, the member's id and role go in
+  const named = await (await siteGet('echo-desk/hello?x=1')).json()
+  expect(named.url === '/hello?x=1' && named.headers['x-workshop-base'] === '/site/echo-desk' && named.headers['x-workshop-address'] === `${ORIGIN}/site/echo-desk`, `by its name: ${JSON.stringify(named.headers)}`)
   const own = JSON.parse((await O.get(`/site/${epid}/me`)).html)
   expect(!own.headers.cookie && own.headers['x-workshop-role'] === 'owner' && decodeURIComponent(own.headers['x-workshop-name']).startsWith('Olga'), `signed in: ${JSON.stringify(own.headers)}`)
   expect(!Object.keys(own.headers).some(k => /forwarded|x-real-ip|csrf/.test(k)), 'the visitor\'s address or a form token went in')
@@ -102,9 +105,9 @@ await step('News Check: installed into a Builder project by the admin command; s
   expect((await N.get(`/site/${kpid}/claims`)).status === 403, 'someone outside the project reads the stories')
   expect(has(await O.get(`/site/${kpid}/claims`), 'Nothing checked yet.'), 'the owner does not see the stories')
   const rail = (await O.get(kproj)).html
-  expect(rail.includes(`href="/site/${kpid}" target="_blank" rel="noopener">Website</a>`), 'no Website link in the sidebar')
+  expect(rail.includes(`href="/site/rumour-desk" target="_blank" rel="noopener">Website</a>`), 'no Website link in the sidebar')
   const s = await O.get(`${kproj}/settings`)
-  expect(has(s, 'On since') && has(s, `/site/${kpid}/`), 'the settings do not show the site')
+  expect(has(s, 'On since') && has(s, '/site/rumour-desk/'), 'the settings do not show the site')
   const db = kdb(), t = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'app_%' AND type = 'table'").all().map(x => x.name); db.close()
   for (const n of ['app_claims', 'app_reviews', 'app_rating_changes', 'app_briefs', 'app_keys', 'app_daily', 'app_trend']) expect(t.includes(n), `no table ${n} in the project's own file`)
 })
@@ -197,7 +200,7 @@ await step('News Check: the extension\'s contract: check on the web, the finishe
 await step('Editor role: a member is made an editor by the project owner; an editor adds stories and reviews, a member and a visitor cannot; only the owner rates', async () => {
   const uid = (() => { const main = mainDb(); const r = main.prepare("SELECT id FROM users WHERE handle = 'mo-member'").get().id; main.close(); return r })()
   const joined = await addTo(O, kproj, M, 'mo@example.org')
-  expect(joined.at.startsWith(`/site/${kpid}`) && joined.status === 200, `a new member did not land on the project's site: ${joined.at} ${joined.status}`)
+  expect(joined.at.startsWith('/site/rumour-desk') && joined.status === 200, `a new member did not land on the project's site: ${joined.at} ${joined.status}`)
   const s = await O.get(`${kproj}/settings`)
   expect(has(s, 'Make an editor') && has(s, 'only editors and the owner add to what it keeps'), 'no way to make an editor')
   // a member: reads, but adds nothing
@@ -291,7 +294,7 @@ await step("News Check: what Calm Filter's first server kept is copied in, twice
   expect(page.includes('Added by Pat Old') && page.includes('I saw it.') && page.includes('Lighthouse</a>') && page.includes('Harbour News'), 'the copied story')
   await O.submit(`${kproj}/send`, { text: 'How does the project stand?' })
   const told = JSON.stringify(lastCall().messages)
-  expect(told.includes('This project has a website of its own') && told.includes(`${ORIGIN}/site/${kpid}`) && told.includes('app_') && !told.includes('its folder is empty'), 'the assistant is not told of the website')
+  expect(told.includes('This project has a website of its own') && told.includes(`${ORIGIN}/site/rumour-desk`) && told.includes('app_') && !told.includes('its folder is empty'), 'the assistant is not told of the website')
 })
 await step('News Check: the extension\'s scorer: verdicts by post and topic, a batch the model will not judge is halved, only with the key, metered to its maker', async () => {
   const posts = [{ id: 'a', author: 'x', text: 'They are all fools, these harbour people' }, { id: 'b', text: 'Claim: The quay reopened on Monday' }, { id: 'c', text: 'unreadable' }, { id: 'd', text: '' }, { id: 'e', text: 'x'.repeat(9000) }]

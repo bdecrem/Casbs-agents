@@ -166,6 +166,18 @@ enum Snapshot {
       shot(MacRoot(start: .project(scores.path), loaded: s, conversation: c, overview: false), app, "members-builder", dir, size: CGSize(width: 1180, height: 900), wait: 30)
       if info.website == nil { bad.append("no website") }
     }
+    // a page the project published: Website leads to it, on its own host, and the step in the conversation links there
+    if let p = app.projects.first(where: { $0.name == "Tide clock" }) {
+      let t = ProjectModel(path: p.path); await t.load()
+      let at = t.info?.website.map { WorkshopAPI.shared.url($0) }
+      print("members: Tide clock's website is \(at?.absoluteString ?? "none"); \(t.info?.pageList(overview: true).map(\.1).joined(separator: ", ") ?? "?")")
+      if at?.path.hasPrefix("/tide-clock") != true || at?.port == WorkshopAPI.shared.base.port { bad.append("the published page is not its website") }
+      let c = ConversationModel(project: p.path, cid: t.info?.conversations.first?.id); await c.load()
+      shot(MacRoot(start: .project(p.path), loaded: t, conversation: c, overview: false), app, "members-published", dir, size: CGSize(width: 1180, height: 900), wait: 30)
+      web.show(WorkshopAPI.shared.url("\(p.path)/settings"), in: v)
+      await until("Settings has no Website") { await run("[...document.querySelectorAll('h2')].some(h => h.textContent === 'Website') && !!document.querySelector('form[action$=\"/settings/page\"]')") == "true" }
+      await picture("members-website-settings")
+    } else { bad.append("no project with a published page") }
     for page in ["versions", "downloads"] {
       web.show(WorkshopAPI.shared.url("\(scores.path)/\(page)"), in: v)
       await until("\(page) never came") { v.url?.path.hasSuffix(page) == true && !v.isLoading }

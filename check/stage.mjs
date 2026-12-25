@@ -7,16 +7,16 @@
 import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import { DatabaseSync } from 'node:sqlite'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), DATA = process.argv[2]
 if (!DATA || fs.existsSync(DATA)) { console.error('give the path of a data folder that does not exist yet'); process.exit(2) }
-const { startFakeClaude } = await import(path.join(ROOT, 'check/fake-claude.mjs')); const { reporterSite } = await import(path.join(ROOT, 'check/reporter-site.mjs'))
+const { startFakeClaude } = await import(path.join(ROOT, 'check/fake-claude.mjs')); const { reporterSite } = await import(path.join(ROOT, 'check/reporter-site.mjs')); const { startFakeSites } = await import(path.join(ROOT, 'check/fake-sites.mjs'))
 fs.mkdirSync(DATA, { recursive: true })
-const fake = await startFakeClaude()
+const fake = await startFakeClaude(), sites = await startFakeSites(path.join(DATA, 'sites-host'))
 const site = http.createServer((q, r) => { const send = (s, t, b) => { r.writeHead(s, { 'content-type': t }); r.end(b) }; if (q.url === '/robots.txt') return send(200, 'text/plain', 'User-agent: *\n'); if (q.url.startsWith('/lookup/pubmed/') || q.url.startsWith('/reporter/')) return reporterSite(q, r, send); if (q.url.startsWith('/slow/')) return setTimeout(() => send(200, 'text/html', '<title>Quay wages</title><p>Weekly pay on the quays, by season.</p>'), 9000); if (q.url.startsWith('/lookup/')) return send(200, 'application/json', '{"results":[],"message":{"items":[]}}'); send(404, 'text/plain', 'no') })
 await new Promise(r => site.listen(0, '127.0.0.1', r)); const SITE = `http://127.0.0.1:${site.address().port}`
 const letters = [], mail = http.createServer(async (q, r) => { let b = ''; for await (const c of q) b += c; letters.push(b); r.writeHead(202); r.end() }); await new Promise(r => mail.listen(0, '127.0.0.1', r))
 for (const [f, t] of [['claude-token', 'fake-token'], ['sendgrid-key', 'made-up'], ['openalex-key', 'made-up']]) fs.writeFileSync(path.join(DATA, f), t + '\n', { mode: 0o600 })
 const PORT = Number(process.env.PORT || 4811), ORIGIN = `http://localhost:${PORT}`
 const env = { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(PORT), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN, CASBS_AGENTS_OWNERS: 'owner@example.org', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: path.join(DATA, 'claude-token'),
-  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50', CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup`, CASBS_AGENTS_BOX: 'stand-in',
+  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: `${SITE.replace('http://', '')},${sites.host}`, CASBS_AGENTS_SITES_FILE: sites.file, CASBS_AGENTS_SITES_ORIGIN: sites.origin, CASBS_AGENTS_COLLECT_DELAY_MS: '50', CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup`, CASBS_AGENTS_BOX: 'stand-in',
   CASBS_AGENTS_MAIL_URL: `http://127.0.0.1:${mail.address().port}/v3/mail/send`, CASBS_AGENTS_SENDGRID_KEY_FILE: path.join(DATA, 'sendgrid-key'), CASBS_AGENTS_OPENALEX_KEY_FILE: path.join(DATA, 'openalex-key') }
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', fs.openSync(path.join(DATA, 'server.log'), 'a'), fs.openSync(path.join(DATA, 'server.log'), 'a')] })
 process.on('exit', () => server.kill()) // also when a step below fails, or the port stays taken
@@ -69,6 +69,9 @@ for (const [name, stop] of [['Format waiting', 1], ['Designs waiting', 2], ['Dra
 const scores = await project('Score reader', 'A small tool that reads the score sheets.', 'builder')
 await scores.run('write_file', { path: 'scripts/scores.py', content: 'print("scores")\n' }); await scores.run('write_file', { path: 'out/scores.csv', content: 'country,score\nNorway,4\n' })
 await scores.run('make_download', { path: 'out/scores.csv', name: 'Score table' }); await go('GET', `${scores.p}/settings`); await submit(`${scores.p}/settings/network`, { on: '1' })
+// a Builder project with a page on the web
+const tide = await project('Tide clock', 'A page with a clock that shows the tide.', 'builder')
+await tide.run('write_file', { path: 'site/index.html', content: '<!doctype html><title>Tide clock</title><h1>High water at noon</h1>' }); await tide.run('publish_page', { path: 'site' })
 // someone else: Ada Cole, a member of Harbour ledger, whose own Night ferry the owner is invited to and has not joined
 const invite = async (p, email) => { await go('GET', `${p}/settings`); await go('POST', `${p}/members/invite`, { email, role: 'member' }); return /\/join\/[\w-]+/.exec(letters.at(-1))[0] }
 const ledger = await project('Harbour ledger', 'What did the harbour pay, year by year?', 'researcher'), link = await invite(ledger.p, 'ada@example.org')

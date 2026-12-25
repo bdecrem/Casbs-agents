@@ -71,6 +71,12 @@ final class Members: XCTestCase {
     XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "the website did not open in the browser"); sleep(2); shot("12-website")
     app.activate(); sleep(1); back()
 
+    // a page a Builder project published: the step in the conversation, and Website, which opens it in the browser
+    safari.terminate(); open("Tide clock"); see("Published", "the conversation does not say it was published"); shot("12a-published")
+    app.buttons["More"].firstMatch.tap(); sleep(1); app.buttons["Website"].firstMatch.tap()
+    XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "the published page did not open in the browser"); sleep(2); shot("12b-page")
+    app.activate(); sleep(1); page("Settings"); see("Take it down", "Settings does not show the page"); shot("12c-settings"); back()
+
     // the person's menu has no teams
     app.buttons["Bea Dale"].firstMatch.tap(); XCTAssertTrue(app.buttons["Account"].waitForExistence(timeout: 5), "no menu behind the person")
     XCTAssertFalse(app.buttons["Teams"].exists, "Teams is still in the menu"); shot("13-person")

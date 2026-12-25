@@ -163,11 +163,11 @@ await step('Builder: what may not or would not work on the web is not published,
 })
 await step('Builder: Settings shows the page on the web, and anyone in the project can take it down there or through the assistant', async () => {
   const s = await O.get(`${bproj}/settings`)
-  expect(has(s, 'Page on the web') && has(s, `${sites.origin}/two-pages/`) && has(s, 'Published by Olga Owner') && has(s, 'Take it down'), 'Settings does not show it')
+  expect(has(s, '>Website</h2>') && has(s, `${sites.origin}/two-pages/`) && has(s, 'Published by Olga Owner') && has(s, 'Take it down'), 'Settings does not show it')
   expect((await M.post(`${bproj}/settings/page`)).status !== 303 && sites.show('two-pages/index.html'), 'someone outside took it down')
   await O.get(`${bproj}/settings`)
   const down = await O.submit(`${bproj}/settings/page`)
-  expect(has(down, 'The page is off the web.') && !has(down, 'Page on the web') && !has(down, '>Website<') && sites.names().join() === 'ola-page,ola-two,vercel.json', `still there: ${sites.names()}`)
+  expect(has(down, 'The page is off the web.') && !has(down, '>Website<') && sites.names().join() === 'ola-page,ola-two,vercel.json', `still there: ${sites.names()}`)
   await bdo('publish_page', { path: 'site' })
   expect(answered().address === `${sites.origin}/quay-numbers/`, `an address from the project's name: ${answered().address}`)
   await bdo('take_down_page', {})

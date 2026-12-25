@@ -50,7 +50,7 @@
   copies its extension key's hash and its morning-briefs setting there, makes its members editors, makes it a
   Builder project with the switch on and the app `newscheck`, and stops its pending trending jobs. Safe to run twice
   ("No News Check project to move."). Restart the server after it (`update.sh` does); it installs News Check in each
-  within a minute. The site is then at https://casbs.ola.cx/site/<project id>/ (the old /newscheck/<id> is gone).
+  within a minute. The site is then at https://casbs.ola.cx/site/<name>/ (the old /newscheck/<id> is gone).
 - A new News Check (or another app in `apps/`) in a Builder project of an owner of the site:
   `node server.mjs install-app <handle>/<project> <app>`, with the server's settings. The switch alone is in the
   project's Settings, for owners of the site.
