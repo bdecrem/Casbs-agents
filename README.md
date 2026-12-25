@@ -42,6 +42,8 @@ All from the environment. The server stops at start when a required one is missi
 | `CASBS_AGENTS_BROWSER_GAP_S` | `30` | The least time between two articles on one site, at least 30 (Emerald is held to 120). Only checks set it lower. |
 | `CASBS_AGENTS_INKLING_URL` | `http://127.0.0.1:8080/v1/chat/completions` | Inkling 2 Mini, for reading each source, analysis, and charts and pages when a project chooses it. |
 | `CASBS_AGENTS_INKLING_KEY_FILE` | none | Path to the file holding Inkling's key, read at each call. Never the key itself. Without it, jobs on Inkling are refused in plain words. |
+| `CASBS_AGENTS_SITES_FILE` | none | Path to Ola's settings file for the host Builder's pages are published to (`~/.ola/sites.env`), read when a page is published, never changed or logged. Without it the assistant says publishing is not set up. |
+| `CASBS_AGENTS_SITES_ORIGIN` | `https://sites.ola.cx` | That host's address. Only checks change it. |
 | `CASBS_AGENTS_SENDGRID_KEY_FILE` | none | Path to the file holding the SendGrid key, read at each send, never logged or shown. Without it Reporter's "Email it to me" says email is not set up; everything else works. |
 | `CASBS_AGENTS_MAIL_FROM` | `reporter@ola.cx` | The address Reporter's emails come from; the from-name is the newsletter's name. |
 | `CASBS_AGENTS_MAIL_URL` | SendGrid's v3 mail send | Only for checks: `check/flow.mjs` and `check/shots.mjs` point it at a stand-in mail service. |

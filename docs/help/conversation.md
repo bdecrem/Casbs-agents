@@ -8,6 +8,8 @@ This is where you work with the assistant. Say what you want to find out, and it
 
 **Fetching a list of addresses.** When you have many web addresses of documents (in a column of a sheet, for example), ask the assistant to fetch them. The proposal lists the sites with a check box each; tick the ones you trust and approve. Only those sites are fetched, each address once.
 
+**Making a web page** (Builder projects). Ask for a website, a game or an animation, and the assistant builds it, puts it on the web and gives you its address, which works on any phone or computer. Anyone who has the address can open it. Ask for a change and the same address shows the new version; Website in the sidebar opens it.
+
 **Checking a quote.** Click a quote or a page number to open that page beside the conversation, with the words marked.
 
 **Overview** (in the sidebar, above Library) shows the question, the plan and where it stands, the jobs that are running, and the other conversations. "Talk about this" next to the question or the plan starts a message about it.

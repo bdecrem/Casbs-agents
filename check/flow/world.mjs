@@ -8,6 +8,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startFakeClaude, startFakeInkling } from '../fake-claude.mjs'
+import { startFakeSites } from '../fake-sites.mjs'
 import { GUARD, OA_KEY, SITE } from './web.mjs'
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -72,6 +73,12 @@ env.CASBS_AGENTS_SCHEDULE_TICK_MS = '300'
 export const VOLUMES = path.join(DATA, 'volumes')
 fs.mkdirSync(VOLUMES)
 env.CASBS_AGENTS_VOLUMES = VOLUMES
+// the host Builder's pages are published to (check/fake-sites.mjs)
+export const sites = await startFakeSites(path.join(DATA, 'sites-host'))
+env.CASBS_AGENTS_SITES_FILE = sites.file
+env.CASBS_AGENTS_SITES_ORIGIN = sites.origin
+env.CASBS_AGENTS_SITES_TICK_MS = '300'
+env.CASBS_AGENTS_COLLECT_ALLOW_HOSTS += `,${sites.host}`
 export let server, serverLog = ''
 export async function startServer() {
   server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })

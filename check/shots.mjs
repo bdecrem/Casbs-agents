@@ -12,6 +12,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startFakeClaude, startFakeInkling, tinyPdf } from './fake-claude.mjs'
+import { startFakeSites } from './fake-sites.mjs'
 import { reporterSite } from './reporter-site.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -70,9 +71,10 @@ const mailbox = http.createServer(async (req, res) => {
 await new Promise(r => mailbox.listen(0, '127.0.0.1', r))
 fs.writeFileSync(path.join(DATA, 'sendgrid-key'), 'made-up-sendgrid-key\n', { mode: 0o600 })
 fs.writeFileSync(path.join(DATA, 'inkling-key'), 'fake-inkling-key\n', { mode: 0o600 })
+const sites = await startFakeSites(path.join(DATA, 'sites-host'))        // where a Builder project's page is published to
 const env = { ...process.env, PORT: String(port), CASBS_AGENTS_DATA: DATA, CASBS_AGENTS_ORIGIN: ORIGIN,
   CASBS_AGENTS_OWNERS: 'margaret.w@example.edu,margaret.p@example.edu', CASBS_AGENTS_CLAUDE_URL: fake.url, CASBS_AGENTS_CLAUDE_TOKEN_FILE: path.join(DATA, 'claude-token'),
-  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: SITE.replace('http://', ''), CASBS_AGENTS_COLLECT_DELAY_MS: '50',
+  CASBS_AGENTS_COLLECT_ALLOW_HOSTS: `${SITE.replace('http://', '')},${sites.host}`, CASBS_AGENTS_SITES_FILE: sites.file, CASBS_AGENTS_SITES_ORIGIN: sites.origin, CASBS_AGENTS_COLLECT_DELAY_MS: '50',
   CASBS_AGENTS_INKLING_URL: inkling.url, CASBS_AGENTS_INKLING_KEY_FILE: path.join(DATA, 'inkling-key'),
   CASBS_AGENTS_PAPER_LOOKUP_URL: `${SITE}/lookup`, CASBS_AGENTS_MAIL_URL: `http://127.0.0.1:${mailbox.address().port}/v3/mail/send`, CASBS_AGENTS_SENDGRID_KEY_FILE: path.join(DATA, 'sendgrid-key'),
   CASBS_AGENTS_BOX: 'stand-in', CASBS_AGENTS_NETWORK_TICK_MS: '300', CASBS_AGENTS_VOLUMES: path.join(DATA, 'volumes') }
@@ -529,6 +531,12 @@ for (const width of process.argv[3] ? [Number(process.argv[3])] : [1440, 390]) {
   await say('do make_download {"path":"scripts","name":"The scripts","version":"1.2"}')
   await shot(a, `9d2-builder-versions${w}`, `${bbase}/versions`)
   await shot(a, `9d3-builder-version${w}`, `${bbase}/versions/1`)
+  // a page of the project on the web: published in the conversation, with Website in the sidebar, and in Settings
+  await a.goto(`${ORIGIN}${bbase}`)
+  await say('do write_file {"path":"site/index.html","content":"<title>Scores</title><canvas></canvas>"}')
+  await say('do publish_page {"path":"site","name":"migrant-rights-scores"}')
+  await shot(a, `9d6-builder-published${w}`)
+  await shot(a, `9d7-builder-page-settings${w}`, `${bbase}/settings`)
   await a.goto(`${ORIGIN}${bbase}/downloads`)
   a.once('dialog', d => d.accept())
   await Promise.all([a.waitForLoadState('load'), a.click('button:has-text("Let anyone download version 1.2")')])
@@ -613,6 +621,7 @@ server.kill()
 fake.close()
 site.close()
 mailbox.close()
+sites.close()
 inkling.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 fs.rmSync(BOXES, { recursive: true, force: true })

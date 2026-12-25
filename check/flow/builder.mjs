@@ -1,8 +1,9 @@
 // Builder: the project, its files and runs, and who may find it; then the overview in the apps' data.
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFile } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
-import { DATA, addTo, step, has, expect } from './world.mjs'
+import { DATA, ROOT, env, sites, addTo, step, has, expect } from './world.mjs'
 import { O, M, proj, lastCall } from './researcher.mjs'
 import { rproj, rconv } from './reporter.mjs'
 
@@ -106,6 +107,79 @@ await step('Builder: a library file is copied into the folder, and a table made 
   const again = await bdo('add_to_library', { path: 'out/rebuilt.csv' })
   expect(has(again, 'duplicate'), 'the same file was added twice')
 })
+// ---- its page on the public web (lib/builder/publish.mjs), on the stand-in for the host (check/fake-sites.mjs)
+const main = sql => { const d = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); try { return d.prepare(sql).all() } finally { d.close() } }
+const answered = () => JSON.parse(String(lastCall().messages.at(-1).content.at(-1).content))
+await step('Builder: a page is published at an address of its own, beside the pages of others, and the assistant, the sidebar and the app lead there', async () => {
+  expect(lastCall().system[1].text.includes('publish_page') && lastCall().tools.some(t => t.name === 'publish_page') && !(await O.get(bproj)).html.includes('>Website<'), 'the assistant cannot publish, or there is a website before one is published')
+  await bdo('write_file', { path: 'ball/ball.html', content: '<!doctype html><title>Ball</title><canvas></canvas><script>const c = 1</script>' })
+  const r = await bdo('publish_page', { path: 'ball/ball.html', name: 'bouncing-ball' })
+  const at = `${sites.origin}/bouncing-ball/`
+  expect(has(r, 'Published <a') && has(r, `href="${at}" target="_blank"`) && has(r, `>${sites.host}/bouncing-ball</a>`), 'no step line with the address')
+  const a = answered()
+  expect(a.published && a.live === true && a.address === at && a.files === 1, `the assistant was told ${JSON.stringify(a)}`)
+  expect((await (await fetch(at)).text()).includes('<title>Ball</title>'), 'the address does not show the page')
+  expect(sites.names().join() === 'bouncing-ball,ola-page,vercel.json' && sites.commit() === '|owner@example.org|workshop: bouncing-ball', `the site is ${sites.names()}; its commit ${sites.commit()}`)
+  expect(has(r, `<a class="a" href="${at}" target="_blank" rel="noopener">Website</a>`), 'the sidebar does not lead to it')
+  expect(JSON.parse((await O.get(`/api/p${bproj}`)).html).website === at, 'the app does not lead to it')
+  await bsay('Where is it?')
+  expect(JSON.stringify(lastCall().messages.at(-1)).includes(`page on the web is ${at}, published from ball/ball.html by Olga Owner`), 'the assistant is not told what is on the web')
+})
+await step('Builder: publishing again replaces the page, also while somebody else publishes; another name moves it', async () => {
+  await bdo('write_file', { path: 'site/index.html', content: '<title>Two</title><link rel="stylesheet" href="css/look.css"><a href="more.html">More</a><script src="play.js"></script>' })
+  await bdo('write_file', { path: 'site/more.html', content: '<title>More</title>' })
+  await bdo('write_file', { path: 'site/css/look.css', content: 'body { color: teal }' })
+  await bdo('write_file', { path: 'site/play.js', content: 'let best = 0' })
+  await bdo('write_file', { path: 'site/notes.py', content: 'print(1)' })
+  sites.meanwhile('ola-two', '<title>Ola two</title>')
+  await bdo('publish_page', { path: 'site' })
+  const a = answered()
+  expect(a.live && a.files === 4 && a.skipped.join() === 'notes.py' && a.again === true && a.address.endsWith('/bouncing-ball/'), `told ${JSON.stringify(a)}`)
+  expect(sites.show('bouncing-ball/css/look.css') === 'body { color: teal }' && !sites.show('bouncing-ball/ball.html') && sites.names().join() === 'bouncing-ball,ola-page,ola-two,vercel.json', `the site is ${sites.names()}`)
+  await bdo('publish_page', { path: 'site', name: 'two-pages' })
+  expect(answered().before.endsWith('/bouncing-ball/') && sites.show('two-pages/index.html'), 'it did not move')
+  for (const until = Date.now() + 20_000; sites.show('bouncing-ball/index.html') && Date.now() < until;) await new Promise(r => setTimeout(r, 200))
+  expect(sites.names().join() === 'ola-page,ola-two,two-pages,vercel.json', `the old address is still there: ${sites.names()}`)
+})
+await step('Builder: what may not or would not work on the web is not published, and the assistant is told why', async () => {
+  const before = sites.names().join(), no = async (input, why) => { const r = await bdo('publish_page', input), a = answered(); expect(!a.published && JSON.stringify(a).includes(why), `${JSON.stringify(input)}: ${JSON.stringify(a)}`); return r }
+  await no({ path: 'site', name: 'ola-page' }, 'is taken')
+  await no({ path: 'site', name: 'admin' }, 'cannot be used')
+  await no({ path: 'site', name: 'No Good' }, 'lower-case letters')
+  await no({ path: '' }, 'a folder of its own')
+  await no({ path: 'scripts' }, 'no index.html')
+  await no({ path: 'nowhere' }, 'There is no page')
+  await bdo('write_file', { path: 'bad/index.html', content: '<title>Bad</title><script src="https://cdn.example.org/three.js"></script><img src="/pic.png"><img src="gone.png"><a href="https://example.org/">out</a><form></form><script>localStorage.x = 1; new Worker("w.js")</script>' })
+  const r = await no({ path: 'bad' }, 'loads nothing from other sites')
+  const fix = answered().fix.join(' ')
+  expect(['starts with /', 'gone.png, which is not among', 'localStorage', 'a worker', 'has a form'].every(x => fix.includes(x)) && !fix.includes('example.org/,') && answered().fix.length === 6, `told: ${fix}`)
+  expect(has(r, 'would not work on the web yet'), 'no step line')
+  await bdo('write_file', { path: 'keys/index.html', content: `<script>const apiKey = "${'made-up-' + 'k'.repeat(20)}"</script>` })
+  await no({ path: 'keys', anyway: true }, 'seems to hold')
+  await bdo('write_file', { path: 'env/index.html', content: 'x' })
+  await bdo('write_file', { path: 'env/.env', content: 'SECRET=sesame' })
+  await no({ path: 'env', anyway: true }, 'keys and passwords')
+  expect(sites.names().join() === before && sites.show('ola-page/index.html').includes('Ola\'s'), 'something changed on the web')
+})
+await step('Builder: Settings shows the page on the web, and anyone in the project can take it down there or through the assistant', async () => {
+  const s = await O.get(`${bproj}/settings`)
+  expect(has(s, 'Page on the web') && has(s, `${sites.origin}/two-pages/`) && has(s, 'Published by Olga Owner') && has(s, 'Take it down'), 'Settings does not show it')
+  expect((await M.post(`${bproj}/settings/page`)).status !== 303 && sites.show('two-pages/index.html'), 'someone outside took it down')
+  await O.get(`${bproj}/settings`)
+  const down = await O.submit(`${bproj}/settings/page`)
+  expect(has(down, 'The page is off the web.') && !has(down, 'Page on the web') && !has(down, '>Website<') && sites.names().join() === 'ola-page,ola-two,vercel.json', `still there: ${sites.names()}`)
+  await bdo('publish_page', { path: 'site' })
+  expect(answered().address === `${sites.origin}/quay-numbers/`, `an address from the project's name: ${answered().address}`)
+  await bdo('take_down_page', {})
+  expect(answered().done === true && !sites.show('quay-numbers/index.html'), 'the assistant could not take it down')
+})
+await step('Builder: a page is published from outside the site too (publish-page), and one of a deleted project goes off the web', async () => {
+  const run = (...a) => new Promise(r => execFile(process.execPath, ['--no-warnings', 'server.mjs', 'publish-page', ...a], { cwd: ROOT, env }, (e, out, err) => r({ code: e?.code ?? 0, text: out + err })))
+  const no = await run(bproj, 'bad')
+  expect(no.code === 1 && no.text.includes('This will not work there'), `published a page that does not work: ${no.text}`)
+  const yes = await run(bproj, 'site', '--name', 'from-outside')
+  expect(yes.code === 0 && yes.text.includes(`${sites.origin}/from-outside/ shows the page`) && sites.show('from-outside/index.html'), `did not publish: ${yes.text}`)
+})
 await step('Builder: a member who is not an owner finds no such project, by any address, also in the app', async () => {
   await addTo(O, bproj, M, 'mo@example.org')
   for (const sub of ['', '/files', '/runs', '/versions', '/versions/1', '/versions/all', '/downloads', '/library', '/settings', `/files/view?path=notes.txt`, `/files/download?path=notes.txt`, bconv.slice(bproj.length)]) {
@@ -126,6 +200,8 @@ await step('Builder: deleting the project removes it', async () => {
   const r = await O.submit(`${bproj}/delete`, { confirm: 'Quay numbers' })
   expect(has(r, 'Quay numbers is deleted.'), `ended at ${r.at}`)
   expect((await O.get(bproj)).status === 404 && !fs.existsSync(path.join(DATA, 'projects', bpid)), 'still there')
+  for (const until = Date.now() + 20_000; sites.show('from-outside/index.html') && Date.now() < until;) await new Promise(r => setTimeout(r, 200))
+  expect(sites.names().join() === 'ola-page,ola-two,vercel.json' && !main('SELECT name FROM web_pages').length, `its page is still on the web: ${sites.names()}`)
 })
 await step('the apps\' data, as the pages show it: the overview (Researcher only), the plan\'s step marks, sources\' states, Reporter\'s searches and its designs where they were made', async () => {
   const info = JSON.parse((await O.get(`/api/p${proj}`)).html)

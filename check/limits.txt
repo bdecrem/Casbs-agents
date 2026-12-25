@@ -15,6 +15,8 @@ lib/builder/door.mjs | BATCH_MAX | the author of a project's code, at the first 
 lib/builder/downloads.mjs | MAX_FILES | the person or assistant making a download, who picks a smaller folder
 lib/builder/network.mjs | 100 | whoever sets up the server: a socket's path has a fixed length, seen at the first start
 lib/builder/outside.mjs | PUT | the person putting code in from outside, on the command line
+lib/builder/publish.mjs | MAX_FILES | the assistant or the person publishing a page, who leaves out what it does not use
+lib/builder/publish.mjs | MAX_BYTES | the assistant or the person publishing a page, who makes its pictures or sounds smaller
 lib/coding/coding.mjs | CODING_MAX_FIELDS | the assistant, when it proposes the coding, before anyone approves it
 lib/coding/coding.mjs | 30 | the assistant, when it proposes the coding, before anyone approves it
 lib/coding/coding.mjs | CODING_MAX_ROWS | the assistant, when it proposes the coding, before anyone approves it

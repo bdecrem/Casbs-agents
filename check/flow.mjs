@@ -5,7 +5,7 @@
 // step goes in the file of its part; a new part goes in the list where the things it needs exist. The server, its settings
 // and the helpers (step, has, expect, browser) are in check/flow/world.mjs, the made-up web sites in check/flow/web.mjs.
 import fs from 'node:fs'
-import { DATA, fake, inkling, BOXES, mailbox, server, serverLog, failed } from './flow/world.mjs'
+import { DATA, fake, inkling, BOXES, mailbox, sites, server, serverLog, failed } from './flow/world.mjs'
 import { site, guard } from './flow/web.mjs'
 
 const PARTS = [
@@ -22,6 +22,7 @@ site.close()
 guard.close()
 inkling.close()
 mailbox.close()
+sites.close()
 fs.rmSync(DATA, { recursive: true, force: true })
 fs.rmSync(BOXES, { recursive: true, force: true })
 if (failed) { console.log(`\n${failed} failed. Server log:\n${serverLog}`); process.exit(1) }

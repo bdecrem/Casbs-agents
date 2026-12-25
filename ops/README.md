@@ -56,6 +56,9 @@
   project's Settings, for owners of the site.
 - A Builder project's code from Claude Code (Dec 22, 2026), with the server's settings (`cd ~/casbs-agents && set -a && . ~/.casbs-agents.env && set +a`):
   `node server.mjs code-repo <handle>/<project>`, `put-code`, `make-download` (`lib/builder/CLAUDE.md`, "Code that runs elsewhere, and changing code from outside").
+- A Builder project's page on the web (Dec 24, 2026): `CASBS_AGENTS_SITES_FILE=$HOME/.ola/sites.env` in `~/.casbs-agents.env`, the file Ola's front desk
+  publishes to sites.ola.cx with; the Workshop reads it and never changes it. `node server.mjs publish-page <handle>/<project> <page or folder>`
+  publishes one from here (`lib/builder/CLAUDE.md`, "A page on the web"). If Ola's key is replaced, nothing has to change here.
 - Sockets of computers with the switch on are in `<data>/boxes/<project id>/` (not backed up; made again at start).
   A computer with the switch on is `workshop-<16 hex>-net` beside its disk `workshop-<16 hex>`.
 - `check/box.mjs` on the Studio: `CASBS_AGENTS_BOX_PREFIX=boxcheck- node --no-warnings check/box.mjs` (its own names,
