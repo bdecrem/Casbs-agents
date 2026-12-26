@@ -146,6 +146,16 @@ await step('Room for computers: sites that always run take no place from people 
   expect(noPlace([...sites, c(boxName('h')), c(boxName('i'), 'stopped')], false) === null, 'a second person at work was refused')
   expect(/already running/.test(noPlace([...sites, ...work], false)) && noPlace([...sites, ...work], true) === null, 'a third person at work, or a site beside two')
 })
+await step('Room for computers: a third person gets the place of the computer unused the longest, never of one at work, a site or one of Ola\'s', async () => {
+  const { resting, netName, boxName, LIMITS } = await import('../../lib/builder/box.mjs')
+  const at = Date.now(), ago = s => at - s * 1000, [h, i, j] = ['h', 'i', 'j'].map(boxName)
+  const all = [{ id: 'ola-studio', state: 'running' }, { id: netName('a'), state: 'running' }, { id: h, state: 'running' }, { id: i, state: 'running' }, { id: j, state: 'stopped' }]
+  const pick = (used, busy = []) => resting(all, new Map(Object.entries(used)), n => busy.includes(n), at)
+  expect(pick({ [h]: ago(60), [i]: ago(300) }) === i, 'not the one unused the longest')
+  expect(pick({ [h]: ago(60), [i]: ago(300) }, [i]) === h && pick({ [h]: ago(60), [i]: ago(300) }, [h, i]) === null, 'one at work would be put to sleep')
+  expect(pick({ [h]: ago(LIMITS.restSeconds - 1), [i]: ago(1) }) === null, 'one used a moment ago would be put to sleep')
+  expect(pick({ [h]: ago(60) }) === i, 'one not used since the server started keeps its place')
+})
 await step('News Check: the extension key is made by the project owner, shown once, kept only as a hash; the address answers only with it', async () => {
   const before = await O.get(`/site/${kpid}/extension`)
   expect(has(before, 'The Chrome extension') && has(before, `${ORIGIN}/site/${kpid}`) && has(before, 'Make a key'), 'no extension page')
@@ -200,7 +210,7 @@ await step('News Check: the extension\'s contract: check on the web, the finishe
 await step('Editor role: a member is made an editor by the project owner; an editor adds stories and reviews, a member and a visitor cannot; only the owner rates', async () => {
   const uid = (() => { const main = mainDb(); const r = main.prepare("SELECT id FROM users WHERE handle = 'mo-member'").get().id; main.close(); return r })()
   const joined = await addTo(O, kproj, M, 'mo@example.org')
-  expect(joined.at.startsWith('/site/rumour-desk') && joined.status === 200, `a new member did not land on the project's site: ${joined.at} ${joined.status}`)
+  expect(joined.at.startsWith(kproj) && joined.status === 200 && has(joined, 'href="/site/rumour-desk"'), `a new member did not land in the project, with its Website beside it: ${joined.at} ${joined.status}`)
   const s = await O.get(`${kproj}/settings`)
   expect(has(s, 'Make an editor') && has(s, 'only editors and the owner add to what it keeps'), 'no way to make an editor')
   // a member: reads, but adds nothing

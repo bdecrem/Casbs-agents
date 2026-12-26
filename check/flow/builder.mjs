@@ -7,23 +7,35 @@ import { DATA, ROOT, env, sites, addTo, step, has, expect } from './world.mjs'
 import { O, M, proj, lastCall } from './researcher.mjs'
 import { rproj, rconv } from './reporter.mjs'
 
-// ---- Builder (lib/builder/): owners only, Researcher's tools and a computer of the project's own. The computer here is
+// ---- Builder (lib/builder/): for everyone, Researcher's tools and a computer of the project's own. The computer here is
 // the stand-in (CASBS_AGENTS_BOX=stand-in): nothing runs, files are kept in memory. check/box.mjs tries the real one.
 export let bproj = '', bconv = '', bpid = ''
 const bdb = () => new DatabaseSync(path.join(DATA, 'projects', bpid, 'project.db'), { readOnly: true })
 const bsay = async text => { await O.get(bconv); return O.submit(`${bconv}/send`, { text }) }
 const bdo = (tool, input) => bsay(`do ${tool} ${JSON.stringify(input)}`)
-await step('Builder: offered to owners only; a member cannot start one, not even by a direct request', async () => {
-  const mine = await O.get('/new')
-  expect(has(mine, 'value="builder"') && has(mine, 'Writes and runs code'), 'the owner is not offered Builder')
-  const theirs = await M.get('/new')
-  expect(!has(theirs, 'value="builder"') && !has(theirs, 'Builder'), 'a member is offered Builder')
-  const forced = await M.post('/new', { type: 'builder', name: 'Sneaky' })
-  expect(forced.status === 404, `a member started a Builder project: ${forced.status}`)
-  const me = JSON.parse((await M.get('/api/me')).html)
-  expect(!me.types.some(t => t.key === 'builder'), 'the app lists Builder for a member')
-  const own = JSON.parse((await O.get('/api/me')).html)
-  expect(own.types.some(t => t.key === 'builder'), 'the app does not list Builder for an owner')
+const main = sql => { const d = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); try { return d.prepare(sql).all() } finally { d.close() } }
+await step('Builder: offered to everyone; someone who is not an owner of the site starts one, works in it, publishes a page and deletes it', async () => {
+  for (const [who, b] of [['an owner of the site', O], ['anyone else', M]]) {
+    const p = await b.get('/new')
+    expect(has(p, 'value="builder"') && has(p, 'Writes and runs code'), `${who} is not offered Builder`)
+  }
+  const me = JSON.parse((await M.get('/api/me')).html), own = JSON.parse((await O.get('/api/me')).html)
+  expect(me.types.some(t => t.key === 'builder' && t.ready && !t.part) && own.types.some(t => t.key === 'builder'), 'the apps do not list Builder')
+  const made = await M.submit('/new', { type: 'builder', name: 'Tide table' })
+  const at = made.at
+  expect(at === '/mo-member/tide-table' && has(await M.get('/mo-member'), 'Tide table'), `ended at ${at}`)
+  const conv = (await M.submit(`${at}/send`, { text: `do write_file ${JSON.stringify({ path: 'tides.html', content: '<!DOCTYPE html><html><head><title>Tides</title></head><body><h1>Tides</h1></body></html>' })}` })).at.replace('#end', '')
+  await M.get(conv)
+  await M.submit(`${conv}/send`, { text: `do publish_page ${JSON.stringify({ path: 'tides.html', name: 'mo-tides' })}` })
+  expect(has(await M.get(`${at}/files`), 'tides.html') && sites.show('mo-tides/index.html'), 'no file, or no page on the web')
+  const s = await M.get(`${at}/settings`)
+  expect(has(s, `${sites.origin}/mo-tides/`) && !has(s, 'Internet access') && !has(s, `${at}/settings/network`), 'the page is not in Settings, or the network switch is offered to someone who is not an owner of the site')
+  expect((await M.post(`${at}/settings/network`, { on: '1' })).status === 404 && !main('SELECT project_id FROM box_network').length, 'they turned the network on')
+  expect((await O.get(at)).status === 404 && (await O.get(`/api/p${at}`)).status === 404, 'an owner of the site who is not in it can open it')
+  await M.get(`${at}/settings`)
+  await M.submit(`${at}/delete`, { confirm: 'Tide table' })
+  for (const until = Date.now() + 20_000; sites.show('mo-tides/index.html') && Date.now() < until;) await new Promise(r => setTimeout(r, 200))
+  expect(!sites.show('mo-tides/index.html') && (await M.get(at)).status === 404, 'deleted, and still there or on the web')
   expect(own.types.filter(t => t.part).map(t => t.key).join() === 'fideaux,coding,validation,designer' && me.types.every(t => t.part === false), 'the app is not told which types are single parts')
 })
 await step("Builder: a new project has the conversation, the library, Files and Runs, and the agent has Researcher's tools and the computer's", async () => {
@@ -108,7 +120,6 @@ await step('Builder: a library file is copied into the folder, and a table made 
   expect(has(again, 'duplicate'), 'the same file was added twice')
 })
 // ---- its page on the public web (lib/builder/publish.mjs), on the stand-in for the host (check/fake-sites.mjs)
-const main = sql => { const d = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }); try { return d.prepare(sql).all() } finally { d.close() } }
 const answered = () => JSON.parse(String(lastCall().messages.at(-1).content.at(-1).content))
 await step('Builder: a page is published at an address of its own, beside the pages of others, and the assistant, the sidebar and the app lead there', async () => {
   expect(lastCall().system[1].text.includes('publish_page') && lastCall().tools.some(t => t.name === 'publish_page') && !(await O.get(bproj)).html.includes('>Website<'), 'the assistant cannot publish, or there is a website before one is published')
@@ -180,20 +191,29 @@ await step('Builder: a page is published from outside the site too (publish-page
   const yes = await run(bproj, 'site', '--name', 'from-outside')
   expect(yes.code === 0 && yes.text.includes(`${sites.origin}/from-outside/ shows the page`) && sites.show('from-outside/index.html'), `did not publish: ${yes.text}`)
 })
-await step('Builder: a member who is not an owner finds no such project, by any address, also in the app', async () => {
-  await addTo(O, bproj, M, 'mo@example.org')
-  for (const sub of ['', '/files', '/runs', '/versions', '/versions/1', '/versions/all', '/downloads', '/library', '/settings', `/files/view?path=notes.txt`, `/files/download?path=notes.txt`, bconv.slice(bproj.length)]) {
+await step('Builder: someone outside the project finds none of it, by any address, also in the app; a member who is not an owner of the site has all of it', async () => {
+  const pages = ['', '/files', '/runs', '/versions', '/versions/1', '/versions/all', '/downloads', '/library', '/settings', '/files/view?path=scripts%2Fcount.py', '/files/download?path=scripts%2Fcount.py', bconv.slice(bproj.length)]
+  for (const sub of pages) {
     const r = await M.get(`${bproj}${sub}`)
     expect(r.status === 404, `${sub || '/'}: ${r.status}`)
   }
   const send = await M.post(`${bconv}/send`, { text: 'hello' })
-  expect(send.status === 404, `a member could send: ${send.status}`)
+  expect(send.status === 404, `someone outside could send: ${send.status}`)
   const list = await M.get('/mo-member')
-  expect(!has(list, 'Quay numbers'), 'a member sees the project in the list')
+  expect(!has(list, 'Quay numbers'), 'someone outside sees the project in the list')
   const api = await M.get(`/api/p${bproj}`)
   expect(api.status === 404, `the app answers ${api.status}`)
   const me = JSON.parse((await M.get('/api/me')).html)
-  expect(!me.projects.some(p => p.path === bproj), 'the app lists the project for a member')
+  expect(!me.projects.some(p => p.path === bproj), 'the app lists the project for someone outside')
+  await addTo(O, bproj, M, 'mo@example.org')
+  for (const sub of pages) {
+    const r = await M.get(`${bproj}${sub}`)
+    expect(sub ? r.status === 200 : r.status === 303 && r.location.startsWith(bproj), `a member, ${sub || '/'}: ${r.status}`)
+  }
+  expect(has(await M.get('/mo-member'), 'Quay numbers') && JSON.parse((await M.get('/api/me')).html).projects.some(p => p.path === bproj) && (await M.get(`/api/p${bproj}`)).status === 200, 'a member does not have it in the list or in the apps')
+  await M.get(bconv)
+  expect(has(await M.submit(`${bconv}/send`, { text: 'hello from Mo' }), 'hello from Mo'), 'a member cannot write')
+  expect(has(await O.get(`${bproj}/settings`), 'name="user"'), 'the owner cannot give the project to a member who is not an owner of the site')
 })
 await step('Builder: deleting the project removes it', async () => {
   await O.get(`${bproj}/settings`)

@@ -202,9 +202,9 @@ await step('the sidebar: every project listed, no switcher; the open one with it
   const css = fs.readFileSync(new URL('../../public/site.css', import.meta.url), 'utf8')
   expect(!/inset -?[1-9]px 0 0|border-left: [2-9]px solid var\(--accent/.test(css), 'a coloured edge bar is back')
 })
-await step('three types of project: the one picked is kept and has its icon; a type whose agent is not built has only its page and settings; another word is refused', async () => {
+await step('the types of project: the one picked is kept and has its icon; a type whose agent is not built has only its page and settings; another word is refused', async () => {
   const f = await M.get('/new')
-  expect((f.html.match(/type="radio" name="type"/g) || []).length === 4 && ['Researcher', 'Reviewer', 'Fact Checker', 'Reporter'].every(x => has(f, x)), 'not the four types')
+  expect((f.html.match(/type="radio" name="type"/g) || []).length === 5 && ['Researcher', 'Reviewer', 'Fact Checker', 'Reporter', 'Builder'].every(x => has(f, x)), 'not the five types')
   const nameless = await M.post('/new', { type: 'reporter', name: ' ' })
   expect(nameless.status === 422 && /value="reporter" checked/.test(nameless.html), 'the picked type is lost when the name is missing')
   expect((await M.post('/new', { type: 'spy', name: 'No such type' })).status === 422, 'an unknown type was taken')

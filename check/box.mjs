@@ -5,7 +5,8 @@
 // Then a third project gets a computer with the network switch on (lib/builder/network.mjs) and, from inside, tries
 // to reach the server, its other services, the local and Tailscale networks and other computers, directly and through
 // the Workshop's proxy; the public internet must answer through the proxy and nothing else. Its own server must be
-// reachable only through the desk. Removes all three computers and their disks at the end.
+// reachable only through the desk. A fourth shows who sleeps when three want a computer at once. Removes all four
+// computers and their disks at the end.
 //   CASBS_AGENTS_BOX_PREFIX=boxcheck- node --no-warnings check/box.mjs   (on the server; about five minutes; the
 //   prefix keeps its computers apart from the live site's)
 import os from 'node:os'
@@ -18,7 +19,7 @@ import { CONTAINER_BIN } from '../lib/config.mjs'
 import { egressServer } from '../lib/builder/egress.mjs'
 
 const stamp = Date.now().toString(36)
-const A = `boxcheck-a-${stamp}`, B = `boxcheck-b-${stamp}`, C = `boxcheck-c-${stamp}`
+const A = `boxcheck-a-${stamp}`, B = `boxcheck-b-${stamp}`, C = `boxcheck-c-${stamp}`, D = `boxcheck-d-${stamp}`
 // project C's sockets, as lib/builder/network.mjs makes them: the real proxy; a door that answers nothing
 const SOCKS = fs.mkdtempSync('/tmp/boxcheck-')
 fs.chmodSync(SOCKS, 0o700)
@@ -142,7 +143,17 @@ try:
 except OSError:
     print('refused')"; ls /workshop 2>&1 | wc -w`)
   line(/^refused\n0$/.test(r.output.trim()), 'with the switch off: find a proxy or a socket of the Workshop', r.output.trim().replace(/\n/g, ' '))
-  await box.destroy(B)                       // room for the third (two of ours at most)
+
+  // two of ours at most run at once: a third project's gets the place of the one unused the longest, whose folder stays
+  const state = pid => execFileSync(CONTAINER_BIN, ['ls', '--all'], { encoding: 'utf8' }).split('\n').map(l => l.trim().split(/\s+/)).find(c => c[0] === box.boxName(pid))?.[4] || 'none'
+  let t0 = Date.now()
+  r = await box.run(D, 'echo third')
+  fact(r.output.trim() === 'third' && state(B) === 'stopped' && state(A) === 'running', `a third project's computer starts while two are awake (after ${Math.round((Date.now() - t0) / 1000)} s): the one unused the longest sleeps, the other stays`, `B ${state(B)}, A ${state(A)}`)
+  t0 = Date.now()
+  const both = await Promise.all([box.run(B, `cat ${mark}.txt`), inA('sleep 25; echo slept well')])
+  fact(both[0].output.trim() === 'secret' && both[1].output.trim() === 'slept well' && state(D) === 'stopped', `the one that slept wakes with its files (after ${Math.round((Date.now() - t0) / 1000)} s) beside one at work, which is left alone`, `B ${reason(both[0])}, A ${reason(both[1])}, D ${state(D)}`)
+  await box.destroy(D)
+  await box.destroy(B)
 
   // ---- the network switch on
   r = await box.run(C, 'id -u; echo ready')
@@ -205,12 +216,12 @@ print(urllib.request.urlopen('https://example.com/', timeout=20).status)" 2>&1 |
   failed++
   console.log(`FAIL  the check could not run: ${e.message}`)
 } finally {
-  for (const p of [A, B, C]) { try { await box.destroy(p) } catch (e) { console.log(`could not remove ${box.boxName(p)}: ${e.message}`) } }
+  for (const p of [A, B, C, D]) { try { await box.destroy(p) } catch (e) { console.log(`could not remove ${box.boxName(p)}: ${e.message}`) } }
   proxy.close(); door.close(); fs.rmSync(SOCKS, { recursive: true, force: true })
   const left = execFileSync(CONTAINER_BIN, ['ls', '--all'], { encoding: 'utf8' })
   const vols = execFileSync(CONTAINER_BIN, ['volume', 'ls'], { encoding: 'utf8' })
-  const ours = [box.boxName(A), box.boxName(B), box.boxName(C), box.netName(C)].filter(n => left.includes(n) || vols.includes(n))
-  console.log(ours.length ? `left behind: ${ours.join(', ')}` : 'all three computers and disks removed')
+  const ours = [box.boxName(A), box.boxName(B), box.boxName(C), box.netName(C), box.boxName(D)].filter(n => left.includes(n) || vols.includes(n))
+  console.log(ours.length ? `left behind: ${ours.join(', ')}` : 'all four computers and disks removed')
 }
 console.log(failed ? `\n${failed} failed` : '\nall attempts failed, as they must')
 process.exit(failed ? 1 : 0)

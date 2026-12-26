@@ -1,6 +1,6 @@
 # Builder
 
-Status: a proposal for a fifth project type, first called Coder, written Dec 17, 2026 and revised the same day after Luke's answers in Discord; Bart named it Builder the same day. Coding documents, validation and fetching from a list (components 3, 4 and 5) are built and live on casbs.ola.cx since Dec 17, in Researcher. Slice 1 is built on Dec 17: the Builder type, owners only, its agent and its sealed computer, with the Files and Runs pages (`lib/builder/`, `check/box.mjs`). Since then: the internet switch and project websites (Dec 18), and the versions of a project's code and its downloads (Dec 22), components 6 to 8 below. The rest of component 2 and slice 5 are next. Luke and Bart edit this file; what is decided gets written here before anything is built.
+Status: a proposal for a fifth project type, first called Coder, written Dec 17, 2026 and revised the same day after Luke's answers in Discord; Bart named it Builder the same day. Coding documents, validation and fetching from a list (components 3, 4 and 5) are built and live on casbs.ola.cx since Dec 17, in Researcher. Slice 1 is built on Dec 17: the Builder type, owners only, its agent and its sealed computer, with the Files and Runs pages (`lib/builder/`, `check/box.mjs`). Since then: the internet switch and project websites (Dec 18), and the versions of a project's code and its downloads (Dec 22), components 6 to 8 below; pages on the web, and Builder open to everyone (Dec 24). The rest of component 2 and slice 5 are next. Luke and Bart edit this file; what is decided gets written here before anything is built.
 
 ## Where it comes from
 
@@ -163,7 +163,7 @@ The server also runs Bart's other product, so code a model writes stays shut in 
 - The project's computer has no network. The web comes in only through a fetch a member approves, site by site, through Fideaux (component 5). The one exception is a project whose internet switch an owner of the site turned on (component 6), and then only the public internet.
 - It cannot turn that switch on, make a download open to everyone, or change the versions of the code.
 - Nothing of the server is in its reach. It sees its own folder and nothing else: no other project, none of our settings.
-- Limits to start: 2 processors, 4 GB of memory, 20 GB of disk. A command in the conversation may run 2 minutes and a job 8 hours. At most 2 project computers run at once for people at work, and each goes to sleep after 30 idle minutes; one whose site always runs (component 6) is not counted, so it neither waits for a place nor takes one.
+- Limits to start: 2 processors, 4 GB of memory, 20 GB of disk. A command in the conversation may run 2 minutes and a job 8 hours. At most 2 project computers run at once for people at work, and each goes to sleep after 30 idle minutes, or sooner when another project needs its place (it wakes in seconds, with its files); one whose site always runs (component 6) is not counted, so it neither waits for a place nor takes one.
 - Claude's work is charged to the person's monthly allowance, as in every type. Long coding turns cost real allowance, and large jobs wait for an owner's yes, as today.
 
 ## From Ola
@@ -203,6 +203,7 @@ Each slice is one component, or a clear part of one, and ends with something a p
 - Fetching from a list of sites is a Fideaux job (Luke: "in effect an extension of fideaux").
 - A project's website and its internet: a switch, off by default, that only an owner of the site turns on (Bart, Dec 18). It does not change the rule above for research: papers, stories and documents still come in through Fideaux.
 - The code of every Builder project has its versions in git, on our own server, one repository per project (Bart, Dec 22).
+- Builder is for everyone, not only the site's owners; the internet switch stays with the owners (Bart, Dec 24: "we need to upgrade the workshop to support this for everyone").
 - The name is Builder (Bart, Dec 17: "approved", to "Builder, as Luke suggests, or Coder").
 - The sealed computers may run on the server, the Mac Studio, beside Ola's, which means keeping Ola's container service running there (Bart, Dec 17: "approved").
 
@@ -211,7 +212,6 @@ Each slice is one component, or a clear part of one, and ends with something a p
 For Luke:
 
 - Would bust-a-cheater fit here, and what would it need that is missing?
-- Should Builder stay owners only until the migrant-rights and FDA walk-throughs work?
 - What the evaluation reports beyond the counts and the table (agreement statistics, at what unit), once the first comparisons have run.
 
 ## Luke's notes

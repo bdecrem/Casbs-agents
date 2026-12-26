@@ -509,7 +509,7 @@ for (const width of process.argv[3] ? [Number(process.argv[3])] : [1440, 390]) {
   for (let t = Date.now(); !/Finished/.test(await a.content()); ) { if (Date.now() - t > 60000) throw new Error('the fetching job never finished'); await a.waitForTimeout(500); await a.reload() }
   await shot(a, `99e-fetch-job${w}`)
 
-  // Builder (owners only): a script written and run in the project's computer (the stand-in: nothing runs here), then
+  // Builder: a script written and run in the project's computer (the stand-in: nothing runs here), then
   // the Runs and Files pages and one file
   await a.goto(ORIGIN + '/new')
   await a.check('input[name="type"][value="builder"]', { force: true })
