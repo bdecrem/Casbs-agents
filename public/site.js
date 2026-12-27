@@ -286,9 +286,11 @@ document.addEventListener('DOMContentLoaded', () => {
 // put in place, never a reload: a reload closed the pane beside the page (Luke, Dec 27: the pane "dropped after a few
 // seconds"), closed the help window and wiped a field being filled in (Claudia's review, the same day). A turn is
 // skipped while a field of the page has the cursor or holds something not sent yet.
-document.addEventListener('DOMContentLoaded', () => {
+let turning = false
+function keepUpToDate() {      // also called when a button's answer is put into the page and starts a job (the last listener)
   const r = document.querySelector('[data-reload]')
-  if (!r) return
+  if (!r || turning) return
+  turning = true
   const every = Number(r.dataset.reload) * 1000
   const inUse = main => { const at = document.activeElement
     if (at && main.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) return true
@@ -296,7 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return [...main.querySelectorAll('input, textarea')].some(f => f.type === 'file' ? f.files.length : /^(checkbox|radio)$/.test(f.type) ? f.checked !== f.defaultChecked : !/^(hidden|submit|button)$/.test(f.type) && f.value !== f.defaultValue) }
   const turn = async () => {
     const now = document.querySelector('[data-reload]'), main = document.getElementById('main')
-    if (!now) return
+    if (!now) { turning = false; return }
     if (!main || !main.contains(now) || !window.fetch) { if (!document.hidden) location.reload(); else setTimeout(turn, every); return }
     if (!document.hidden && !inUse(main)) {
       try {
@@ -308,7 +310,8 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(turn, every)
   }
   setTimeout(turn, every)
-})
+}
+document.addEventListener('DOMContentLoaded', keepUpToDate)
 
 // - the two menus in the sidebar (the project switcher, the person's) close on a click elsewhere and on Escape
 document.addEventListener('click', e => { for (const m of document.querySelectorAll('.menu[open]')) if (!m.contains(e.target)) m.open = false })
@@ -366,6 +369,14 @@ document.addEventListener('click', e => {
 // - in the conversation, a quote's page or an output opens in the pane beside it (a link with data-pane), and the
 //   conversation stays where it is. Without the script the link opens the reader or the output's page.
 let paneFrom = null
+// An archive page open in the pane stays until its X is pressed (Luke, Dec 27: "any clicking or doing should not make
+// panes disappear unless they are explicitly closed"): the open pane is noted for the project in this tab, and a page
+// of that project that loads without it (after a button, an upload, a reload) opens it again. Not on a phone, where the
+// pane covers the page.
+const projectBase = () => { const r = document.querySelector('.rail .p.open'); return r ? r.getAttribute('href') : '' }
+const keptPane = { key: () => `casbs-pane:${projectBase()}`,
+  get() { try { return projectBase() ? sessionStorage.getItem(this.key()) || '' : '' } catch { return '' } },
+  set(url) { try { if (projectBase()) { if (url) sessionStorage.setItem(this.key(), url); else sessionStorage.removeItem(this.key()) } } catch {} } }
 const openPane = async (url, push) => {
   const res = await fetch(url, { credentials: 'same-origin' })
   if (!res.ok) throw new Error(String(res.status))
@@ -377,10 +388,11 @@ const openPane = async (url, push) => {
   const ov = document.querySelector('.rail a[data-overview]')
   if (ov) ov.removeAttribute('aria-current')
   // on a phone the pane covers the page: closing it comes back to where the person was, not to the page's end
-  if (!next) { if (now) now.remove(); desk.classList.remove('has-side'); markArchive(''); if (paneFrom !== null) { window.scrollTo(0, paneFrom); paneFrom = null } return }
+  if (!next) { if (now) now.remove(); desk.classList.remove('has-side'); markArchive(''); keptPane.set(''); if (paneFrom !== null) { window.scrollTo(0, paneFrom); paneFrom = null } return }
   if (!now && matchMedia('(max-width: 900px)').matches) paneFrom = window.scrollY
   if (now) now.replaceWith(next); else { desk.append(next); desk.classList.add('has-side') }
   markArchive(next.matches('.archive') ? url.replace(/\?.*$/, '') : '')
+  keptPane.set(next.matches('.archive') && /[?&]pane=1$/.test(url) ? url : '')
   // the overview came back in the pane, open: its entry in the rail is marked again
   if (ov && next.matches('.info') && desk.classList.contains('panel-open')) ov.setAttribute('aria-current', 'page')
   next.scrollTop = 0
@@ -446,8 +458,9 @@ document.addEventListener('click', e => {
   const close = e.target.closest && e.target.closest('.side.archive a[data-close-pane]')
   if (close && window.fetch && !e.metaKey && !e.ctrlKey) {
     e.preventDefault()
-    return openPane(`${location.pathname}?open=none`, false).catch(() => { document.querySelector('.desk > .side')?.remove(); document.querySelector('.desk')?.classList.remove('has-side'); markArchive('') })
+    return openPane(`${location.pathname}?open=none`, false).catch(() => { document.querySelector('.desk > .side')?.remove(); document.querySelector('.desk')?.classList.remove('has-side'); markArchive(''); keptPane.set('') })
   }
+  if (e.target.closest && e.target.closest('.side.archive .archive-bar a:not([data-close-pane])')) keptPane.set('')      // "Open as a page": the pane has become the page
   const a = e.target.closest && e.target.closest('.side.archive .archive-body a[href^="/"]')
   if (!a || !window.fetch || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download') || a.target) return
   const rail = document.querySelector('.rail .p.open')
@@ -654,4 +667,33 @@ document.addEventListener('submit', async e => {
     body.replaceChildren(...page.childNodes)
     body.closest('.side').scrollTop = 0; body.scrollTop = 0
   } catch { location.reload() }      // the server may have taken it and only the answer failed: show where things stand, never send it again
+})
+
+// the pane noted for this project comes back on a page that loaded without it (see keptPane)
+document.addEventListener('DOMContentLoaded', () => {
+  const url = keptPane.get(), desk = document.querySelector('.desk')
+  if (!url || !desk || desk.querySelector(':scope > .side:not(.info)') || matchMedia('(max-width: 900px)').matches) return
+  if (url.replace(/[?&]pane=1$/, '').split('?')[0] === location.pathname) { keptPane.set(''); return }      // the page itself is what the pane held
+  openPane(url, false).catch(() => keptPane.set(''))
+})
+// a button of the page pressed while a pane is open beside it (the Reviewer's "Fetch the cited papers"): the page's own
+// part is put in place from the answer and the pane is not touched. A form that asks first, sends files, or ends
+// outside the project's pages goes on as before, and the pane comes back by the note above.
+document.addEventListener('submit', async e => {
+  const main = document.getElementById('main'), form = e.target.closest && e.target.closest('form')
+  if (!form || !main || !main.contains(form) || main.classList.contains('convo') || !document.querySelector('.desk > .side.archive')) return
+  if (e.defaultPrevented || !window.fetch || form.method.toLowerCase() !== 'post' || form.enctype === 'multipart/form-data' || form.hasAttribute('data-parts') || form.hasAttribute('data-confirm') || form.target) return
+  const base = projectBase()
+  if (!base) return
+  e.preventDefault()
+  try {
+    let data
+    try { data = new FormData(form, e.submitter) } catch { data = new FormData(form) }
+    const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(data) })
+    const at = new URL(res.url), next = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('main#main:not(.convo)')
+    if (!next || !(at.pathname === base || at.pathname.startsWith(`${base}/`))) { location.href = at.pathname + at.search; return }
+    main.replaceChildren(...next.childNodes)
+    keepUpToDate()
+    if (res.ok && res.redirected) history.replaceState(history.state, '', at.pathname + at.search)
+  } catch { location.reload() }
 })

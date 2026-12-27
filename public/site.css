@@ -1171,6 +1171,10 @@ dialog.help-pop { position: fixed; z-index: 40; inset: 24px 24px auto auto; marg
 .reading .eyes { animation: eyes-read 2.2s ease-in-out infinite; }
 @keyframes leaf-turn { 0%, 20% { transform: scaleX(1); } 50% { transform: translateY(-1.4px) scaleX(0); } 80%, 100% { transform: scaleX(-1); } }
 @keyframes eyes-read { 0%, 100% { transform: translateX(-.8px); } 75% { transform: translateX(.8px); } }
+/* beside it, how far a fetch is: a pile of papers (pile() in lib/icons.mjs); the sheets to come are faint */
+.reading.pile { stroke-width: 1.1; }
+.reading.pile .to-come { opacity: .22; }
+.reading-now > .reading + .reading { margin-left: -6px; }
 /* asleep while its job waits its turn: two Zs rise and fade, the second after the first */
 .reading .z1, .reading .z2 { animation: z-rise 2.6s ease-in-out infinite; }
 .reading .z2 { animation-delay: .9s; }
