@@ -15,4 +15,6 @@ The Reviewer reviews one paper. For now it checks the paper's citations: whether
 
 **Could not check** also means the cited paper was not fetched. Press "Check each citation again" once more papers have come in.
 
+**While a step runs** a small robot turns the pages of a book beside it, with where the step stands: in line behind other jobs, or how far it is. The page updates by itself; the step's name is a link to its job page.
+
 Steps 1, 3 and 4 use Claude, and the button says roughly how much before you press it.

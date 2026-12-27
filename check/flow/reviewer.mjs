@@ -131,6 +131,7 @@ await step('Reviewer: references read from the PDF, a DOI found for each, a shee
   expect(go.status === 200 && has(go, 'Listing the references'), `refs not started: ${go.status}`)
   const done = await waitFor(M, rv, /refs\.bib/)
   expect(has(done, '1 reference'), 'the page does not count the references')
+  expect(!has(done, 'class="reading"') && !has(done, 'data-reload'), 'a page with nothing under way still shows the robot or reloads')
   const bib = await M.get(`${rv}/refs.bib`)
   expect(bib.status === 200 && /x-bibtex/.test(bib.headers.get('content-type')) && bib.html.includes('@article{hope1901ships,') && bib.html.includes('doi = {10.5555/ships.1}'), `bib: ${bib.html.slice(0, 300)}`)
   const lib = await M.get(`${rv}/library`)
@@ -296,7 +297,8 @@ await step('Reviewer: markers read strictly, sentences kept once whatever their 
   main.prepare("INSERT INTO jobs (project_id, n, user_id, kind, lane, title, spec, estimate_tokens, status, created_at) VALUES (?, 98, NULL, 'review_cites', 'claude', 'Held', '{}', 0, 'waiting', '2026-12-17')").run(p.id)
   const count = () => main.prepare('SELECT count(*) AS k FROM jobs WHERE project_id = ?').get(p.id).k
   const before = count()
-  await M.get(rv)
+  const held = await M.get(rv)
+  expect(has(held, 'class="reading"') && has(held, 'data-reload="8"') && has(held, 'This page updates by itself'), 'a step under way shows no sign of work, or the page does not reload itself')
   const twice = await M.submit(`${rv}/cites`, {})
   const checks = await M.submit(`${rv}/checks`, {})
   const after = count()

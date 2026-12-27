@@ -1142,6 +1142,19 @@ svg .mark { stroke: var(--accent); }
 }
 @keyframes hop-calm { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
 
+/* a Reviewer step that is running (lib/views/reviewer.mjs): a robot over an open book; one page turns from right to
+   left and the eyes go along the line. Reduced motion: the page turns slowly and the eyes rest. */
+.reading-now { display: flex; align-items: center; gap: 14px; }
+.reading { flex: none; fill: none; stroke: currentColor; color: var(--soft); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.reading .leaf { transform-box: view-box; transform-origin: 12px 18px; animation: leaf-turn 2.2s ease-in-out infinite; }
+.reading .eyes { animation: eyes-read 2.2s ease-in-out infinite; }
+@keyframes leaf-turn { 0%, 20% { transform: scaleX(1); } 50% { transform: translateY(-1.4px) scaleX(0); } 80%, 100% { transform: scaleX(-1); } }
+@keyframes eyes-read { 0%, 100% { transform: translateX(-.8px); } 75% { transform: translateX(.8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .reading .leaf { animation-duration: 5s; }
+  .reading .eyes { animation: none; }
+}
+
 /* the line between the page and the pane beside it is the handle (site.js): it lights in the accent where a drag will
    take it, the width is kept in this browser, a double click puts it back; the arrow keys move it too */
 .grip { position: fixed; top: 0; z-index: 30; width: 9px; height: 100dvh; margin-left: -4px; cursor: col-resize; touch-action: none; outline: none; }
