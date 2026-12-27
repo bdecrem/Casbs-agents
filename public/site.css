@@ -1142,6 +1142,21 @@ svg .mark { stroke: var(--accent); }
 }
 @keyframes hop-calm { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
 
+/* "What is this?" in a small window over the corner of the page (site.js), which stays in view behind it */
+dialog.help-pop { position: fixed; z-index: 40; inset: 24px 24px auto auto; margin: 0; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; padding: 16px 24px 24px; border: 1px solid var(--rule); border-radius: 12px; background: var(--pop); color: var(--ink); box-shadow: 0 12px 32px rgba(0,0,0,.28); }
+[data-theme="light"] dialog.help-pop { box-shadow: 0 12px 32px rgba(0,0,0,.12); }
+.help-pop-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 -8px 8px 0; }
+.help-pop-top h2 { margin: 0; font-size: 20px; }
+.help-pop .close { border: 0; background: none; cursor: pointer; }
+.help-pop .close:hover { background: var(--raise); }
+.help-pop .help-doc { font-size: 15px; }
+@media (max-width: 760px) { dialog.help-pop { inset: 16px 16px auto 16px; width: auto; max-height: calc(100vh - 32px); } .help-pop .close { width: 44px; height: 44px; } }
+
+/* Settings: the project's type, its icon beside its name */
+.project-type { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
+.project-type .type-icon { color: var(--soft); }
+/* what a Reviewer button answered, under that button */
+.notice.said { margin: 16px 0 0; }
 /* the Library's count of what it holds: at this size a figure and the word after it stand too close */
 .block h2.counts { word-spacing: .08em; }
 /* a Reviewer step that is running (lib/views/reviewer.mjs): a robot over an open book; one page turns from right to
@@ -1152,10 +1167,16 @@ svg .mark { stroke: var(--accent); }
 .reading .eyes { animation: eyes-read 2.2s ease-in-out infinite; }
 @keyframes leaf-turn { 0%, 20% { transform: scaleX(1); } 50% { transform: translateY(-1.4px) scaleX(0); } 80%, 100% { transform: scaleX(-1); } }
 @keyframes eyes-read { 0%, 100% { transform: translateX(-.8px); } 75% { transform: translateX(.8px); } }
+/* asleep while its job waits its turn: two Zs rise and fade, the second after the first */
+.reading .z1, .reading .z2 { animation: z-rise 2.6s ease-in-out infinite; }
+.reading .z2 { animation-delay: .9s; }
+@keyframes z-rise { 0% { opacity: 0; transform: translate(-1px, 1.5px); } 35%, 65% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translate(.6px, -1px); } }
 @media (prefers-reduced-motion: reduce) {
   .reading .leaf { animation-duration: 5s; }
   .reading .eyes { animation: none; }
+  .reading .z1, .reading .z2 { animation-name: z-calm; animation-duration: 4s; }
 }
+@keyframes z-calm { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 
 /* the line between the page and the pane beside it is the handle (site.js): it lights in the accent where a drag will
    take it, the width is kept in this browser, a double click puts it back; the arrow keys move it too */

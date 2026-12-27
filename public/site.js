@@ -282,11 +282,29 @@ document.addEventListener('DOMContentLoaded', () => {
   n.addEventListener('input', show); show()
 })
 
-// a job that is still running: reload its page every few seconds, unless the person is reading further down
+// a job that is still running: reload its page every few seconds, unless the person is reading further down. With a
+// pane open beside the page (the Library beside the Reviewer; Luke, Dec 27: the pane "dropped after a few seconds") a
+// reload would close it, so only the page's own part is brought up to date, and not while a field in it is being typed in.
 document.addEventListener('DOMContentLoaded', () => {
   const r = document.querySelector('[data-reload]')
   if (!r) return
-  setTimeout(() => { if (window.scrollY < 400 && !document.hidden) location.reload(); else setTimeout(() => location.reload(), 30000) }, Number(r.dataset.reload) * 1000)
+  const every = Number(r.dataset.reload) * 1000
+  const beside = () => { const main = document.getElementById('main'), now = document.querySelector('[data-reload]'); return document.querySelector('.desk > .side') && main && now && main.contains(now) ? main : null }
+  const turn = async () => {
+    if (!document.querySelector('[data-reload]')) return
+    const main = beside()
+    if (!main) { if (window.scrollY < 400 && !document.hidden) location.reload(); else setTimeout(() => { if (beside()) turn(); else location.reload() }, 30000); return }
+    const at = document.activeElement
+    if (!document.hidden && !(at && main.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) {
+      try {
+        const res = await fetch(location.href, { credentials: 'same-origin' })
+        const next = res.ok && new DOMParser().parseFromString(await res.text(), 'text/html').getElementById('main')
+        if (next && beside() === main) main.replaceChildren(...next.childNodes)
+      } catch {}
+    }
+    setTimeout(turn, every)
+  }
+  setTimeout(turn, every)
 })
 
 // - the two menus in the sidebar (the project switcher, the person's) close on a click elsewhere and on Escape
@@ -569,4 +587,62 @@ addEventListener('message', async e => {
     const res = await fetch(`/vote/${v.ref}`, { method: 'POST', body: new URLSearchParams({ csrf: frame.dataset.votes, vote: v.vote, reason: v.reason }), headers: { Accept: 'application/json' }, credentials: 'same-origin' })
     if (res.ok) e.source.postMessage({ voted: await res.json() }, '*')
   } catch {}
+})
+
+// "What is this?" outside the conversation (Luke, Dec 27: "it should pop up a new window that you can then close, so on
+// the desktop you can still see the window behind that the ? is explaining"): the help opens in a small window over the
+// corner of the page, which stays in view and in use behind it. Close, Escape or the question mark again shuts it.
+// In the conversation it opens in the pane (data-pane), and without the script the link opens the help's own page.
+document.addEventListener('click', async e => {
+  const a = e.target.closest && e.target.closest('a.help-link:not([data-pane])')
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return
+  e.preventDefault()
+  const old = document.querySelector('dialog.help-pop')
+  if (old) { const same = old.dataset.from === a.href; old.remove(); if (same) return }
+  try {
+    const res = await fetch(a.href, { credentials: 'same-origin' })
+    if (!res.ok) throw new Error(String(res.status))
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html')
+    const text = doc.querySelector('article.help-doc'), title = doc.querySelector('h1.page-title')
+    if (!text || !title) throw new Error('no help')
+    const pop = document.createElement('dialog')
+    pop.className = 'help-pop'
+    pop.dataset.from = a.href
+    pop.setAttribute('aria-label', 'What is this?')
+    const close = document.createElement('button')
+    close.type = 'button'; close.className = 'close icon-button'; close.setAttribute('aria-label', 'Close')
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), x = document.createElementNS(NS, 'path')
+    svg.setAttribute('viewBox', '0 0 18 18'); svg.setAttribute('aria-hidden', 'true'); x.setAttribute('d', 'M5 5l8 8M13 5l-8 8'); svg.append(x); close.append(svg)
+    const head = document.createElement('div'), h = document.createElement('h2')
+    head.className = 'help-pop-top'; h.textContent = title.textContent; head.append(h, close)
+    pop.append(head, document.importNode(text, true))
+    const shut = () => { pop.remove(); a.focus() }
+    close.addEventListener('click', shut)
+    pop.addEventListener('keydown', k => { if (k.key === 'Escape') shut() })
+    document.body.append(pop)
+    pop.show()
+    close.focus()
+  } catch { location.href = a.href }
+})
+
+// a form sent from an archive page in the pane (Settings beside the conversation; Luke, Dec 27: on Save "the settings
+// page took over the whole window. It should stay in the side panel"): the answer goes into the pane, with its message,
+// and the page beside it stays. Not a form that asks first, sends files or leaves the project's pages: those go on as
+// they did, and so does every form without the script.
+document.addEventListener('submit', async e => {
+  const form = e.target.closest && e.target.closest('.side.archive .archive-body form')
+  if (!form || e.defaultPrevented || !window.fetch || form.method.toLowerCase() !== 'post' || form.enctype === 'multipart/form-data' || form.hasAttribute('data-parts') || form.hasAttribute('data-confirm') || form.target) return
+  const rail = document.querySelector('.rail .p.open'), base = rail && rail.getAttribute('href')
+  if (!base) return
+  e.preventDefault()
+  try {
+    let data
+    try { data = new FormData(form, e.submitter) } catch { data = new FormData(form) }
+    const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(data) })
+    const at = new URL(res.url), doc = new DOMParser().parseFromString(await res.text(), 'text/html')
+    const page = doc.querySelector('main#main:not(.convo) > .page'), body = document.querySelector('.side.archive .archive-body')
+    if (!page || !body || !at.pathname.startsWith(`${base}/`)) { location.href = at.pathname + at.search; return }
+    body.replaceChildren(...page.childNodes)
+    body.closest('.side').scrollTop = 0; body.scrollTop = 0
+  } catch { form.submit() }
 })
