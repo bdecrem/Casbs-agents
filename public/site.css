@@ -1142,6 +1142,8 @@ svg .mark { stroke: var(--accent); }
 }
 @keyframes hop-calm { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
 
+/* the Library's count of what it holds: at this size a figure and the word after it stand too close */
+.block h2.counts { word-spacing: .08em; }
 /* a Reviewer step that is running (lib/views/reviewer.mjs): a robot over an open book; one page turns from right to
    left and the eyes go along the line. Reduced motion: the page turns slowly and the eyes rest. */
 .reading-now { display: flex; align-items: center; gap: 14px; }

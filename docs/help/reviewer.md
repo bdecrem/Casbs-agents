@@ -2,6 +2,8 @@ The Reviewer reviews one paper. For now it checks the paper's citations: whether
 
 **Upload the paper** as a PDF made from the text. A scanned paper has no text to read, so it cannot be reviewed. One paper per project: start a new Reviewer project for another.
 
+The page is headed "Critiquing" and the paper's title, with its pages and DOI, and lists every stage below it; a stage whose turn has not come says what has to be done first.
+
 **The steps**, each with its own button, in order:
 
 1. **List its references.** The Reviewer reads the paper's reference list and looks each work up, to find its DOI. The list goes into the library as a spreadsheet, and you can download it as a `.bib` file for Zotero, JabRef, BibDesk or LaTeX.
