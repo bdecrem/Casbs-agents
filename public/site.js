@@ -282,24 +282,26 @@ document.addEventListener('DOMContentLoaded', () => {
   n.addEventListener('input', show); show()
 })
 
-// a job that is still running: reload its page every few seconds, unless the person is reading further down. With a
-// pane open beside the page (the Library beside the Reviewer; Luke, Dec 27: the pane "dropped after a few seconds") a
-// reload would close it, so only the page's own part is brought up to date, and not while a field in it is being typed in.
+// a job that is still running: its page is brought up to date every few seconds. Only the page's own part is fetched and
+// put in place, never a reload: a reload closed the pane beside the page (Luke, Dec 27: the pane "dropped after a few
+// seconds"), closed the help window and wiped a field being filled in (Claudia's review, the same day). A turn is
+// skipped while a field of the page has the cursor or holds something not sent yet.
 document.addEventListener('DOMContentLoaded', () => {
   const r = document.querySelector('[data-reload]')
   if (!r) return
   const every = Number(r.dataset.reload) * 1000
-  const beside = () => { const main = document.getElementById('main'), now = document.querySelector('[data-reload]'); return document.querySelector('.desk > .side') && main && now && main.contains(now) ? main : null }
+  const inUse = main => { const at = document.activeElement
+    if (at && main.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) return true
+    return [...main.querySelectorAll('input, textarea')].some(f => f.type === 'file' ? f.files.length : !/^(hidden|checkbox|radio|submit|button)$/.test(f.type) && f.value !== f.defaultValue) }
   const turn = async () => {
-    if (!document.querySelector('[data-reload]')) return
-    const main = beside()
-    if (!main) { if (window.scrollY < 400 && !document.hidden) location.reload(); else setTimeout(() => { if (beside()) turn(); else location.reload() }, 30000); return }
-    const at = document.activeElement
-    if (!document.hidden && !(at && main.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) {
+    const now = document.querySelector('[data-reload]'), main = document.getElementById('main')
+    if (!now) return
+    if (!main || !main.contains(now) || !window.fetch) { if (!document.hidden) location.reload(); else setTimeout(turn, every); return }
+    if (!document.hidden && !inUse(main)) {
       try {
         const res = await fetch(location.href, { credentials: 'same-origin' })
         const next = res.ok && new DOMParser().parseFromString(await res.text(), 'text/html').getElementById('main')
-        if (next && beside() === main) main.replaceChildren(...next.childNodes)
+        if (next && document.getElementById('main') === main && !inUse(main)) main.replaceChildren(...next.childNodes)
       } catch {}
     }
     setTimeout(turn, every)
@@ -599,6 +601,8 @@ document.addEventListener('click', async e => {
   e.preventDefault()
   const old = document.querySelector('dialog.help-pop')
   if (old) { const same = old.dataset.from === a.href; old.remove(); if (same) return }
+  if (helpComing) return          // a second click while the first is still fetching: one window
+  helpComing = true
   try {
     const res = await fetch(a.href, { credentials: 'same-origin' })
     if (!res.ok) throw new Error(String(res.status))
@@ -622,8 +626,9 @@ document.addEventListener('click', async e => {
     document.body.append(pop)
     pop.show()
     close.focus()
-  } catch { location.href = a.href }
+  } catch { location.href = a.href } finally { helpComing = false }
 })
+let helpComing = false
 
 // a form sent from an archive page in the pane (Settings beside the conversation; Luke, Dec 27: on Save "the settings
 // page took over the whole window. It should stay in the side panel"): the answer goes into the pane, with its message,
@@ -644,5 +649,5 @@ document.addEventListener('submit', async e => {
     if (!page || !body || !at.pathname.startsWith(`${base}/`)) { location.href = at.pathname + at.search; return }
     body.replaceChildren(...page.childNodes)
     body.closest('.side').scrollTop = 0; body.scrollTop = 0
-  } catch { form.submit() }
+  } catch { location.reload() }      // the server may have taken it and only the answer failed: show where things stand, never send it again
 })

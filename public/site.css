@@ -1155,6 +1155,10 @@ dialog.help-pop { position: fixed; z-index: 40; inset: 24px 24px auto auto; marg
 /* Settings: the project's type, its icon beside its name */
 .project-type { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .project-type .type-icon { color: var(--soft); }
+/* a message in an archive page in the pane: as wide as the page under it, and clear of its heading */
+.side .archive-body > .notice { margin: 0 0 24px; }
+/* the critique's heading is the paper's title, often long: on a phone the help mark stays beside it, at its first line */
+.title-row:has(> .critique-title) { flex-wrap: nowrap; align-items: flex-start; }
 /* what a Reviewer button answered, under that button */
 .notice.said { margin: 16px 0 0; }
 /* the Library's count of what it holds: at this size a figure and the word after it stand too close */

@@ -127,9 +127,11 @@ await step('Reviewer: references read from the PDF, a DOI found for each, a shee
   expect(referencePages(pages).map(p => p.page).join() === '3', `reference pages: ${referencePages(pages).map(p => p.page)}`)
   expect(referencePages([1, 2, 3, 4, 5, 6].map(n => ({ page: n, text: 'text' }))).map(p => p.page).join() === '5,6', 'no heading: the last third')
   const pre = await M.get(rv)
-  expect(/<h1 class="page-title">Critiquing <a [^>]*>Ships and wages on the quay<\/a><\/h1>/.test(pre.html) && has(pre, 'Fetched once the references are listed.') && has(pre, 'Checked once the citing sentences are found.'), 'the page is not headed by the paper, or does not list the stages still to come')
+  expect(/<h1 class="page-title critique-title">Critiquing <a [^>]*>Ships and wages on the quay<\/a><\/h1>/.test(pre.html) && has(pre, 'Fetched once the references are listed.') && has(pre, 'Checked once the citing sentences are found.'), 'the page is not headed by the paper, or does not list the stages still to come')
   const ppr = pre.html.match(/Critiquing <a href="([^"]+)" data-pane="\1\?pane=1">/)?.[1]
   expect(ppr && has(await M.get(ppr), `<a href="${rv}">Back to the critique</a>`) && has(await M.get(`${ppr}?pane=1`), 'data-close-pane'), 'the paper does not open beside the critique, or its page has no way back')
+  const early = await M.submit(`${rv}/checks`, {})
+  expect((early.html.match(/class="notice/g) || []).length === 1 && /aria-labelledby="checks-h">(?:(?!<\/section>)[\s\S])*<p class="notice said"/.test(early.html), 'the answer to a stage not open yet is not shown, or not under it')
   const lb = await M.get(`${rv}/library`)
   expect(has(lb, 'Contents: 1 PDF') && has(lb, 'Upload history'), 'the Library does not say what it holds or name its history')
   const go = await M.submit(`${rv}/refs`, {})
