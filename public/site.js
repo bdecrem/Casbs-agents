@@ -731,3 +731,10 @@ document.addEventListener('DOMContentLoaded', () => {
   if (url.replace(/[?&]pane=1$/, '').split('?')[0] === location.pathname) { keptPane.set(''); return }      // the page itself is what the pane held
   openPane(url, false).catch(() => keptPane.set(''))
 })
+// a page that comes back with a field refused shows that field, not its top with the reason far below (Claudia, Dec 27)
+document.addEventListener('DOMContentLoaded', () => {
+  const main = document.getElementById('main')
+  if (!main || location.hash || main.querySelector('.notice')) return
+  const wrong = main.querySelector('.form-error, .has-error')
+  if (wrong && wrong.getBoundingClientRect().bottom > window.innerHeight) wrong.scrollIntoView({ block: 'center' })
+})
