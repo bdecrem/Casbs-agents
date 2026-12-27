@@ -132,6 +132,13 @@ await step('Reviewer: references read from the PDF, a DOI found for each, a shee
   expect(ppr && has(await M.get(ppr), `<a href="${rv}">Back to the critique</a>`) && has(await M.get(`${ppr}?pane=1`), 'data-close-pane'), 'the paper does not open beside the critique, or its page has no way back')
   const early = await M.submit(`${rv}/checks`, {})
   expect((early.html.match(/class="notice/g) || []).length === 1 && /aria-labelledby="checks-h">(?:(?!<\/section>)[\s\S])*<p class="notice said"/.test(early.html), 'the answer to a stage not open yet is not shown, or not under it')
+  // a form the page's script sends for a pane is told where its answer is, and the message waits for that page
+  await M.get(rv)
+  const told = await M.post(`${rv}/checks`, {}, { 'X-Answer-As': 'json' })
+  expect(told.status === 200 && JSON.parse(told.html).url === `${rv}?at=checks`, `the script was not told where the answer is: ${told.status} ${told.html.slice(0, 80)}`)
+  expect(has(await M.get(`${rv}?at=checks`), 'class="notice said"') && !has(await M.get(`${rv}?at=checks`), 'class="notice'), 'the message did not wait for the page, or is shown twice')
+  const { pile } = await import('../../lib/icons.mjs')
+  expect(String(pile(1, 2)) === '' && (String(pile(4, 9)).match(/h14/g) || []).length === 9 && String(pile(4, 9)).includes('class="to-come"') && !String(pile(40, 40)).includes('to-come') && (String(pile(40, 40)).match(/h14/g) || []).length === 12, 'the pile of papers does not follow the count')
   const lb = await M.get(`${rv}/library`)
   expect(has(lb, 'Contents: 1 PDF') && has(lb, 'Upload history'), 'the Library does not say what it holds or name its history')
   const go = await M.submit(`${rv}/refs`, {})

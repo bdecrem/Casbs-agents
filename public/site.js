@@ -49,9 +49,10 @@ const goTo = url => {
   if (u.pathname === location.pathname) { location.hash = u.hash; location.reload() } else location.href = u.href
 }
 const el = (tag, cls, t) => { const x = document.createElement(tag); if (cls) x.className = cls; if (t) x.textContent = t; return x }
+// what a page says only with or only without the script; also for a pane or a page's part that the script puts in place
+const scripted = root => { for (const x of root.querySelectorAll('.js-only')) x.hidden = false; for (const x of root.querySelectorAll('.no-js')) x.hidden = true }
 document.addEventListener('DOMContentLoaded', () => {
-  for (const x of document.querySelectorAll('.js-only')) x.hidden = false
-  for (const x of document.querySelectorAll('.no-js')) x.hidden = true
+  scripted(document)
   const live = document.querySelector('[data-live]')
   const thread = document.getElementById('thread')
   // The conversation stays at its end: when the page opens, while an answer is written, and when anything changes size.
@@ -211,9 +212,10 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(look, 3000)
   }
 
-  for (const form of document.querySelectorAll('form[data-parts]')) {
-    form.addEventListener('submit', async e => {
-      if (e.defaultPrevented) return
+  {   // on the document, not on each form: a form that comes later (in a pane, in a page put in place) sends in parts too
+    document.addEventListener('submit', async e => {
+      const form = e.target.closest && e.target.closest('form[data-parts]')
+      if (!form || e.defaultPrevented) return
       const input = form.querySelector('input[type=file]')
       const files = [...input.files]
       if (!files.length) return
@@ -304,7 +306,7 @@ function keepUpToDate() {      // also called when a button's answer is put into
       try {
         const res = await fetch(location.href, { credentials: 'same-origin' })
         const next = res.ok && new DOMParser().parseFromString(await res.text(), 'text/html').getElementById('main')
-        if (next && document.getElementById('main') === main && !inUse(main)) main.replaceChildren(...next.childNodes)
+        if (next && document.getElementById('main') === main && !inUse(main)) { main.replaceChildren(...next.childNodes); scripted(main) }
       } catch {}
     }
     setTimeout(turn, every)
@@ -391,6 +393,7 @@ const openPane = async (url, push) => {
   if (!next) { if (now) now.remove(); desk.classList.remove('has-side'); markArchive(''); keptPane.set(''); if (paneFrom !== null) { window.scrollTo(0, paneFrom); paneFrom = null } return }
   if (!now && matchMedia('(max-width: 900px)').matches) paneFrom = window.scrollY
   if (now) now.replaceWith(next); else { desk.append(next); desk.classList.add('has-side') }
+  scripted(next)
   markArchive(next.matches('.archive') ? url.replace(/\?.*$/, '') : '')
   keptPane.set(next.matches('.archive') && /[?&]pane=1$/.test(url) ? url : '')
   // the overview came back in the pane, open: its entry in the rail is marked again
@@ -647,53 +650,76 @@ document.addEventListener('click', async e => {
 })
 let helpComing = false
 
-// a form sent from an archive page in the pane (Settings beside the conversation; Luke, Dec 27: on Save "the settings
-// page took over the whole window. It should stay in the side panel"): the answer goes into the pane, with its message,
-// and the page beside it stays. Not a form that asks first, sends files or leaves the project's pages: those go on as
-// they did, and so does every form without the script.
+// Forms and the pane (Luke, Dec 27: on Save "the settings page took over the whole window. It should stay in the side
+// panel", and "any clicking or doing should not make panes disappear unless they are explicitly closed"):
+// - a form sent from an archive page in the pane puts its answer into the pane;
+// - a form of the page sent while a pane is open beside it puts its answer into the page's own part.
+// The server says where the answer is without spending its message (X-Answer-As, done() in lib/pages.mjs), so an
+// answer outside the project's pages (a project deleted or renamed) is opened as a page with its message. A form that
+// asks first comes here once the answer is yes. A form that sends files goes on as before, and so does every form
+// without the script.
+const sendForm = async (form, submitter) => {
+  let data
+  try { data = new FormData(form, submitter) } catch { data = new FormData(form) }
+  const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', headers: { 'X-Answer-As': 'json' }, body: new URLSearchParams(data) })
+  if ((res.headers.get('content-type') || '').includes('application/json')) {
+    const j = await res.json()
+    if (!j || typeof j.url !== 'string') throw new Error('no answer')
+    return { at: new URL(j.url, location.href), text: null }
+  }
+  return { at: new URL(res.url), text: await res.text() }
+}
+// the answer's page, for a place inside the project; null when it is elsewhere or is a conversation (then it is opened)
+const answerDoc = async (a, base) => {
+  if (!(a.at.pathname === base || a.at.pathname.startsWith(`${base}/`))) return null
+  if (a.text === null) { const res = await fetch(a.at.pathname + a.at.search, { credentials: 'same-origin' }); a.text = await res.text(); a.got = true }
+  const doc = new DOMParser().parseFromString(a.text, 'text/html')
+  return doc.querySelector('main#main:not(.convo)') ? doc : null
+}
+// the project's new name, or anything else the answer changed around the page: the tab's title and the rail
+const around = doc => {
+  if (doc.title) document.title = doc.title
+  const rail = document.querySelector('.desk > .rail'), next = doc.querySelector('.desk > .rail')
+  if (rail && next) { rail.replaceWith(next); markArchive(keptPane.get().replace(/\?.*$/, '')) }
+}
+const plainPost = (e, form) => form && !e.defaultPrevented && window.fetch && form.method.toLowerCase() === 'post' && form.enctype !== 'multipart/form-data' && !form.hasAttribute('data-parts') && !form.hasAttribute('data-send') && !form.target
 document.addEventListener('submit', async e => {
   const form = e.target.closest && e.target.closest('.side.archive .archive-body form')
-  if (!form || e.defaultPrevented || !window.fetch || form.method.toLowerCase() !== 'post' || form.enctype === 'multipart/form-data' || form.hasAttribute('data-parts') || form.hasAttribute('data-confirm') || form.target) return
-  const rail = document.querySelector('.rail .p.open'), base = rail && rail.getAttribute('href')
-  if (!base) return
+  const base = projectBase()
+  if (!plainPost(e, form) || !base) return
   e.preventDefault()
   try {
-    let data
-    try { data = new FormData(form, e.submitter) } catch { data = new FormData(form) }
-    const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(data) })
-    const at = new URL(res.url), doc = new DOMParser().parseFromString(await res.text(), 'text/html')
-    const page = doc.querySelector('main#main:not(.convo) > .page'), body = document.querySelector('.side.archive .archive-body')
-    if (!page || !body || !at.pathname.startsWith(`${base}/`)) { location.href = at.pathname + at.search; return }
+    const a = await sendForm(form, e.submitter), doc = await answerDoc(a, base)
+    const page = doc && doc.querySelector('main#main > .page'), body = document.querySelector('.side.archive .archive-body')
+    if (!page || !body) { location.href = a.at.pathname + a.at.search; return }
     body.replaceChildren(...page.childNodes)
+    scripted(body)
+    around(doc)
     body.closest('.side').scrollTop = 0; body.scrollTop = 0
   } catch { location.reload() }      // the server may have taken it and only the answer failed: show where things stand, never send it again
 })
-
+document.addEventListener('submit', async e => {
+  const main = document.getElementById('main'), form = e.target.closest && e.target.closest('form')
+  const base = projectBase()
+  if (!form || !main || !main.contains(form) || main.classList.contains('convo') || !document.querySelector('.desk > .side.archive') || !plainPost(e, form) || !base) return
+  e.preventDefault()
+  try {
+    const a = await sendForm(form, e.submitter), doc = await answerDoc(a, base)
+    if (!doc) { location.href = a.at.pathname + a.at.search; return }
+    main.replaceChildren(...doc.getElementById('main').childNodes)
+    scripted(main)
+    around(doc)
+    if (a.got) history.replaceState(history.state, '', a.at.pathname + a.at.search)
+    keepUpToDate()
+    // the answer is where the person looks: its message, or the top of the page as after any button
+    const said = main.querySelector('.notice')
+    if (said) said.scrollIntoView({ block: 'center' }); else { window.scrollTo(0, 0); main.scrollTop = 0 }
+  } catch { location.reload() }
+})
 // the pane noted for this project comes back on a page that loaded without it (see keptPane)
 document.addEventListener('DOMContentLoaded', () => {
   const url = keptPane.get(), desk = document.querySelector('.desk')
   if (!url || !desk || desk.querySelector(':scope > .side:not(.info)') || matchMedia('(max-width: 900px)').matches) return
   if (url.replace(/[?&]pane=1$/, '').split('?')[0] === location.pathname) { keptPane.set(''); return }      // the page itself is what the pane held
   openPane(url, false).catch(() => keptPane.set(''))
-})
-// a button of the page pressed while a pane is open beside it (the Reviewer's "Fetch the cited papers"): the page's own
-// part is put in place from the answer and the pane is not touched. A form that asks first, sends files, or ends
-// outside the project's pages goes on as before, and the pane comes back by the note above.
-document.addEventListener('submit', async e => {
-  const main = document.getElementById('main'), form = e.target.closest && e.target.closest('form')
-  if (!form || !main || !main.contains(form) || main.classList.contains('convo') || !document.querySelector('.desk > .side.archive')) return
-  if (e.defaultPrevented || !window.fetch || form.method.toLowerCase() !== 'post' || form.enctype === 'multipart/form-data' || form.hasAttribute('data-parts') || form.hasAttribute('data-confirm') || form.target) return
-  const base = projectBase()
-  if (!base) return
-  e.preventDefault()
-  try {
-    let data
-    try { data = new FormData(form, e.submitter) } catch { data = new FormData(form) }
-    const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(data) })
-    const at = new URL(res.url), next = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('main#main:not(.convo)')
-    if (!next || !(at.pathname === base || at.pathname.startsWith(`${base}/`))) { location.href = at.pathname + at.search; return }
-    main.replaceChildren(...next.childNodes)
-    keepUpToDate()
-    if (res.ok && res.redirected) history.replaceState(history.state, '', at.pathname + at.search)
-  } catch { location.reload() }
 })
