@@ -265,6 +265,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const r = await post(form.dataset.done, { ids: ids.join(',') })
         const j = await r.json()
         if (!r.ok) return fail(last, j.error || 'The files could not be taken in.')
+        // from a pane (the Library beside the page) the answer goes into the pane: an upload does not close it
+        if (form.closest('.side.archive')) {
+          const u = new URL(j.url, location.href)
+          unlock()
+          try { await openPane(`${u.pathname}${u.search}${u.search ? '&' : '?'}pane=1`, false); return } catch {}
+        }
         goTo(j.url)
       } catch { fail(last, 'The server could not be reached. Try again.') }
     })
@@ -696,6 +702,8 @@ document.addEventListener('submit', async e => {
     scripted(body)
     around(doc)
     body.closest('.side').scrollTop = 0; body.scrollTop = 0
+    const wrong = body.querySelector('.notice') ? null : body.querySelector('.form-error, .has-error')
+    if (wrong) wrong.scrollIntoView({ block: 'center' })
   } catch { location.reload() }      // the server may have taken it and only the answer failed: show where things stand, never send it again
 })
 document.addEventListener('submit', async e => {
@@ -711,8 +719,8 @@ document.addEventListener('submit', async e => {
     around(doc)
     if (a.got) history.replaceState(history.state, '', a.at.pathname + a.at.search)
     keepUpToDate()
-    // the answer is where the person looks: its message, or the top of the page as after any button
-    const said = main.querySelector('.notice')
+    // the answer is where the person looks: its message, the field that was refused, or the top of the page as after any button
+    const said = main.querySelector('.notice') || main.querySelector('.form-error, .has-error')      // or what was refused, and why
     if (said) said.scrollIntoView({ block: 'center' }); else { window.scrollTo(0, 0); main.scrollTop = 0 }
   } catch { location.reload() }
 })
