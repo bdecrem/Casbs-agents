@@ -292,7 +292,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const every = Number(r.dataset.reload) * 1000
   const inUse = main => { const at = document.activeElement
     if (at && main.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) return true
-    return [...main.querySelectorAll('input, textarea')].some(f => f.type === 'file' ? f.files.length : !/^(hidden|checkbox|radio|submit|button)$/.test(f.type) && f.value !== f.defaultValue) }
+    // a box ticked and not sent counts too: Safari and the apps give a clicked box no cursor (Claudia, Dec 27)
+    return [...main.querySelectorAll('input, textarea')].some(f => f.type === 'file' ? f.files.length : /^(checkbox|radio)$/.test(f.type) ? f.checked !== f.defaultChecked : !/^(hidden|submit|button)$/.test(f.type) && f.value !== f.defaultValue) }
   const turn = async () => {
     const now = document.querySelector('[data-reload]'), main = document.getElementById('main')
     if (!now) return
@@ -364,6 +365,7 @@ document.addEventListener('click', e => {
 
 // - in the conversation, a quote's page or an output opens in the pane beside it (a link with data-pane), and the
 //   conversation stays where it is. Without the script the link opens the reader or the output's page.
+let paneFrom = null
 const openPane = async (url, push) => {
   const res = await fetch(url, { credentials: 'same-origin' })
   if (!res.ok) throw new Error(String(res.status))
@@ -374,7 +376,9 @@ const openPane = async (url, push) => {
   // archive where the page had none): the pane goes
   const ov = document.querySelector('.rail a[data-overview]')
   if (ov) ov.removeAttribute('aria-current')
-  if (!next) { if (now) now.remove(); desk.classList.remove('has-side'); markArchive(''); return }
+  // on a phone the pane covers the page: closing it comes back to where the person was, not to the page's end
+  if (!next) { if (now) now.remove(); desk.classList.remove('has-side'); markArchive(''); if (paneFrom !== null) { window.scrollTo(0, paneFrom); paneFrom = null } return }
+  if (!now && matchMedia('(max-width: 900px)').matches) paneFrom = window.scrollY
   if (now) now.replaceWith(next); else { desk.append(next); desk.classList.add('has-side') }
   markArchive(next.matches('.archive') ? url.replace(/\?.*$/, '') : '')
   // the overview came back in the pane, open: its entry in the rail is marked again
