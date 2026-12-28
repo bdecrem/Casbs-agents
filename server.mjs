@@ -12,6 +12,7 @@ import * as views from './lib/views.mjs'
 import { helpText } from './lib/help.mjs'
 import * as projects from './lib/projects.mjs'
 import { register as registerReviewer } from './lib/reviewer/citations.mjs'
+import { registerReport } from './lib/reviewer/report.mjs'
 import * as box from './lib/builder/box.mjs'
 import * as reporterRoutes from './lib/reporter/routes.mjs'
 import * as network from './lib/builder/network.mjs'
@@ -49,8 +50,8 @@ await runCommand()      // one of the commands above ends the process here; with
 
 // ---- routes. quiet: an open page or app asks this by itself, so it does not count as the person being active (auth.seen)
 const routes = []
-const route = (method, pattern, handler, { signedIn = false, upload = false, raw = false, quiet = false } = {}) =>
-  routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), handler, signedIn, upload, raw, quiet })
+const route = (method, pattern, handler, { signedIn = false, upload = false, raw = false, quiet = false, long = false } = {}) =>
+  routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`), handler, signedIn, upload, raw, quiet, long })
 
 // Each part of the site registers its own routes. The first route that fits an address answers it, so the order counts:
 // a project lives at /<person>/<project> (lib/access.mjs), and those routes come after every word the site uses itself.
@@ -131,7 +132,7 @@ async function handle(req, res, here) {
       if (!sameOrigin(req)) { log('refused: origin', req.headers.origin || req.headers.referer || '(none)', url.pathname); return page(ctx, 403, views.refused()) }
       if (r.upload) { const m = await readMultipart(req, FORM_UPLOAD_KB * 1024); ctx.form = m.fields; ctx.files = m.files }
       else if (r.raw) { ctx.body = await readRaw(req, parts.PART_MAX); ctx.form = { csrf: String(req.headers['x-csrf-token'] || '') } }
-      else ctx.form = await readForm(req)
+      else ctx.form = await readForm(req, { long: r.long })
       const sent = String(ctx.form.csrf || '')
       if (!ctx.csrf || sent.length !== ctx.csrf.length || !timingSafe(sent, ctx.csrf)) { log('refused: form token', url.pathname); return page(ctx, 403, views.refused()) }
     }
@@ -163,6 +164,7 @@ jobs.registerRunner('collect', runCollection)
 fideaux.register()
 coding.register()
 registerReviewer()
+registerReport()
 setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3600e3).unref()
 parts.sweep()
 jobs.registerRunner('read', runReading)

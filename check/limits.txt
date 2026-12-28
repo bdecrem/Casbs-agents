@@ -23,6 +23,7 @@ lib/coding/coding.mjs | CODING_MAX_ROWS | the assistant, when it proposes the co
 lib/fideaux.mjs | PAPERS_MAX_ROWS | the assistant, when it proposes the search; it proposes the rest as a second one
 lib/fideaux.mjs | STORIES_MAX_DAYS | the assistant, which asks for a shorter window; an edition's own is a month at most
 lib/http.mjs | 64 | the person sending a form in the browser
+lib/http.mjs | LONG_FORM_KB | the person sending the notes for a review, who goes back and shortens them
 lib/invitations.mjs | INVITES_PER_DAY | the person inviting, on the page
 lib/reporter/agent.mjs | PART_CHARS | the assistant, which writes that part of the brief shorter
 lib/reporter/edition.mjs | 12 | the assistant, which writes the edition again with fewer sections
@@ -40,3 +41,8 @@ lib/research/fetchlist.mjs | FETCH_MAX_ADDRESSES | the assistant, when it propos
 lib/research/outputs.mjs | MAX_TABS | the assistant, which makes a second spreadsheet
 lib/research/parts.mjs | UPLOAD_MB | the person uploading, on the page
 lib/research/parts.mjs | PART_MAX | the page's own script, which sends smaller parts
+lib/reviewer/samples.mjs | SAMPLES.max | a member adding a sample review in Settings, who removes one first
+lib/reviewer/samples.mjs | SAMPLES.chars | a member adding a sample review in Settings, who shortens it or uploads a part
+lib/reviewer/report.mjs | NOTES_MAX | a member pressing Write a review or signing off a step, who shortens the notes
+lib/reviewer/samples.mjs | TEXT_MAX | a member adding a text or Markdown file as a sample review, who uploads the review alone
+lib/reviewer/samples.mjs | DOCX_MAX | a member adding a Word file as a sample review, who saves the review alone as text or PDF

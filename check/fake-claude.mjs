@@ -89,7 +89,7 @@ export async function startFakeClaude() {
     const result = blocks.find(b => b.type === 'tool_result')
     const out = []
     const system2 = body.system?.[1]?.text || ''
-    if (/^You (read the reference list|find the citing sentences|check whether a cited paper)/.test(system2)) {
+    if (/^You (read the reference list|find the citing sentences|check whether a cited paper|write a referee report|clean up a reviewer's notes|add to a reviewer's notes)/.test(system2)) {
       const first = msgs[0].content.filter(b => b.type === 'text').map(b => b.text).join('\n')
       out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeReview(system2, first, msgs.length > 1) })
     } else if (system2.startsWith('You code one')) {
@@ -241,6 +241,21 @@ export function fakeCoding(tool, text, retry) {
 // what the stand-in answers to the Reviewer (lib/reviewer/citations.mjs) for the made-up paper of the checks. The first
 // answer of each request is wrong in a way the app must catch and send back; the second (retry) is right.
 export function fakeReview(system, text, retry) {
+  // writing a review (lib/reviewer/report.mjs). Without notes: a review with a heading, one quotation the made-up paper
+  // has, one it does not, and a page it does not have, the same again after being sent back; SAMPLEFORM when the form
+  // given is a sample review. Merging: the notes and the points to add, as given, under one heading.
+  if (system.startsWith('You write a referee report')) {
+    const merged = text.match(/^The reviewer's own notes:\n\n([\s\S]*?)\n\nPoints to add:\n\n([\s\S]*?)\n\nThe paper:/)
+    if (merged) return { name: 'submit_review', input: { review: `I read the paper with my notes beside it.\n\n# What the notes say\n\n${merged[1].replace(/\n\nWhat the reviewer answered[\s\S]*$/, '')}\n\n${merged[2]}` } }
+    return { name: 'submit_review', input: { review: `${system.includes('SAMPLEFORM') ? 'SAMPLEFORM ' : ''}I read this made-up paper with interest.\n\n# A made-up heading\n\nYou write “The tide sets the hours of work” and I agree. But “words that are on no page at all” puzzles me, as does Page 99.${/Findings of a citation check/.test(text) ? ' CITATIONSUSED' : ''}\n\n# Smaller things\n\nPage 1: the title is long.` } }
+  }
+  // cleaning up notes: "soot" is mended to SUTVA with one question about it; "fail the notes" is an answer the app cannot use
+  if (system.startsWith("You clean up a reviewer's notes")) {
+    const notes = (text.match(/^The reviewer's notes:\n\n([\s\S]*?)\n\nThe paper:/) || [])[1] || ''
+    if (/fail the notes/.test(notes)) return { name: 'submit_notes', input: { notes: '', questions: [] } }
+    return { name: 'submit_notes', input: { notes: notes.replace(/\bum\b\s*/g, '').replace(/soot/g, 'SUTVA'), questions: /soot/.test(notes) ? [{ question: 'Do you mean SUTVA?', about: 'the soot assumption' }] : [] } }
+  }
+  if (system.startsWith("You add to a reviewer's notes")) return { name: 'submit_added', input: { added: 'REVIEWER-POINT-A: on page 2 the tide is not explained.\n\nREVIEWER-POINT-B: the wages on page 1 have no source.' } }
   if (system.startsWith('You read the reference list')) {
     const hope = { label: '1', text: '[1] A. Hope (1901). Ships of the harbour. Harbour Notes 3, 10-20.', title: 'Ships of the harbour', authors: ['A. Hope'], year: '1901', venue: 'Harbour Notes', doi: '' }
     return { name: 'submit', input: { references: retry ? [hope] : [hope, { ...hope, text: '[1] Hope again.', title: 'Hope again' }] } }

@@ -124,6 +124,7 @@ const wide = []
 async function shot(page, name, url) {
   if (url) await page.goto(ORIGIN + url)
   await page.evaluate(() => document.fonts.ready)
+  await page.evaluate(() => window.scrollTo(0, 0))      // a page that scrolled to its answer is pictured from its top
   await locked(page, name)
   const file = path.join(OUT, `${name}.png`)
   await page.screenshot({ path: file, fullPage: true })
@@ -456,7 +457,7 @@ for (const width of process.argv[3] ? [Number(process.argv[3])] : [1440, 390]) {
   await until(/citing sentences?[;.]/)
   await shot(a, `94-reviewer-cites${w}`)
   await press('Check each citation')
-  await until(/What the review found/)
+  await until(/What the check found/)
   await shot(a, `95-reviewer-result${w}`)
   await shot(a, `96-reviewer-help${w}`, `/help/reviewer?from=${vbase}`)
 

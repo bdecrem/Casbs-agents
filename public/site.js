@@ -46,8 +46,22 @@ document.addEventListener('DOMContentLoaded', () => {
 //   refuses larger requests), shows how far each file has got, and then asks for the files to be taken in.
 const goTo = url => {
   const u = new URL(url, location.href)
-  if (u.pathname === location.pathname) { location.hash = u.hash; location.reload() } else location.href = u.href
+  if (u.pathname === location.pathname) {
+    // a reload comes back where the page was scrolled, and the answer may be far above: note that it is to be shown
+    if (!u.hash) try { sessionStorage.setItem('show-answer', '1') } catch {}
+    location.hash = u.hash; location.reload()
+  } else location.href = u.href
 }
+window.addEventListener('load', () => {
+  let show = false
+  try { show = sessionStorage.getItem('show-answer') === '1'; sessionStorage.removeItem('show-answer') } catch {}
+  if (!show) return
+  // after the browser has put the scroll back
+  setTimeout(() => {
+    const said = document.querySelector('#main .notice') || document.querySelector('.notice') || document.querySelector('#main .form-error, #main .has-error')
+    if (said) said.scrollIntoView({ block: 'center' }); else window.scrollTo(0, 0)
+  }, 50)
+})
 const el = (tag, cls, t) => { const x = document.createElement(tag); if (cls) x.className = cls; if (t) x.textContent = t; return x }
 // what a page says only with or only without the script; also for a pane or a page's part that the script puts in place
 const scripted = root => { for (const x of root.querySelectorAll('.js-only')) x.hidden = false; for (const x of root.querySelectorAll('.no-js')) x.hidden = true }
@@ -662,12 +676,13 @@ let helpComing = false
 // - a form of the page sent while a pane is open beside it puts its answer into the page's own part.
 // The server says where the answer is without spending its message (X-Answer-As, done() in lib/pages.mjs), so an
 // answer outside the project's pages (a project deleted or renamed) is opened as a page with its message. A form that
-// asks first comes here once the answer is yes. A form that sends files goes on as before, and so does every form
+// asks first comes here once the answer is yes. A form that sends its files with it (a sample review in Settings) goes
+// the same way, files and all; one that sends them in parts (data-parts) goes on as before, and so does every form
 // without the script.
 const sendForm = async (form, submitter) => {
   let data
   try { data = new FormData(form, submitter) } catch { data = new FormData(form) }
-  const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', headers: { 'X-Answer-As': 'json' }, body: new URLSearchParams(data) })
+  const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', headers: { 'X-Answer-As': 'json' }, body: form.enctype === 'multipart/form-data' ? data : new URLSearchParams(data) })
   if ((res.headers.get('content-type') || '').includes('application/json')) {
     const j = await res.json()
     if (!j || typeof j.url !== 'string') throw new Error('no answer')
@@ -688,7 +703,7 @@ const around = doc => {
   const rail = document.querySelector('.desk > .rail'), next = doc.querySelector('.desk > .rail')
   if (rail && next) { rail.replaceWith(next); markArchive(keptPane.get().replace(/\?.*$/, '')) }
 }
-const plainPost = (e, form) => form && !e.defaultPrevented && window.fetch && form.method.toLowerCase() === 'post' && form.enctype !== 'multipart/form-data' && !form.hasAttribute('data-parts') && !form.hasAttribute('data-send') && !form.target
+const plainPost = (e, form) => form && !e.defaultPrevented && window.fetch && form.method.toLowerCase() === 'post' && !form.hasAttribute('data-parts') && !form.hasAttribute('data-send') && !form.target
 document.addEventListener('submit', async e => {
   const form = e.target.closest && e.target.closest('.side.archive .archive-body form')
   const base = projectBase()
@@ -731,10 +746,20 @@ document.addEventListener('DOMContentLoaded', () => {
   if (url.replace(/[?&]pane=1$/, '').split('?')[0] === location.pathname) { keptPane.set(''); return }      // the page itself is what the pane held
   openPane(url, false).catch(() => keptPane.set(''))
 })
-// a page that comes back with a field refused shows that field, not its top with the reason far below (Claudia, Dec 27)
+// a page that comes back with a field refused shows that field, not its top with the reason far below; and one whose
+// answer stands under the button that was pressed (.notice.said, the Reviewer) shows that answer (Claudia, Dec 27)
 document.addEventListener('DOMContentLoaded', () => {
   const main = document.getElementById('main')
-  if (!main || location.hash || main.querySelector('.notice')) return
-  const wrong = main.querySelector('.form-error, .has-error')
-  if (wrong && wrong.getBoundingClientRect().bottom > window.innerHeight) wrong.scrollIntoView({ block: 'center' })
+  if (!main || location.hash) return
+  const at = main.querySelector('.notice') ? main.querySelector('.notice.said') : main.querySelector('.form-error, .has-error')
+  if (at && at.getBoundingClientRect().bottom > window.innerHeight) at.scrollIntoView({ block: 'center' })
+})
+// a button that copies a text of the page (a review's Markdown, lib/views/reviewer.mjs): data-copy names the field
+document.addEventListener('click', async e => {
+  const b = e.target.closest?.('[data-copy]')
+  const from = b && document.getElementById(b.dataset.copy)
+  if (!from) return
+  const words = b.dataset.words || (b.dataset.words = b.textContent)
+  try { await navigator.clipboard.writeText(from.value ?? from.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Copying is not allowed here: use Download' }
+  setTimeout(() => { b.textContent = words }, 2500)
 })
