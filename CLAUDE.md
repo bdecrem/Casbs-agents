@@ -115,6 +115,7 @@ Bart's standing instruction, from `../hilma/docs/no-ai-slop-design.md` (read it 
    After a change to the paper search or the story search, `node --no-warnings check/fideaux.mjs` too.
 2. For anything visible: `node check/shots.mjs <dir>`, then look at the screenshots at both widths and fix spacing, alignment and overflow before calling it done. It fails when anything on a phone (390 and 320 wide) is wider than the screen or slides sideways, or a field's text is under 16 px (an iPhone zooms in on it).
 3. If the landing page or the icon changed: `node check/assets.mjs`.
+4. Before a branch is sent for review: `docs/REVIEW.md`, at least its parts 3 and 4.
 
 ## Who asked for a change
 
