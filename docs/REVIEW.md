@@ -46,6 +46,7 @@ For everything a person can send (a file, a text, a number), send the biggest, t
 - **Slow patterns.** Look at each regular expression that runs on text somebody uploaded. If two neighbouring parts can match the same letters, time it at 50,000, 100,000 and 200,000 letters. When twice the input takes four times as long, it is a bug: the server does one thing at a time, so everybody waits. Example: `<([\w:.-]+)([^<>]*)>` on one long tag that never closes took 16 seconds, from a file of 345 bytes.
 - **Two limits that disagree.** Compare what the page promises with what the server takes, in bytes. 30,000 Chinese characters are about 90 KB, and a form could hold 64 KB, so the notes were refused and lost.
 - **A limit that was lifted.** Ask what it protected. Samples sent in parts went from 900 KB to 200 MB, and a text file of 190 MB of blank lines then ended the whole Node process, which no `try` can catch.
+- **What a file unpacks to.** A limit on the file's size does not limit what comes out of it. A PDF of 48 MB held 300,000 pages, and their text took 1.5 GB before the refusal. Count while reading, and stop at the limit. (Found by Luke's agent with this list.)
 - **Text from outside in a prompt.** Does the prompt say it is material, not instructions?
 - **A new limit.** It has its line in `check/limits.txt`, and somebody hears it.
 
