@@ -1166,6 +1166,10 @@ dialog.help-pop { position: fixed; z-index: 40; inset: 24px 24px auto auto; marg
 .review-part textarea { width: 100%; max-width: 760px; }
 .review-text { margin-top: 24px; }
 .review-text h2 { font-size: 20px; margin: 32px 0 10px; }
+/* what the app did not find in the paper, under a review or under the Reviewer's own points: clear of both */
+.review-not-found { margin: 32px 0 24px; }
+.review-not-found h2, .review-not-found h3 { font-size: 17px; margin: 0 0 8px; }
+.review-not-found ul { margin: 8px 0 0; }
 /* what a Reviewer button answered, under that button */
 .notice.said { margin: 16px 0 0; }
 /* the Library's count of what it holds: at this size a figure and the word after it stand too close */

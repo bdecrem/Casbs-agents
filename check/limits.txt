@@ -23,6 +23,7 @@ lib/coding/coding.mjs | CODING_MAX_ROWS | the assistant, when it proposes the co
 lib/fideaux.mjs | PAPERS_MAX_ROWS | the assistant, when it proposes the search; it proposes the rest as a second one
 lib/fideaux.mjs | STORIES_MAX_DAYS | the assistant, which asks for a shorter window; an edition's own is a month at most
 lib/http.mjs | 64 | the person sending a form in the browser
+lib/http.mjs | LONG_FORM_KB | the person sending the notes for a review, who goes back and shortens them
 lib/invitations.mjs | INVITES_PER_DAY | the person inviting, on the page
 lib/reporter/agent.mjs | PART_CHARS | the assistant, which writes that part of the brief shorter
 lib/reporter/edition.mjs | 12 | the assistant, which writes the edition again with fewer sections

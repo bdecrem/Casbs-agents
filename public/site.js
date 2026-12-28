@@ -662,12 +662,13 @@ let helpComing = false
 // - a form of the page sent while a pane is open beside it puts its answer into the page's own part.
 // The server says where the answer is without spending its message (X-Answer-As, done() in lib/pages.mjs), so an
 // answer outside the project's pages (a project deleted or renamed) is opened as a page with its message. A form that
-// asks first comes here once the answer is yes. A form that sends files goes on as before, and so does every form
+// asks first comes here once the answer is yes. A form that sends its files with it (a sample review in Settings) goes
+// the same way, files and all; one that sends them in parts (data-parts) goes on as before, and so does every form
 // without the script.
 const sendForm = async (form, submitter) => {
   let data
   try { data = new FormData(form, submitter) } catch { data = new FormData(form) }
-  const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', headers: { 'X-Answer-As': 'json' }, body: new URLSearchParams(data) })
+  const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', headers: { 'X-Answer-As': 'json' }, body: form.enctype === 'multipart/form-data' ? data : new URLSearchParams(data) })
   if ((res.headers.get('content-type') || '').includes('application/json')) {
     const j = await res.json()
     if (!j || typeof j.url !== 'string') throw new Error('no answer')
@@ -688,7 +689,7 @@ const around = doc => {
   const rail = document.querySelector('.desk > .rail'), next = doc.querySelector('.desk > .rail')
   if (rail && next) { rail.replaceWith(next); markArchive(keptPane.get().replace(/\?.*$/, '')) }
 }
-const plainPost = (e, form) => form && !e.defaultPrevented && window.fetch && form.method.toLowerCase() === 'post' && form.enctype !== 'multipart/form-data' && !form.hasAttribute('data-parts') && !form.hasAttribute('data-send') && !form.target
+const plainPost = (e, form) => form && !e.defaultPrevented && window.fetch && form.method.toLowerCase() === 'post' && !form.hasAttribute('data-parts') && !form.hasAttribute('data-send') && !form.target
 document.addEventListener('submit', async e => {
   const form = e.target.closest && e.target.closest('.side.archive .archive-body form')
   const base = projectBase()
@@ -731,12 +732,13 @@ document.addEventListener('DOMContentLoaded', () => {
   if (url.replace(/[?&]pane=1$/, '').split('?')[0] === location.pathname) { keptPane.set(''); return }      // the page itself is what the pane held
   openPane(url, false).catch(() => keptPane.set(''))
 })
-// a page that comes back with a field refused shows that field, not its top with the reason far below (Claudia, Dec 27)
+// a page that comes back with a field refused shows that field, not its top with the reason far below; and one whose
+// answer stands under the button that was pressed (.notice.said, the Reviewer) shows that answer (Claudia, Dec 27)
 document.addEventListener('DOMContentLoaded', () => {
   const main = document.getElementById('main')
-  if (!main || location.hash || main.querySelector('.notice')) return
-  const wrong = main.querySelector('.form-error, .has-error')
-  if (wrong && wrong.getBoundingClientRect().bottom > window.innerHeight) wrong.scrollIntoView({ block: 'center' })
+  if (!main || location.hash) return
+  const at = main.querySelector('.notice') ? main.querySelector('.notice.said') : main.querySelector('.form-error, .has-error')
+  if (at && at.getBoundingClientRect().bottom > window.innerHeight) at.scrollIntoView({ block: 'center' })
 })
 // a button that copies a text of the page (a review's Markdown, lib/views/reviewer.mjs): data-copy names the field
 document.addEventListener('click', async e => {
