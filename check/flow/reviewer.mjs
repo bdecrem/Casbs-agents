@@ -354,6 +354,7 @@ await step('Reviewer: a sample review is read from Word, text and Markdown; an o
   await quick('a Word file of 100,000 text runs never closed', () => docxText(raw(`<w:p>${'<w:t>a'.repeat(100_000)}</w:p>`)), t => t.length === 100_000)
   await quick('a Word file of 100,000 paragraphs never closed', () => docxText(raw(`${'<w:p><w:r>'.repeat(100_000)}<w:p><w:t>the end</w:t>`)), t => t === 'the end')
   await quick('a Word file that is one tag of 300,000 letters, never closed', () => { try { return docxText(raw(`<${'a'.repeat(300_000)}`)) } catch (e) { return e.message } }, t => t === '')
+  await quick('a text file of 60 MB of blank lines', () => refused({ name: 'vast.txt', data: Buffer.alloc(60_000_000, '\n') }, /larger than 1 MB, far more than a review holds/), ok => ok === true)
   await quick('a text file with 300,000 spaces in a row', () => sampleText({ name: 'a.txt', data: Buffer.from(`two words${' '.repeat(300_000)}here`) }), s => s.words === 3)
   expect(docxText(raw('<w:p><w:r><w:t>a &#x110000;&#xD800;b &amp; </w:t></w:r><w:del><w:r><w:t>gone</w:t></w:r></w:del><w:r><w:t>c</w:t><w:tab/><w:t>d</w:t></w:r></w:p>')) === 'a b & c\td', 'a character Word cannot have, a deletion or a tab was read wrongly')
 })

@@ -46,8 +46,22 @@ document.addEventListener('DOMContentLoaded', () => {
 //   refuses larger requests), shows how far each file has got, and then asks for the files to be taken in.
 const goTo = url => {
   const u = new URL(url, location.href)
-  if (u.pathname === location.pathname) { location.hash = u.hash; location.reload() } else location.href = u.href
+  if (u.pathname === location.pathname) {
+    // a reload comes back where the page was scrolled, and the answer may be far above: note that it is to be shown
+    if (!u.hash) try { sessionStorage.setItem('show-answer', '1') } catch {}
+    location.hash = u.hash; location.reload()
+  } else location.href = u.href
 }
+window.addEventListener('load', () => {
+  let show = false
+  try { show = sessionStorage.getItem('show-answer') === '1'; sessionStorage.removeItem('show-answer') } catch {}
+  if (!show) return
+  // after the browser has put the scroll back
+  setTimeout(() => {
+    const said = document.querySelector('#main .notice') || document.querySelector('.notice') || document.querySelector('#main .form-error, #main .has-error')
+    if (said) said.scrollIntoView({ block: 'center' }); else window.scrollTo(0, 0)
+  }, 50)
+})
 const el = (tag, cls, t) => { const x = document.createElement(tag); if (cls) x.className = cls; if (t) x.textContent = t; return x }
 // what a page says only with or only without the script; also for a pane or a page's part that the script puts in place
 const scripted = root => { for (const x of root.querySelectorAll('.js-only')) x.hidden = false; for (const x of root.querySelectorAll('.no-js')) x.hidden = true }
