@@ -2,6 +2,7 @@
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { tinyPdf } from '../fake-claude.mjs'
+import { zip } from '../../lib/research/xlsx.mjs'
 import { DATA, fake, browser, step, has, expect } from './world.mjs'
 import { O, M, N, conv } from './researcher.mjs'
 import { waitFor } from './collecting.mjs'
@@ -330,4 +331,40 @@ await step('Reviewer: markers read strictly, sentences kept once whatever their 
   m2.close()
   const pagesOf = sp => (sp.chunks || []).flatMap(c => c.pages)
   expect(pagesOf(specs[0]).join() === '1,2' && pagesOf(specs.at(-1)).includes(3) && specs.at(-1).after === true, `pages read: ${specs.map(sp => pagesOf(sp).join('|'))}`)
+})
+
+// ---- the Reviewer writes a review (lib/reviewer/report.mjs, lib/reviewer/samples.mjs). Everything here is made up.
+const docx = paragraphs => zip([{ name: 'word/document.xml', data: Buffer.from(`<?xml version="1.0"?><w:document xmlns:w="x"><w:body>${paragraphs.map(t => `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`) }])
+const SAMPLE = ['SAMPLEFORM I read this paper on rope &amp; sails with interest.', 'Major point one: the ropes are not described.']
+await step('Reviewer: a sample review is read from Word, text and Markdown; an old .doc, a file that is not Word and one with no text are refused with the reason', async () => {
+  const { docxText, sampleText } = await import('../../lib/reviewer/samples.mjs')
+  const text = docxText(docx(SAMPLE))
+  expect(text === 'SAMPLEFORM I read this paper on rope & sails with interest.\n\nMajor point one: the ropes are not described.', `docx: ${JSON.stringify(text)}`)
+  const md = await sampleText({ name: 'mine.md', data: Buffer.from('# A heading\r\n\r\n\r\n\r\nFive words are in here.') })
+  expect(md.text === '# A heading\n\nFive words are in here.' && md.words === 8, `md: ${JSON.stringify(md)}`)
+  const refused = async (file, re) => { try { await sampleText(file); return false } catch (e) { return re.test(e.message) } }
+  expect(await refused({ name: 'x.doc', data: Buffer.from('old') }, /Save it as \.docx/), 'an old .doc was not refused')
+  expect(await refused({ name: 'x.docx', data: Buffer.from('not a zip') }, /not a Word file/), 'a file that is not Word was not refused')
+  expect(await refused({ name: 'x.txt', data: Buffer.from('  \n ') }, /has no text/), 'an empty file was not refused')
+  expect(await refused({ name: 'x.png', data: Buffer.from('png') }, /Word \(\.docx\), PDF, text or Markdown/), 'a picture was not refused')
+})
+await step('Reviewer: Settings has Sample reviews: a member adds two, sees them with their words, removes one; an eleventh and a too-long one are refused in words; an outsider gets 404; no other type has it', async () => {
+  const st = `${rv}/settings`
+  const empty = await M.get(st)
+  expect(has(empty, '<h2 id="samples-h">Sample reviews</h2>') && has(empty, 'the Workshop’s own form') && has(empty, `action="${rv}/samples"`), 'no Sample reviews in a Reviewer project')
+  const two = await M.upload(`${rv}/samples`, [{ name: 'my review.docx', data: docx(SAMPLE) }, { name: 'other.txt', data: Buffer.from('I liked the paper. It is short.') }])
+  expect(has(two, 'Added 2 sample reviews.') && has(two, 'my review.docx') && has(two, '19 words') && has(two, 'other.txt') && has(two, '7 words') && has(two, 'follow the form and voice of these reviews'), `two samples: ${two.html.match(/class="(notice|flash)[^>]*>[^<]*/)?.[0]}`)
+  const long = await M.upload(`${rv}/samples`, [{ name: 'long.txt', data: Buffer.from('word '.repeat(8001)) }, { name: 'old.doc', data: Buffer.from('x') }])
+  expect(has(long, 'long.txt is longer than 40,000 characters. Shorten it or upload a part.') && has(long, 'Save it as .docx') && !has(long, 'Added'), 'a too-long sample or an old .doc was taken')
+  const id = two.html.match(/name="id" value="(\d+)"/)[1]
+  const gone = await M.submit(`${rv}/samples/remove`, { id })
+  expect(has(gone, 'The sample is removed.') && (gone.html.match(/samples\/remove/g) || []).length === 1, 'the sample was not removed')
+  await M.upload(`${rv}/samples`, Array.from({ length: 9 }, (_, i) => ({ name: `s${i}.txt`, data: Buffer.from(`Sample number ${i} of a review.`) })))
+  const full = await M.upload(`${rv}/samples`, [{ name: 'eleventh.txt', data: Buffer.from('One more review of a paper.') }])
+  expect(has(full, 'at most 10 sample reviews. Remove one first.') && !has(full, '>eleventh.txt<'), 'an eleventh sample was taken')
+  // back to one sample, the Word one or the text one, for the steps after this
+  for (;;) { const p = await M.get(st); const ids = [...p.html.matchAll(/samples\/remove[\s\S]*?name="id" value="(\d+)"/g)].map(m => m[1]); if (!ids.length) break; await M.submit(`${rv}/samples/remove`, { id: ids[0] }) }
+  expect(has(await M.get(st), 'the Workshop’s own form'), 'the samples were not all removed')
+  expect((await N.upload(`${rv}/samples`, [{ name: 'theirs.txt', data: Buffer.from('A review by someone else.') }])).status === 404 && (await N.post(`${rv}/samples/remove`, { id: '1' })).status === 404, 'an outsider reached the samples')
+  expect(!has(await O.get(`${conv.split('/chat/')[0]}/settings`), 'samples-h'), 'a Researcher project has Sample reviews')
 })

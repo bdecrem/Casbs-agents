@@ -40,3 +40,5 @@ lib/research/fetchlist.mjs | FETCH_MAX_ADDRESSES | the assistant, when it propos
 lib/research/outputs.mjs | MAX_TABS | the assistant, which makes a second spreadsheet
 lib/research/parts.mjs | UPLOAD_MB | the person uploading, on the page
 lib/research/parts.mjs | PART_MAX | the page's own script, which sends smaller parts
+lib/reviewer/samples.mjs | SAMPLES.max | a member adding a sample review in Settings, who removes one first
+lib/reviewer/samples.mjs | SAMPLES.chars | a member adding a sample review in Settings, who shortens it or uploads a part
