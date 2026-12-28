@@ -347,6 +347,8 @@ await step('Reviewer: a sample review is read from Word, text and Markdown; an o
   expect(await refused({ name: 'x.docx', data: Buffer.from('not a zip') }, /not a Word file/), 'a file that is not Word was not refused')
   expect(await refused({ name: 'x.txt', data: Buffer.from('  \n ') }, /has no text/), 'an empty file was not refused')
   expect(await refused({ name: 'x.png', data: Buffer.from('png') }, /Word \(\.docx\), PDF, text or Markdown/), 'a picture was not refused')
+  expect(await refused({ name: 'bad.pdf', data: Buffer.from('%PDF-1.4 and nothing more') }, /bad\.pdf could not be read as a PDF\. Save the review as text or Word/), 'a broken PDF was not refused in plain words')
+  expect(await refused({ name: 'vast.pdf', data: tinyPdf(Array.from({ length: 40 }, () => 'word '.repeat(22)), 300) }, /vast\.pdf holds far more text than a review/), 'a PDF with over a million characters of text was tidied and counted')
   expect(await refused({ name: 'bomb.docx', data: docx(['a'.repeat(30_000_000)]) }, /too large to read/), 'a Word file that unpacks to 30 MB was read')
   // a broken file must cost no more than a whole one: the server does one thing at a time, so a slow read stops the site
   const raw = xml => zip([{ name: 'word/document.xml', data: Buffer.from(xml) }])
