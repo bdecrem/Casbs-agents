@@ -3,7 +3,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { tinyPdf } from '../fake-claude.mjs'
 import { zip } from '../../lib/research/xlsx.mjs'
-import { DATA, fake, browser, step, has, expect } from './world.mjs'
+import { DATA, ORIGIN, fake, browser, step, has, expect } from './world.mjs'
 import { O, M, N, conv, proj } from './researcher.mjs'
 import { waitFor } from './collecting.mjs'
 
@@ -353,6 +353,7 @@ await step('Reviewer: a sample review is read from Word, text and Markdown; an o
   const quick = async (what, f, want) => { const t = Date.now(), got = await f(); expect(Date.now() - t < 1500, `${what} took ${Date.now() - t} ms`); expect(want(got), `${what}: ${JSON.stringify(got).slice(0, 120)}`) }
   await quick('a Word file of 100,000 text runs never closed', () => docxText(raw(`<w:p>${'<w:t>a'.repeat(100_000)}</w:p>`)), t => t.length === 100_000)
   await quick('a Word file of 100,000 paragraphs never closed', () => docxText(raw(`${'<w:p><w:r>'.repeat(100_000)}<w:p><w:t>the end</w:t>`)), t => t === 'the end')
+  await quick('a Word file that is one tag of 300,000 letters, never closed', () => { try { return docxText(raw(`<${'a'.repeat(300_000)}`)) } catch (e) { return e.message } }, t => t === '')
   await quick('a text file with 300,000 spaces in a row', () => sampleText({ name: 'a.txt', data: Buffer.from(`two words${' '.repeat(300_000)}here`) }), s => s.words === 3)
   expect(docxText(raw('<w:p><w:r><w:t>a &#x110000;&#xD800;b &amp; </w:t></w:r><w:del><w:r><w:t>gone</w:t></w:r></w:del><w:r><w:t>c</w:t><w:tab/><w:t>d</w:t></w:r></w:p>')) === 'a b & c\td', 'a character Word cannot have, a deletion or a tab was read wrongly')
 })
@@ -370,6 +371,15 @@ await step('Reviewer: Settings has Sample reviews: a member adds two, sees them 
   await M.upload(`${rv}/samples`, Array.from({ length: 9 }, (_, i) => ({ name: `s${i}.txt`, data: Buffer.from(`Sample number ${i} of a review.`) })))
   const full = await M.upload(`${rv}/samples`, [{ name: 'eleventh.txt', data: Buffer.from('One more review of a paper.') }])
   expect(has(full, 'at most 10 sample reviews. Remove one first.') && !has(full, '>eleventh.txt<'), 'an eleventh sample was taken')
+  // sent in parts by the page's script, so a sample over what one request may hold is read too
+  const big = Buffer.concat([Buffer.from('A long review of a made-up paper. '), Buffer.alloc(1_200_000, '\n'), Buffer.from('INPARTS')])
+  const { id: up } = JSON.parse((await M.post(`${rv}/uploads`, { name: 'in-parts.txt', size: String(big.length) })).html)
+  for (let off = 0; off < big.length; off += 700 * 1024) await fetch(`${ORIGIN}${rv}/uploads/${up}/part?offset=${off}`, { method: 'POST', body: big.subarray(off, off + 700 * 1024), headers: { 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': M.csrf, Origin: ORIGIN, Cookie: M.cookie() } })
+  expect((await N.post(`${rv}/samples/done`, { ids: up }, { Accept: 'application/json' })).status === 404, 'an outsider took a sample in')
+  const whole = await M.post(`${rv}/samples/done`, { ids: up }, { Accept: 'application/json' })
+  expect(whole.status === 200 && JSON.parse(whole.html).url === st, `a sample in parts: ${whole.status} ${whole.html.slice(0, 200)}`)
+  const inParts = await M.get(st)
+  expect(has(inParts, 'in-parts.txt') && has(inParts, 'data-done="' + rv + '/samples/done"') && has(inParts, 'class="upload-progress"'), 'a sample sent in parts is not in Settings, or the form does not send in parts')
   // back to one sample, the Word one or the text one, for the steps after this
   for (;;) { const p = await M.get(st); const ids = [...p.html.matchAll(/samples\/remove[\s\S]*?name="id" value="(\d+)"/g)].map(m => m[1]); if (!ids.length) break; await M.submit(`${rv}/samples/remove`, { id: ids[0] }) }
   expect(has(await M.get(st), 'the Workshop’s own form'), 'the samples were not all removed')
