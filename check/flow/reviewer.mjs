@@ -347,6 +347,7 @@ await step('Reviewer: a sample review is read from Word, text and Markdown; an o
   expect(await refused({ name: 'x.docx', data: Buffer.from('not a zip') }, /not a Word file/), 'a file that is not Word was not refused')
   expect(await refused({ name: 'x.txt', data: Buffer.from('  \n ') }, /has no text/), 'an empty file was not refused')
   expect(await refused({ name: 'x.png', data: Buffer.from('png') }, /Word \(\.docx\), PDF, text or Markdown/), 'a picture was not refused')
+  expect(await refused({ name: 'bomb.docx', data: docx(['a'.repeat(30_000_000)]) }, /too large to read/), 'a Word file that unpacks to 30 MB was read')
 })
 await step('Reviewer: Settings has Sample reviews: a member adds two, sees them with their words, removes one; an eleventh and a too-long one are refused in words; an outsider gets 404; no other type has it', async () => {
   const st = `${rv}/settings`
@@ -382,6 +383,9 @@ But “words that are on no page at all” is not there, nor is Page 99. Section
   const fails = checkReview({ store: s, paper, text, notes: 'um the ropes are plainly not described here I think', cited: [c] })
   expect(JSON.stringify(fails) === JSON.stringify([{ kind: 'quote', text: 'words that are on no page at all' }, { kind: 'page', text: '99' }, { kind: 'label', text: 'Section 9.9' }]), `failures: ${JSON.stringify(fails)}`)
   expect(checkReview({ store: s, paper, text: 'The cited work says “wages rose in every port of the north”.' }).length === 1, 'a quote from a cited paper passed without that paper being given')
+  s.addPage(d, 3, 'A table of tons\n7\n12 tons of rope\nand the wages of the men')
+  const loose = checkReview({ store: s, paper: s.document(d), text: 'Section 7 and Section 12 are not there. But “the hours of work on the quay. A table of tons” runs over a page break.' })
+  expect(JSON.stringify(loose) === JSON.stringify([{ kind: 'label', text: 'Section 7' }, { kind: 'label', text: 'Section 12' }]), `a bare number passed as a section, or a quote over a page break failed: ${JSON.stringify(loose)}`)
   // the form: the default as written; with samples, theirs in place of the default's form and its example
   expect(STYLE.includes('# Smaller things') && STYLE.includes('Omit needless words') && NOTES_RULES.includes('SUTVA'), 'the default form or the notes rules are not there')
   expect(formFor(s, 1000).form === 'default' && formFor(s, 1000).text === STYLE, 'no default form')
@@ -491,13 +495,14 @@ await step('Reviewer: the answers and the notes changed by hand reach the next s
 })
 await step('Reviewer: a point cut from the additions is not in the review; the review is one document from the notes and what was let through, and the steps are over', async () => {
   const from = fake.calls.length
-  await M.submit(`${rw}/review/write`, { added: 'REVIEWER-POINT-A: on page 2 the tide is not explained.' })
+  await M.submit(`${rw}/review/write`, { added: 'REVIEWER-POINT-A: on page 2 the tide is not explained. You say “wages doubled in every single year” there.' })
   const page = await waitFor(M, rw, /from your notes/)
   const w = writes(from)
-  expect(w.length === 1 && sysOf(w[0]).includes('Add no point of substance and drop none') && sysOf(w[0]).includes('SAMPLEFORM') && userOf(w[0]).includes('REVIEWER-POINT-A') && !userOf(w[0]).includes('REVIEWER-POINT-B'), 'what was merged is not what was signed off')
+  expect(w.length === 2 && JSON.stringify(w[1].body.messages).includes('wages doubled in every single year') && sysOf(w[0]).includes('Add no point of substance and drop none') && sysOf(w[0]).includes('SAMPLEFORM') && userOf(w[0]).includes('REVIEWER-POINT-A') && !userOf(w[0]).includes('REVIEWER-POINT-B'), 'what was merged is not what was signed off')
   const n = page.html.match(/review\/(\d+)\.md/)[1]
   const rev = await M.get(`${rw}/review/${n}`)
   expect(has(rev, 'HANDCHANGE') && has(rev, 'REVIEWER-POINT-A') && !has(rev, 'REVIEWER-POINT-B') && has(rev, 'from their notes and what the Reviewer added'), 'the review is not the notes and the additions let through')
+  expect((rev.html.split('Not found in the paper')[1] || '').includes('wages doubled in every single year'), 'a quote the paper does not have, let through at step 2, is not listed under the merged review')
   expect(has(page, `action="${rw}/review"`) && !has(page, 'Step ') && field(page, 'notes') === '', 'the steps are not over after the review')
 })
 await step('Reviewer: clear typed notes still stop for the sign-off, with no questions; additions may be cut to nothing; Start over brings the empty form back', async () => {
@@ -529,6 +534,11 @@ await step('Reviewer: a step that fails keeps the notes and can be pressed again
   const before = count()
   const long = await M.submit(`${rw}/review`, { notes: 'word '.repeat(6001) })
   expect(has(long, 'Your notes are over 30,000 characters. Shorten your notes') && count() === before && !has(long, 'These are my notes'), 'notes that are too long were taken')
+  expect(field(long, 'notes') === 'word '.repeat(6001).trim(), 'notes refused as too long were thrown away')
+  await M.submit(`${rw}/review/over`, {}); await M.submit(`${rw}/review`, { notes: 'Short notes to sign.' }); await waitFor(M, rw, /These are my notes/)
+  const kept = await M.submit(`${rw}/review/notes`, { notes: 'KEPTEDIT ' + 'word '.repeat(6001) })
+  expect(has(kept, 'Your notes are over 30,000 characters') && field(kept, 'notes').startsWith('KEPTEDIT word') && has(kept, 'These are my notes') && count() === before + 1, 'an edit refused as too long at the sign-off was thrown away')
+  await M.submit(`${rw}/review/over`, {})
   const mo = main.prepare("SELECT id FROM users WHERE handle = 'mo-member'").get().id
   main.prepare('UPDATE users SET claude_limit = 1 WHERE id = ?').run(mo)
   await M.get(rw)
@@ -536,5 +546,5 @@ await step('Reviewer: a step that fails keeps the notes and can be pressed again
   const after = count()
   main.prepare('UPDATE users SET claude_limit = 100000000 WHERE id = ?').run(mo)
   main.close()
-  expect(has(no, 'left this month') && after === before && has(no, `action="${rw}/review"`) && !has(no, 'Step 1 of 3'), 'over the allowance, a step was started')
+  expect(has(no, 'left this month') && after === before + 1 && has(no, `action="${rw}/review"`) && !has(no, 'Step 1 of 3') && field(no, 'notes') === 'Notes while over the allowance.', 'over the allowance, a step was started or the notes were thrown away')
 })

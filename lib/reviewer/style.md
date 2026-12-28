@@ -39,6 +39,8 @@ After Strunk and White. Each rule is here because reviews break it.
 
 ## A made-up example of the form
 
+This shows the form only. The paper in it does not exist: reuse none of its content, its issues or its numbers.
+
 I enjoyed reading this paper. I run reading programs myself, so I came to it hoping the answer would be yes, and I think the trial is well run. But I am not yet convinced the main result means what the abstract says it means, and I had trouble following how the clubs were assigned.
 
 Overall, this paper reports a trial in 40 primary schools in which half were offered an after-school reading club for a year. If I am following, you compare reading scores at the end of the year between the two sets of schools and find a gain of 0.21 standard deviations, which you read as the effect of joining a club.

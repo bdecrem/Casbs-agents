@@ -43,3 +43,4 @@ lib/research/parts.mjs | PART_MAX | the page's own script, which sends smaller p
 lib/reviewer/samples.mjs | SAMPLES.max | a member adding a sample review in Settings, who removes one first
 lib/reviewer/samples.mjs | SAMPLES.chars | a member adding a sample review in Settings, who shortens it or uploads a part
 lib/reviewer/report.mjs | NOTES_MAX | a member pressing Write a review or signing off a step, who shortens the notes
+lib/reviewer/samples.mjs | DOCX_MAX | a member adding a Word file as a sample review, who saves the review alone as text or PDF
