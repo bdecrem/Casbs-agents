@@ -1159,6 +1159,13 @@ dialog.help-pop { position: fixed; z-index: 40; inset: 24px 24px auto auto; marg
 .side .archive-body > .notice { margin: 0 0 24px; }
 /* the critique's heading is the paper's title, often long: on a phone the help mark stays beside it, at its first line */
 .title-row:has(> .critique-title) { flex-wrap: nowrap; align-items: flex-start; }
+/* the critique's two parts (Check the citations, Write a review) and the steps inside one */
+.review-part > .review-step { margin-top: 32px; }
+.review-step h3 { font-size: 17px; margin: 0 0 8px; }
+.review-steps { margin: 0 0 16px; }
+.review-part textarea { width: 100%; max-width: 760px; }
+.review-text { margin-top: 24px; }
+.review-text h2 { font-size: 20px; margin: 32px 0 10px; }
 /* what a Reviewer button answered, under that button */
 .notice.said { margin: 16px 0 0; }
 /* the Library's count of what it holds: at this size a figure and the word after it stand too close */

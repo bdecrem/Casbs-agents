@@ -738,3 +738,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const wrong = main.querySelector('.form-error, .has-error')
   if (wrong && wrong.getBoundingClientRect().bottom > window.innerHeight) wrong.scrollIntoView({ block: 'center' })
 })
+// a button that copies a text of the page (a review's Markdown, lib/views/reviewer.mjs): data-copy names the field
+document.addEventListener('click', async e => {
+  const b = e.target.closest?.('[data-copy]')
+  const from = b && document.getElementById(b.dataset.copy)
+  if (!from) return
+  const words = b.dataset.words || (b.dataset.words = b.textContent)
+  try { await navigator.clipboard.writeText(from.value ?? from.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Copying is not allowed here: use Download' }
+  setTimeout(() => { b.textContent = words }, 2500)
+})

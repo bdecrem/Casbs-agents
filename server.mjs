@@ -12,6 +12,7 @@ import * as views from './lib/views.mjs'
 import { helpText } from './lib/help.mjs'
 import * as projects from './lib/projects.mjs'
 import { register as registerReviewer } from './lib/reviewer/citations.mjs'
+import { registerReport } from './lib/reviewer/report.mjs'
 import * as box from './lib/builder/box.mjs'
 import * as reporterRoutes from './lib/reporter/routes.mjs'
 import * as network from './lib/builder/network.mjs'
@@ -163,6 +164,7 @@ jobs.registerRunner('collect', runCollection)
 fideaux.register()
 coding.register()
 registerReviewer()
+registerReport()
 setInterval(() => { const n = parts.sweep(); if (n) log('uploads swept', n) }, 3600e3).unref()
 parts.sweep()
 jobs.registerRunner('read', runReading)

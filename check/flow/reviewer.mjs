@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { tinyPdf } from '../fake-claude.mjs'
 import { zip } from '../../lib/research/xlsx.mjs'
 import { DATA, fake, browser, step, has, expect } from './world.mjs'
-import { O, M, N, conv } from './researcher.mjs'
+import { O, M, N, conv, proj } from './researcher.mjs'
 import { waitFor } from './collecting.mjs'
 
 await step('a bibliography: references from OpenAlex, Crossref and a sheet become one BibTeX file, one entry per work, unique keys, special characters escaped', async () => {
@@ -144,7 +144,7 @@ await step('Reviewer: references read from the PDF, a DOI found for each, a shee
   expect(has(lb, 'Contents: 1 PDF') && has(lb, 'Upload history'), 'the Library does not say what it holds or name its history')
   const go = await M.submit(`${rv}/refs`, {})
   expect(go.status === 200 && has(go, 'Listing the references'), `refs not started: ${go.status}`)
-  expect(/<section class="block review-step" aria-labelledby="refs-h">(?:(?!<\/section>)[\s\S])*<p class="notice said" role="status">Listing the references\. This takes a minute or two\.<\/p>/.test(go.html) && (go.html.match(/class="notice/g) || []).length === 1, 'what the button answered is not under the button, or is said twice')
+  expect(/<section class="review-step" aria-labelledby="refs-h">(?:(?!<\/section>)[\s\S])*<p class="notice said" role="status">Listing the references\. This takes a minute or two\.<\/p>/.test(go.html) && (go.html.match(/class="notice/g) || []).length === 1, 'what the button answered is not under the button, or is said twice')
   const done = await waitFor(M, rv, /refs\.bib/)
   expect(has(done, '1 reference'), 'the page does not count the references')
   expect(!has(done, 'class="reading"') && !has(done, 'data-reload'), 'a page with nothing under way still shows the robot or reloads')
@@ -366,7 +366,7 @@ await step('Reviewer: Settings has Sample reviews: a member adds two, sees them 
   for (;;) { const p = await M.get(st); const ids = [...p.html.matchAll(/samples\/remove[\s\S]*?name="id" value="(\d+)"/g)].map(m => m[1]); if (!ids.length) break; await M.submit(`${rv}/samples/remove`, { id: ids[0] }) }
   expect(has(await M.get(st), 'the Workshop’s own form'), 'the samples were not all removed')
   expect((await N.upload(`${rv}/samples`, [{ name: 'theirs.txt', data: Buffer.from('A review by someone else.') }])).status === 404 && (await N.post(`${rv}/samples/remove`, { id: '1' })).status === 404, 'an outsider reached the samples')
-  expect(!has(await O.get(`${conv.split('/chat/')[0]}/settings`), 'samples-h'), 'a Researcher project has Sample reviews')
+  expect(!has(await O.get(`${proj}/settings`), 'samples-h'), 'a Researcher project has Sample reviews')
 })
 await step('Reviewer: what a review says is checked against the paper: a quote in the paper, in the notes or in a cited paper passes; a made-up quote, a page the paper does not have and a section it does not have are listed once each', async () => {
   const { checkReview, formFor, STYLE, NOTES_RULES } = await import('../../lib/reviewer/report.mjs')
@@ -389,4 +389,152 @@ But “words that are on no page at all” is not there, nor is Page 99. Section
   const f = formFor(s, 100)
   expect(f.form === 'samples' && f.text.includes('NEWSAMPLE') && !f.text.includes('OLDSAMPLE') && f.left.join() === 'old.txt' && f.text.includes('Omit needless words') && !f.text.includes('reading club') && !f.text.includes('# Smaller things'), `samples: ${JSON.stringify({ ...f, text: f.text.length })}`)
   closeStore('reviewcheck1')
+})
+
+const sysOf = c => String(c.body?.system?.[1]?.text || ''), userOf = c => c.body.messages[0].content.filter(b => b.type === 'text').map(b => b.text).join('\n')
+const writes = from => fake.calls.slice(from).filter(c => sysOf(c).startsWith('You write a referee report'))
+let rw = null     // a Reviewer project with only its paper in: the review is written without the citation check
+await step('Reviewer: Write a review needs no citation check: with only the paper in, one press writes a review; the page lists both parts on one level', async () => {
+  const r = await M.submit('/new', { type: 'reviewer', name: 'Quay review three' })
+  rw = r.at
+  await M.upload(`${rw}/paper`, [{ name: 'quay.pdf', data: tinyPdf(REVIEW_PAPER) }])
+  const page = await M.get(rw)
+  expect(has(page, '<h2 id="citations-h">Check the citations</h2>') && has(page, '<h2 id="review-h">Write a review</h2>') && has(page, '<h3 id="refs-h">') && has(page, '<h3 id="checks-h">'), 'the page does not have its two parts with the steps under the first')
+  expect(has(page, 'It does not need the citation check.') && has(page, `action="${rw}/review"`) && has(page, 'What should I look at, and what do you want in the review? (optional)') && has(page, 'the Workshop’s own form') && !has(page, 'name="citations"') && has(page, ' tokens'), 'the form to write a review is not as it should be')
+  const from = fake.calls.length
+  const go = await M.submit(`${rw}/review`, { notes: '  ' })
+  expect(/aria-labelledby="review-h">(?:(?!<\/section>)[\s\S])*<p class="notice said" role="status">I am writing the review/.test(go.html), 'what the button answered is not under the button')
+  const done = await waitFor(M, rw, /A review was written/)
+  expect(has(done, `href="${rw}/review/1"`) && has(done, `data-pane="${rw}/review/1?pane=1"`) && has(done, `href="${rw}/review/1.md"`) && has(done, 'Write the review again') && !has(done, 'data-reload'), 'the finished review is not offered')
+  const sent = writes(from)
+  expect(sent.length === 2 && sysOf(sent[0]).includes('# Smaller things') && sysOf(sent[0]).includes('Omit needless words') && userOf(sent[0]).includes('[page 2]\nThe tide sets the hours of work.') && !userOf(sent[0]).includes('citation check'), `what was sent: ${sent.length} calls`)
+  const rev = await M.get(`${rw}/review/1`)
+  expect(rev.status === 200 && has(rev, '<h2>A made-up heading</h2>') && has(rev, 'Back to the critique') && has(rev, 'without notes') && has(rev, 'Pages are counted as in the PDF.') && has(rev, 'data-copy="review-md"'), `the review's page: ${rev.status}`)
+  const md = await M.get(`${rw}/review/1.md`)
+  expect(md.status === 200 && /text\/markdown/.test(md.headers.get('content-type')) && /attachment; filename="quay-review-three-review-1\.md"/.test(md.headers.get('content-disposition')) && md.html.startsWith('I read this made-up paper') && md.html.includes('# A made-up heading'), 'the Markdown file')
+  const pane = await M.get(`${rw}/review/1?pane=1`)
+  expect(pane.status === 200 && has(pane, 'A made-up heading') && !has(pane, '<nav'), 'the review does not open in the pane')
+})
+await step('Reviewer: a made-up quote and a page the paper does not have are sent back once, then listed under the review as not found; what the paper has is not listed', async () => {
+  const sent = fake.calls.filter(c => sysOf(c).startsWith('You write a referee report'))
+  const second = JSON.stringify(sent[1].body.messages)
+  expect(second.includes('Not accepted') && second.includes('words that are on no page at all') && second.includes('page 99') && !second.includes('The tide sets the hours of work\\"'), 'the failures were not sent back')
+  const rev = await M.get(`${rw}/review/1`)
+  const nf = rev.html.split('Not found in the paper')[1] || ''
+  expect(nf.includes('words that are on no page at all') && nf.includes('Page 99') && !nf.includes('The tide sets'), `not found: ${nf.slice(0, 300)}`)
+})
+await step('Reviewer: with samples in Settings the review follows them and the page says so; the earlier review is kept; the citation findings are used when ticked', async () => {
+  await M.get(`${rw}/settings`)
+  await M.upload(`${rw}/samples`, [{ name: 'my review.docx', data: docx(SAMPLE) }])
+  const page = await M.get(rw)
+  expect(has(page, 'Written in your 1 sample review.'), 'the page does not say the review follows the sample')
+  const from = fake.calls.length
+  await M.submit(`${rw}/review`, {})
+  await waitFor(M, rw, /Earlier: /)
+  const sent = writes(from)
+  expect(sysOf(sent[0]).includes('SAMPLEFORM I read this paper on rope & sails') && sysOf(sent[0]).includes('Reuse none of their content') && !sysOf(sent[0]).includes('reading club') && sysOf(sent[0]).includes('Omit needless words'), 'the sample did not take the place of the default form')
+  const two = await M.get(`${rw}/review/2`)
+  expect(has(two, 'SAMPLEFORM I read this made-up paper') && has(two, 'the form of the project’s sample reviews') && (await M.get(`${rw}/review/1`)).status === 200 && (await M.get(`${rw}/review/3`)).status === 404, 'the second review, or the first is gone')
+  // in the project whose citations were checked, the box is there and ticked, and the findings reach the model
+  expect(!has(await M.get(rv), 'name="citations"'), 'a box for citation findings where no citation was checked')
+  await M.submit(`${rv}/checks`, {}); await waitFor(M, rv, /Check each citation again/)
+  const id = new DatabaseSync(path.join(DATA, 'casbs-agents.db'), { readOnly: true }).prepare("SELECT public_id FROM projects WHERE slug = 'quay-review'").get().public_id
+  const pdb = new DatabaseSync(path.join(DATA, 'projects', id, 'project.db'))
+  pdb.prepare("UPDATE review_checks SET verdict = 'not_supported' WHERE verdict = 'supported'").run(); pdb.close()
+  const full = await M.get(rv)
+  expect(has(full, 'name="citations" value="1" checked'), 'no box for the citation findings where the check has run')
+  const mid = fake.calls.length
+  await M.submit(`${rv}/review`, { citations: '1' }); await waitFor(M, rv, /A review was written/)
+  const withCites = userOf(writes(mid)[0])
+  expect(withCites.includes('Findings of a citation check') && withCites.includes('Ships sail at dawn [1].') && withCites.includes('does not support this') && has(await M.get(`${rv}/review/1`), 'CITATIONSUSED'), `the findings did not reach the review: ${withCites.slice(0, 200)}`)
+  await M.get(rv); await M.submit(`${rv}/review`, {}); await waitFor(M, rv, /Earlier: /)
+  expect(!userOf(writes(mid).at(-2)).includes('Findings of a citation check'), 'the findings were used with the box unticked')
+})
+await step('Reviewer: a second press while a review is being written is refused, and the robot shows; an outsider gets 404 for a review and its buttons; a number that is not a review is 404', async () => {
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
+  const p = main.prepare("SELECT id FROM projects WHERE slug = 'quay-review-three'").get()
+  main.prepare("INSERT INTO jobs (project_id, n, user_id, kind, lane, title, spec, estimate_tokens, status, created_at) VALUES (?, 97, NULL, 'review_report', 'claude', 'Held', '{\"step\":\"write\"}', 0, 'waiting', '2026-12-27')").run(p.id)
+  const count = () => main.prepare('SELECT count(*) AS k FROM jobs WHERE project_id = ?').get(p.id).k
+  const before = count()
+  const held = await M.get(rw)
+  const twice = await M.submit(`${rw}/review`, {})
+  const after = count()
+  main.prepare('DELETE FROM jobs WHERE project_id = ? AND n = 97').run(p.id)
+  main.close()
+  expect(has(held, 'class="reading"') && has(held, 'data-reload="8"') && has(held, 'Writing the review') && !has(held, `action="${rw}/review"`), 'a review under way shows no sign of work')
+  expect(has(twice, 'Writing the review is already under way.') && after === before, 'a second review was started')
+  for (const u of ['/review/1', '/review/1.md']) expect((await N.get(rw + u)).status === 404, `${u} answered an outsider`)
+  for (const u of ['/review', '/review/notes', '/review/write', '/review/over']) expect((await N.post(rw + u, {})).status === 404, `${u} answered an outsider`)
+  const sx = (await M.get(`${rw}/review/x`)).status, so = (await O.get(`${proj}/review/1`)).status
+  expect(sx === 404 && so === 404, `a review answered where there is none: ${sx} ${so}`)
+})
+
+const adds = from => fake.calls.slice(from).filter(c => sysOf(c).startsWith("You add to a reviewer's notes"))
+const field = (page, name) => (page.html.match(new RegExp(`<textarea[^>]*name="${name}"[^>]*>([\\s\\S]*?)</textarea>`)) || [])[1] ?? null
+await step('Reviewer: dictated notes come back cleaned up with a question; nothing is added and no review is written until they are signed off', async () => {
+  const from = fake.calls.length
+  await M.get(rw)
+  const go = await M.submit(`${rw}/review`, { notes: 'um the soot assumption on page two is not argued' })
+  expect(has(go, 'I am reading your notes against the paper.'), 'the press was not answered')
+  const page = await waitFor(M, rw, /These are my notes/)
+  expect(has(page, 'Step 1 of 3: Your notes') && field(page, 'notes') === 'the SUTVA assumption on page two is not argued' && has(page, 'Do you mean SUTVA?') && has(page, 'In your notes: “the soot assumption”') && has(page, 'name="answer1"') && has(page, `action="${rw}/review/notes"`) && has(page, `action="${rw}/review/over"`) && !has(page, 'data-reload'), `the notes to sign off: ${field(page, 'notes')}`)
+  const cleaned = fake.calls.slice(from).filter(c => sysOf(c).startsWith("You clean up a reviewer's notes"))
+  expect(cleaned.length === 1 && sysOf(cleaned[0]).includes('Words dictation gets wrong') && userOf(cleaned[0]).includes('[page 1]') && adds(from).length === 0 && writes(from).length === 0, 'more ran than the clean-up')
+})
+await step('Reviewer: the answers and the notes changed by hand reach the next step; what the Reviewer would add is shown to be changed or cut', async () => {
+  const from = fake.calls.length
+  await M.submit(`${rw}/review/notes`, { notes: 'the SUTVA assumption on page two is not argued HANDCHANGE', answer1: 'yes SUTVA' })
+  const page = await waitFor(M, rw, /Write the review<\/button>/)
+  const sent = adds(from)
+  expect(sent.length === 1 && userOf(sent[0]).includes('not argued HANDCHANGE') && userOf(sent[0]).includes('The reviewer answered: yes SUTVA') && sysOf(sent[0]).includes('Omit needless words') && !sysOf(sent[0]).includes('SAMPLEFORM'), 'the signed-off notes or the answer did not reach the next step')
+  expect(has(page, 'Step 2 of 3: What I would add') && field(page, 'added').includes('REVIEWER-POINT-A') && field(page, 'added').includes('REVIEWER-POINT-B') && has(page, `action="${rw}/review/write"`) && writes(from).length === 0, 'the additions are not shown for sign-off, or a review was written already')
+})
+await step('Reviewer: a point cut from the additions is not in the review; the review is one document from the notes and what was let through, and the steps are over', async () => {
+  const from = fake.calls.length
+  await M.submit(`${rw}/review/write`, { added: 'REVIEWER-POINT-A: on page 2 the tide is not explained.' })
+  const page = await waitFor(M, rw, /from your notes/)
+  const w = writes(from)
+  expect(w.length === 1 && sysOf(w[0]).includes('Add no point of substance and drop none') && sysOf(w[0]).includes('SAMPLEFORM') && userOf(w[0]).includes('REVIEWER-POINT-A') && !userOf(w[0]).includes('REVIEWER-POINT-B'), 'what was merged is not what was signed off')
+  const n = page.html.match(/review\/(\d+)\.md/)[1]
+  const rev = await M.get(`${rw}/review/${n}`)
+  expect(has(rev, 'HANDCHANGE') && has(rev, 'REVIEWER-POINT-A') && !has(rev, 'REVIEWER-POINT-B') && has(rev, 'from their notes and what the Reviewer added'), 'the review is not the notes and the additions let through')
+  expect(has(page, `action="${rw}/review"`) && !has(page, 'Step ') && field(page, 'notes') === '', 'the steps are not over after the review')
+})
+await step('Reviewer: clear typed notes still stop for the sign-off, with no questions; additions may be cut to nothing; Start over brings the empty form back', async () => {
+  await M.submit(`${rw}/review`, { notes: 'The model is fine. TYPEDNOTE' })
+  const one = await waitFor(M, rw, /These are my notes/)
+  expect(has(one, 'I cleaned up your notes and have no questions.') && field(one, 'notes') === 'The model is fine. TYPEDNOTE' && !has(one, 'name="answer1"'), 'clear notes did not stop for the sign-off')
+  await M.submit(`${rw}/review/notes`, { notes: 'The model is fine. TYPEDNOTE' }); await waitFor(M, rw, /Write the review<\/button>/)
+  const from = fake.calls.length
+  await M.submit(`${rw}/review/write`, { added: '' })
+  await waitFor(M, rw, new RegExp(`action="${rw}/review"`))
+  expect(userOf(writes(from)[0]).includes('Points to add:\n\n(none)') && !userOf(writes(from)[0]).includes('REVIEWER-POINT'), 'additions cut to nothing were merged anyway')
+  await M.submit(`${rw}/review`, { notes: 'Notes to throw away.' }); await waitFor(M, rw, /These are my notes/)
+  const over = await M.submit(`${rw}/review/over`, {})
+  expect(has(over, 'Started over.') && has(over, `action="${rw}/review"`) && field(over, 'notes') === '' && !has(over, 'These are my notes'), 'Start over did not bring the empty form back')
+  expect(has(await M.submit(`${rw}/review/notes`, { notes: 'x' }), 'There are no notes waiting to be signed off') && has(await M.submit(`${rw}/review/write`, { added: 'x' }), 'There is nothing waiting to be signed off'), 'a sign-off with nothing to sign was taken')
+})
+await step('Reviewer: a step that fails keeps the notes and can be pressed again; notes over 30,000 characters are refused in words; over the allowance nothing starts', async () => {
+  await M.get(rw)
+  await M.submit(`${rw}/review`, { notes: 'fail the notes KEEPME' })
+  const failed = await waitFor(M, rw, /This step did not finish/)
+  expect(has(failed, 'class="form-error"') && has(failed, 'Nothing was lost: press again.') && field(failed, 'notes') === 'fail the notes KEEPME' && has(failed, `action="${rw}/review"`), 'a failed step lost the notes or offers no way on')
+  await M.submit(`${rw}/review`, { notes: 'These notes are fine now.' })
+  const again = await waitFor(M, rw, /These are my notes/)
+  expect(field(again, 'notes') === 'These notes are fine now.' && !has(again, 'did not finish'), 'pressing again after a failure did not work')
+  await M.submit(`${rw}/review/over`, {})
+  const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
+  const p = main.prepare("SELECT id FROM projects WHERE slug = 'quay-review-three'").get()
+  const count = () => main.prepare('SELECT count(*) AS k FROM jobs WHERE project_id = ?').get(p.id).k
+  const before = count()
+  const long = await M.submit(`${rw}/review`, { notes: 'word '.repeat(6001) })
+  expect(has(long, 'Your notes are over 30,000 characters. Shorten your notes') && count() === before && !has(long, 'These are my notes'), 'notes that are too long were taken')
+  const mo = main.prepare("SELECT id FROM users WHERE handle = 'mo-member'").get().id
+  main.prepare('UPDATE users SET claude_limit = 1 WHERE id = ?').run(mo)
+  await M.get(rw)
+  const no = await M.submit(`${rw}/review`, { notes: 'Notes while over the allowance.' })
+  const after = count()
+  main.prepare('UPDATE users SET claude_limit = 100000000 WHERE id = ?').run(mo)
+  main.close()
+  expect(has(no, 'left this month') && after === before && has(no, `action="${rw}/review"`) && !has(no, 'Step 1 of 3'), 'over the allowance, a step was started')
 })
