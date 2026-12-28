@@ -368,3 +368,25 @@ await step('Reviewer: Settings has Sample reviews: a member adds two, sees them 
   expect((await N.upload(`${rv}/samples`, [{ name: 'theirs.txt', data: Buffer.from('A review by someone else.') }])).status === 404 && (await N.post(`${rv}/samples/remove`, { id: '1' })).status === 404, 'an outsider reached the samples')
   expect(!has(await O.get(`${conv.split('/chat/')[0]}/settings`), 'samples-h'), 'a Researcher project has Sample reviews')
 })
+await step('Reviewer: what a review says is checked against the paper: a quote in the paper, in the notes or in a cited paper passes; a made-up quote, a page the paper does not have and a section it does not have are listed once each', async () => {
+  const { checkReview, formFor, STYLE, NOTES_RULES } = await import('../../lib/reviewer/report.mjs')
+  const { storeFor, closeStore } = await import('../../lib/research/store.mjs')
+  const s = storeFor('reviewcheck1')
+  const d = s.addDocument({ kind: 'pdf', title: 'Quay', filename: 'quay.pdf', pages: 2, status: 'ok' })
+  s.addPage(d, 1, '2.1 The harbour\nShips sail at dawn from the old harbour. See Table 2 and Fig. 3, and (4) above.'); s.addPage(d, 2, 'The tide sets the hours of work on the quay.')
+  const c = s.addDocument({ kind: 'pdf', title: 'Cited', filename: 'cited.pdf', pages: 1, status: 'ok' })
+  s.addPage(c, 1, 'Wages rose in every port of the north that year.')
+  const paper = s.document(d)
+  const text = `You write “The tide sets the hours of work” on page 2. My note said "the ropes are plainly not described here". The cited work says “wages rose in every port of the north”.
+But “words that are on no page at all” is not there, nor is Page 99. Section 9.9 is missing; Section 9.9 again. Section 2.1, Table 2, Figure 3 and Equation 4 are there. A “short quote” is not checked. Pages 1-2 are fine.`
+  const fails = checkReview({ store: s, paper, text, notes: 'um the ropes are plainly not described here I think', cited: [c] })
+  expect(JSON.stringify(fails) === JSON.stringify([{ kind: 'quote', text: 'words that are on no page at all' }, { kind: 'page', text: '99' }, { kind: 'label', text: 'Section 9.9' }]), `failures: ${JSON.stringify(fails)}`)
+  expect(checkReview({ store: s, paper, text: 'The cited work says “wages rose in every port of the north”.' }).length === 1, 'a quote from a cited paper passed without that paper being given')
+  // the form: the default as written; with samples, theirs in place of the default's form and its example
+  expect(STYLE.includes('# Smaller things') && STYLE.includes('Omit needless words') && NOTES_RULES.includes('SUTVA'), 'the default form or the notes rules are not there')
+  expect(formFor(s, 1000).form === 'default' && formFor(s, 1000).text === STYLE, 'no default form')
+  s.addReviewSample({ filename: 'old.txt', text: 'OLDSAMPLE '.repeat(60), words: 60 }); s.addReviewSample({ filename: 'new.txt', text: 'NEWSAMPLE review.', words: 2 })
+  const f = formFor(s, 100)
+  expect(f.form === 'samples' && f.text.includes('NEWSAMPLE') && !f.text.includes('OLDSAMPLE') && f.left.join() === 'old.txt' && f.text.includes('Omit needless words') && !f.text.includes('reading club') && !f.text.includes('# Smaller things'), `samples: ${JSON.stringify({ ...f, text: f.text.length })}`)
+  closeStore('reviewcheck1')
+})
