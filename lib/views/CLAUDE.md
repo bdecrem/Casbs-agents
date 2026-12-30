@@ -22,6 +22,18 @@ Bart, Dec 15, 2026, after his first real project: "the split screen layout is ba
 - The conversation stays at its end ("the chat window keeps scrolling back to the top", Bart, Dec 15): on opening, while an answer is written, after a reload. Scrolling up lets go, scrolling down takes hold again (`held` in site.js), and a page that reloads while the person reads further up comes back where they were. Addresses end in `#end`, an empty element after the last message: never give the list of messages an id that an address names, because the browser then jumps to its top. `shots.mjs` stops when a send does not end at the bottom.
 - Enter sends, Shift+Enter is a new line; what is typed during an answer outlives the reload (sessionStorage). While a job runs the page looks every five seconds and shows its report when it comes.
 
+## The kinds of line in a conversation
+
+Luke, Dec 30, 2026, scrolling back through a project of his own: "when I scroll bakc it is hard to tell what is what"; "16 sources" could be opened and "Proposed 7 sources" could not, "and I don't know what it is anymore"; "Some icons to left of these items indicating what they are would be helpful for reviewing the transcript"; "can the text be the same font and size as the white text to improve readability?" And on a paragraph with quotes from the papers: "This is summarizing the papers themselves, rather than being about the work of getting papers. This would be annotated with a 'Findings' Icon". So (`kind()`, `stepLi()`, `eventHtml()` in `lib/views/researcher.mjs`, used by Reporter's page too; `.kind` in `public/site.css`):
+
+- Each kind of line has a 16 px mark at its left and its words after it: steps taken (`k-steps`), a decided table of sources (`k-sources`), the app's report of a job (`k-report`), a step that failed (`k-failed`, by the line's words, so old ones too), a finding (`k-finding`). One decision that was taken (a search, a coding) has a check or a cross. A person's message and the rest of an answer have none. A new kind of line gets a mark; a line without one is the assistant's own words.
+- All of them are in the answer's own size, in the soft grey. Never go back to smaller type for them.
+- What opens is a `details` whose summary ends in a small angle; a line without it does not open. Bart's one line for a decided table (Dec 21) stays one line; it now shows that it opens.
+- "Proposed N sources." is a link to the table of its turn (`#sources-<id>`), which stands under the answer.
+- A collection that could not start says why (`whyNot` in `lib/research/agent.mjs`): the tool's reason is for the model, the page gets its sense.
+- A job's report is drawn short (`eventParts`): a title over 90 characters cut, the addresses it could not get folded under "N addresses it could not get", and "The job" leading to its page. What is stored and what the assistant is told are not changed.
+- A finding is decided by code, never by the model: a paragraph, list or quotation of an answer that cites a document of the library (`doc:ID`; `ctx.findings` in `lib/research/markdown.mjs`, set only by the conversation).
+
 ## The question and the plan beside the conversation
 
 - Luke, Dec 15, 2026: the two fold (`<details open>`, no state kept), each has "Talk about this", and the plan marks each line the assistant named as a step: done, now, or still to come (round marks since Bart, the same day, found the check boxes confusing: they looked like something to tick).

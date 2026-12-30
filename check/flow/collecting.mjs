@@ -55,6 +55,34 @@ await step('collecting: the agent searches the web and proposes; only approved s
   // outsiders cannot see the job; a refused site stops; a web page comes in as text
   expect((await N.get(`${proj}/jobs/1`)).status === 404, 'outsider sees the job')
 })
+await step('the conversation: each kind of line has its mark, what opens shows it, a failure says why, a report folds its addresses, a finding is marked', async () => {
+  const c = await M.get(conv)
+  const mark = k => `<svg class="kind kind-${k}"`
+  // a step that failed: its own mark, and why
+  expect(/<li class="failed"><svg class="kind kind-k-failed"[^>]*>[\s\S]*?<\/svg>The collection could not start: a source is not approved yet\.<\/li>/.test(c.html), `a failed step has no mark or no reason: ${c.html.match(/[^>]*could not start[^<]*/)?.[0]}`)
+  // "Proposed ..." goes to its table, which is on the page
+  const to = [...c.html.matchAll(/<a href="#sources-(\d+)">Proposed (?:a source|\d+ sources)\.<\/a>/g)].map(m => m[1])
+  expect(to.length > 0 && to.every(id => has(c, `id="sources-${id}"`)), `the proposed line does not go to its table: ${to}`)
+  // a decided table and the folded steps: a details with the kind's mark in its summary
+  expect(new RegExp(`<details class="table-done"><summary>${mark('k-sources')}`).test(c.html), 'a decided table has no mark')
+  expect(!/<summary>(?!<svg class="kind)[^<]*(sources?, |Searched|Looked)/.test(c.html), 'a line that opens has no mark')
+  expect(has(c, mark('k-steps')), 'steps have no mark')
+  // the app's report of a job: its mark, the job, and the addresses it could not get folded
+  const ev = c.html.match(/<div class="msg-event">[\s\S]*?Collection 1 \(Harbour wage records online\) has finished\.[\s\S]*?<\/div>/)?.[0] || ''
+  expect(ev.includes(mark('k-report')) && ev.includes(`href="${proj}/jobs/1"`), `the report has no mark or no link to its job: ${ev.slice(0, 300)}`)
+  expect(/<details class="event-more"><summary>\d+ address(es)? it could not get<\/summary>/.test(ev) && !/<\/svg>[^<]*Could not get/.test(ev), `the addresses are not folded: ${ev.slice(0, 600)}`)
+  // a long title is cut; the words after it stay
+  const { eventParts } = await import('../../lib/work-line.mjs')
+  const long = eventParts(`Collection 4 (${'A very long name of a source; '.repeat(8)}end) has finished. It added 7 PDFs (156 pages) to the library. Could not get 2 addresses: https://a.example/x (refused); https://b.example/y (not found).`)
+  expect(long.n === '4' && long.title.length <= 91 && long.title.endsWith('…') && long.said === 'It added 7 PDFs (156 pages) to the library.' && long.missed === '2 addresses' && long.list.length === 2, `a long report is not shortened: ${JSON.stringify(long)}`)
+  const plain = eventParts('Something the app said.')
+  expect(plain.n === null && plain.said === 'Something the app said.' && !plain.list.length, 'a line that is not a job report is changed')
+  // a finding: a block of the answer that cites a document of the library, and only that
+  const { markdown } = await import('../../lib/research/markdown.mjs')
+  const out = markdown('The papers arrived.\n\nTeens "far higher odds" [p. 3](doc:7#3) in the South.\n\n- one\n- "two" [p. 1](doc:7#1)\n\nSee [the site](https://example.org).', { base: '/p/x', findings: true }).map(String)
+  expect(out.length === 4 && !out[0].includes('finding') && /^<p class="finding"><svg class="kind kind-k-finding"/.test(out[1]) && /^<div class="finding"><svg class="kind kind-k-finding"[^>]*>[\s\S]*?<\/svg><ul>/.test(out[2]) && !out[3].includes('finding'), `findings are not marked by their citations: ${out.join(' | ').slice(0, 500)}`)
+  expect(!markdown('"x" [p. 3](doc:7#3)', { base: '/p/x' }).map(String)[0].includes('finding'), 'a finding is marked outside the conversation')
+})
 export const waitFor = async (b, url, re, tries = 100) => { let r; for (let i = 0; i < tries; i++) { r = await b.get(url); if (re.test(r.html)) break; await new Promise(x => setTimeout(x, 100)) } return r }
 await step('reading on Inkling: one call per document, every quote checked, results as a table and a CSV, no Claude allowance used', async () => {
   const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
