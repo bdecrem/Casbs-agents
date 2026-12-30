@@ -143,6 +143,8 @@ await step('an answer can be read while it is being written, by the sender, on a
   expect(lengths.length >= 3, `the text did not grow while it was written: ${lengths}`)
   expect(mid && /data-live="[^"]+\/live"/.test(mid.html) && has(mid, 'Sentence 1 of a long answer') && !has(mid, 'Sentence 8 of a long answer'), 'a reload mid-answer does not show the text so far')
   expect(other?.answering && other.by === 'Olga Owner', 'another member cannot watch the answer')
+  // the lines drawn while the answer is written get the same marks: the page carries the two for the script to copy
+  expect(/<span class="live-marks" hidden><svg class="kind kind-k-steps"[\s\S]*?<\/svg><svg class="kind kind-k-failed"[\s\S]*?<\/svg><\/span>/.test(mid.html), 'the page of an answer being written has no marks for its steps')
   const after = await M.get(conv)
   expect(has(after, 'Sentence 8 of a long answer') && !/data-live=/.test(after.html), 'the finished answer is not on the page')
   // a second message while one is being written is refused in plain words

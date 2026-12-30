@@ -169,6 +169,7 @@ document.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => { verb.textContent = VERBS[v]; verb.classList.remove('out') }, 260)
     }, 10000)
     let shown = ''
+    const marks = live.querySelectorAll('.live-marks > svg')
     const show = a => {
       const key = JSON.stringify(a.parts)
       if (key === shown) return
@@ -178,7 +179,10 @@ document.addEventListener('DOMContentLoaded', () => {
       for (const p of a.parts) {
         if (p.t === 'step') {
           if (blocks.at(-1)?.tagName !== 'UL') blocks.push(el('ul', 'msg-steps'))
-          blocks.at(-1).append(el('li', '', p.d))
+          // the same mark as the finished answer has (stepLi in lib/views/researcher.mjs); the server says which step failed
+          const li = el('li', p.f ? 'failed' : '', p.d), mark = marks[p.f ? 1 : 0]
+          if (mark) li.prepend(mark.cloneNode(true))
+          blocks.at(-1).append(li)
         } else if (p.t === 'text' && p.d.trim()) {
           const b = el('div', 'answer live')
           b.append(...p.d.split(/\n{2,}/).filter(t => t.trim()).map(t => el('p', '', t)))
