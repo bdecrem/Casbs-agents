@@ -45,9 +45,12 @@ await step('the decision log: the agent logs what a person decided, plan changes
     const x = await O.post(u, { decision: 'changed' })
     expect(x.status === 404 || x.status === 405, `POST ${u} answered ${x.status}`)
   }
+  // (decisions about sources are entries too, so the number is the one before, not a fixed one)
+  const had = db.prepare('SELECT count(*) AS n FROM decisions').get().n
+  expect(had >= 5 && db.prepare("SELECT count(*) AS n FROM decisions WHERE decision NOT LIKE 'Took in %' AND decision NOT LIKE 'Left out %'").get().n === 5, `entries that are not about sources: not 5 of ${had}`)
   for (const sql of ["UPDATE decisions SET decision = 'changed'", 'DELETE FROM decisions'])
     expect((() => { try { db.exec(sql); return false } catch { return true } })(), `the table allowed: ${sql}`)
-  expect(db.prepare('SELECT count(*) AS n FROM decisions').get().n === 5, 'entries changed')
+  expect(db.prepare('SELECT count(*) AS n FROM decisions').get().n === had, 'entries changed')
   db.close()
 })
 await step('the plan beside the conversation: folds; only the lines the agent names as steps get a box; "Now" on its line', async () => {

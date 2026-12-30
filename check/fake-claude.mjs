@@ -100,6 +100,14 @@ export async function startFakeClaude() {
     else if (isDesigner(system2)) out.push(...fakeDesigner(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
     else if (isDirector(system2)) out.push(...fakeDirector(blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')))
     else if (isConcept(system2)) out.push(...fakeConcept(msgs.filter(m => m.role === 'user').flatMap(m => Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).filter(b => b.type === 'text').map(b => b.text).join('\n')))   // a second try carries the first ask
+    else if (system2.startsWith('You read a note for the developers')) {
+      // a note for the developers (lib/notes.mjs): a note that says "unclear" gets two questions, any other none; "fail
+      // the questions" is an answer without the tool; COPY-SEEN when the copy of the conversation came with it
+      const userText = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')
+      const note = (userText.match(/The note:\n~~~~\n([\s\S]*?)\n~~~~/) || [])[1] || ''
+      if (/fail the questions/.test(note)) out.push({ type: 'text', text: 'I have no tool for that.' })
+      else out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, name: 'ask_about_note', input: { questions: /unclear/.test(note) ? ['Which line do you mean?', `Is it about this one case or always?${/## The conversation/.test(userText) ? ' COPY-SEEN' : ''}`] : [] } })
+    }
     else if (system2.startsWith('You read one source') || system2.startsWith('You fix quotes')) {
       const userText = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')
       out.push({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 12)}`, ...fakeReading(system2, userText) })

@@ -62,6 +62,7 @@ something about one part, write it there, in their words and with the date; this
 | Document coding, validation | `lib/coding/CLAUDE.md` |
 | The Reviewer | `lib/reviewer/CLAUDE.md` |
 | The iPhone and Mac apps, what they read (`lib/api.mjs`) | `native/CLAUDE.md` |
+| Developer mode: a site owner's notes for the developers, their copies, the questions | the top of `lib/notes.mjs` |
 
 Where a new thing goes, whatever the part:
 

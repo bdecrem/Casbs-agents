@@ -9,7 +9,7 @@ import { DATA, fake, inkling, BOXES, mailbox, sites, server, serverLog, failed }
 import { site, guard } from './flow/web.mjs'
 
 const PARTS = [
-  'accounts', 'researcher', 'collecting', 'outputs', 'notebook', 'pages',
+  'accounts', 'researcher', 'collecting', 'outputs', 'notebook', 'pages', 'notes',
   'papers', 'keys', 'reviewer', 'reporter', 'reporter-design', 'reporter-steps',
   'reporter-schedule', 'apps', 'coding', 'builder', 'parts', 'fda-import',
   'network', 'spreadsheets', 'fda-refresh',

@@ -840,6 +840,34 @@ body:has(> .desk.fill) { overflow: hidden; }
 .decided summary:hover, .table-done > summary:hover { color: var(--ink); }
 .decided .proposals { border: 0; margin: 12px 0 0; }
 .table-done[open] > summary { margin-bottom: 12px; }
+/* the Sources page: every source of the project in one table (lib/views/researcher.mjs sources) */
+.sources-where { color: var(--soft); margin: -16px 0 12px; }
+.sources-show { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 24px; }
+.sources-show a { color: var(--soft); }
+.sources-show a[aria-current] { color: var(--ink); font-weight: 600; }
+.docs.all-sources td { vertical-align: top; font-size: 15px; overflow-wrap: anywhere; }
+.docs.all-sources td:not(:first-child) { white-space: normal; }
+.all-sources .pick { width: 32px; padding-right: 8px; }
+.docs.all-sources td.decision { color: var(--ink); white-space: nowrap; }
+.all-sources .added a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.all-sources .added a:hover { color: var(--ink); }
+.all-sources td.what { color: var(--ink); min-width: 12em; }
+.all-sources tr.declined td.what, .all-sources tr.declined td.what a { color: var(--soft); }
+.all-sources tr.area th { text-align: left; font-size: 15px; font-weight: 600; color: var(--ink); padding: 28px 0 8px; border-bottom: 1px solid var(--rule); }
+.sources-do { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 16px; }
+.sources-all { font-size: 14px; white-space: nowrap; }
+.all-sources-form { container-type: inline-size; }
+@container (max-width: 700px) {
+  .docs.all-sources, .all-sources tbody, .docs.all-sources tr, .docs.all-sources td { display: block; width: auto; }
+  .all-sources thead { display: none; }
+  .docs.all-sources tr { position: relative; padding: 12px 0 12px 36px; border-top: 1px solid var(--rule); }
+  .docs.all-sources td { border: 0; padding: 0; }
+  .docs.all-sources tr.area { padding: 0; border-top: 0; }
+  .all-sources tr.area th { display: block; }
+  .docs.all-sources .pick { position: absolute; left: 0; top: 12px; }
+  .docs.all-sources td:not(:first-child) { display: block; margin-top: 4px; }
+  .docs.all-sources td:empty { display: none; }
+}
 .table-actions { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--rule); border-top: 0; border-radius: 0 0 12px 12px; }
 .table-actions .button { font-size: 14px; gap: .3em; }
 .thread > .notice { margin-top: 24px; }
@@ -863,7 +891,7 @@ body:has(> .desk.fill) { overflow: hidden; }
   .sources .what { padding-top: 12px; }
   .sources .why { padding-top: 4px; }
   .sources .state { padding-bottom: 12px; }
-  .sources-bar { gap: 12px; }
+  .sources-bar { gap: 12px; flex-wrap: wrap; }
   .pick-all:not([hidden]) + .sources-count { font-size: 0; }
   .pick-all { white-space: nowrap; }
 }
@@ -915,7 +943,7 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .desk.fill .rail { flex: none; }
   .desk.fill > .main { flex: 1; min-height: 0; }
   .desk.fill > .side { position: fixed; inset: 0; z-index: 10; height: auto; border-left: 0; }
-  .desk.fill > .side.info { background: var(--solid); }
+  .desk.fill > .side.info, .desk.fill > .side.archive { background: var(--solid); }
   .convo-top { height: 48px; padding: 0 4px 0 16px; }
   .thread { padding: 24px 16px 32px; }
   .sources-bar { top: -24px; }
@@ -1264,3 +1292,19 @@ html.resizing iframe { pointer-events: none; }
   --bar-solid: #171513;
 }
 [data-theme="night"] .rail .word { color: #fdebdb; }
+
+/* Developer mode (lib/notes.mjs): the pencil beside the question mark, the note in its window, the Notes page */
+.note-form { display: grid; gap: 12px; margin: 0; }
+.note-form textarea { width: 100%; font-size: 16px; }
+.note-form .check { display: flex; gap: 8px; align-items: baseline; font-weight: 400; }
+.note-form .actions { margin: 0; }
+.note-words { margin: 12px 0; padding-left: 16px; }
+.note-words p { margin: 0 0 8px; }
+.note-questions { padding-left: 20px; margin: 8px 0 16px; }
+.note-questions li { margin-bottom: 6px; }
+.note-copy { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; max-width: 100%; }
+.note-state { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.dev-notes td { vertical-align: top; overflow-wrap: anywhere; }
+.dev-notes tr.done td, .dev-notes tr.aside td { color: var(--soft); }
+.note-doc h2 { font-size: 17px; margin: 16px 0 4px; }
+.dev-notes { margin-top: 16px; }

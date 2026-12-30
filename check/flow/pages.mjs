@@ -192,7 +192,7 @@ await step('the sidebar: every project listed, no switcher; the open one with it
   const rail = r.html.match(/<aside class="rail[\s\S]*?<\/aside>/)[0]
   expect(!rail.includes('class="menu switch"') && rail.includes(`<a class="p open" href="${proj}"`), 'a switcher, or the open project is not marked')
   const parts = [...rail.match(/<div class="archives"[\s\S]*?<\/div>/)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1])
-  expect(parts.join() === ['?open=info', '/library', '/outputs', '/decisions', '/settings'].map(x => proj + x).join() && rail.includes(`<a class="a" href="${proj}?open=info" data-panel data-overview aria-controls="overview">Overview</a>`) && rail.includes(`data-pane="${proj}/library?pane=1" aria-current="page" href="${proj}/library">Library</a>`), `not this project's archives: ${parts}`)
+  expect(parts.join() === ['?open=info', '/library', '/sources', '/outputs', '/decisions', '/settings'].map(x => proj + x).join() && rail.includes(`<a class="a" href="${proj}?open=info" data-panel data-overview aria-controls="overview">Overview</a>`) && rail.includes(`data-pane="${proj}/library?pane=1" aria-current="page" href="${proj}/library">Library</a>`), `not this project's archives: ${parts}`)
   // an archive page asked for as the pane is only the pane
   const pane = await O.get(`${proj}/outputs?pane=1`)
   expect(pane.status === 200 && /<div class="desk"><aside class="side archive"/.test(pane.html) && !pane.html.includes('class="rail') && has(pane, `href="${proj}/outputs">Open as a page</a>`), 'the pane of an archive page')

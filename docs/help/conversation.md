@@ -12,6 +12,8 @@ This is where you work with the assistant. Say what you want to find out, and it
 
 **The marks at the left.** The grey lines are about the work, and each kind has its mark: three short lines for steps the assistant took, a table for sources you decided on, a sheet for the app's own report when a job ends, a triangle for a step that did not work, with the reason. A quotation mark stands beside a part of the answer that cites a document in your library: a finding from the sources, not a note about the work. A line with a small angle after it opens when you click it.
 
+**All the sources.** Sources in the sidebar lists every source proposed in the project, with what was decided. You can change a decision there.
+
 **Checking a quote.** Click a quote or a page number to open that page beside the conversation, with the words marked.
 
 **Overview** (in the sidebar, above Library) shows the question, the plan and where it stands, the jobs that are running, and the other conversations. "Talk about this" next to the question or the plan starts a message about it.
