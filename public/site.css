@@ -1308,3 +1308,5 @@ html.resizing iframe { pointer-events: none; }
 .dev-notes tr.done td, .dev-notes tr.aside td { color: var(--soft); }
 .note-doc h2 { font-size: 17px; margin: 16px 0 4px; }
 .dev-notes { margin-top: 16px; }
+/* five tabs in Site admin on the narrowest phones: 320 less 32 of margin is 288 */
+@media (max-width: 360px) { .tabs { gap: 8px; justify-content: space-between; } }

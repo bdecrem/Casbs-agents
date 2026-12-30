@@ -647,7 +647,7 @@ document.addEventListener('click', async e => {
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return
   e.preventDefault()
   const old = document.querySelector('dialog.help-pop')
-  if (old) { const same = old.dataset.from === a.href; old.remove(); if (same) return }
+  if (old) { const same = old.dataset.from === a.href; keepNote(old); old.remove(); if (same) return }
   if (helpComing) return          // a second click while the first is still fetching: one window
   helpComing = true
   try {
@@ -667,13 +667,13 @@ document.addEventListener('click', async e => {
     const head = document.createElement('div'), h = document.createElement('h2')
     head.className = 'help-pop-top'; h.textContent = title.textContent; head.append(h, close)
     pop.append(head, document.importNode(text, true))
-    const shut = () => { pop.remove(); a.focus() }
+    const shut = () => { keepNote(pop); pop.remove(); a.focus() }
     close.addEventListener('click', shut)
     // Escape shuts it, except over something typed and not saved (a note for the developers)
     pop.addEventListener('keydown', k => { if (k.key === 'Escape' && !(k.target.matches && k.target.matches('textarea') && k.target.value.trim())) shut() })
     // a note for the developers (developer mode, lib/notes.mjs) is written and answered in this window: its forms and
     // its "Look again" are sent from here and the answer's .note-doc takes the place of the one shown, so the page
-    // the note is about stays as it is. When that cannot be done the form goes on as a page of its own.
+    // the note is about stays as it is.
     const swap = async (url, init) => {
       const r = await fetch(url, { credentials: 'same-origin', ...init })
       const next = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('.note-doc')
@@ -689,7 +689,16 @@ document.addEventListener('click', async e => {
       const button = form.querySelector('button[type="submit"]')
       if (button) button.disabled = true
       try { await swap(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) }) }
-      catch { location.href = '/owners/notes' }      // the server may have taken it: show where things stand, never send it again
+      catch {
+        // never sent again by itself: the server may have taken it. The words stay, and the person looks and decides.
+        const said = document.createElement('p'), list = document.createElement('a')
+        said.className = 'form-error'; said.setAttribute('role', 'alert')
+        list.href = '/owners/notes'; list.target = '_blank'; list.rel = 'noopener'; list.textContent = 'Notes page'
+        said.append('No answer came back. Your words are still here. See on the ', list, ' whether they were saved before you send them again.')
+        for (const e of form.parentNode.querySelectorAll('.form-error')) e.remove()
+        form.before(said)
+        if (button) button.disabled = false
+      }
     })
     pop.addEventListener('click', async c => {
       const again = c.target.closest && c.target.closest('a[data-note-again]')
@@ -700,10 +709,18 @@ document.addEventListener('click', async e => {
     document.body.append(pop)
     pop.show()
     const write = pop.querySelector('.note-doc textarea')
+    if (write && notesKept.has(a.href)) write.value = notesKept.get(a.href)
     if (write) write.focus(); else close.focus()
   } catch { location.href = a.href } finally { helpComing = false }
 })
 let helpComing = false
+// A note that is closed before it is saved keeps its words, and the next press on the same pencil shows them again,
+// for as long as the page is open.
+const notesKept = new Map()
+function keepNote(pop) {
+  const words = pop.querySelector('.note-form textarea[name="words"]')?.value
+  if (words && words.trim()) notesKept.set(pop.dataset.from, words); else notesKept.delete(pop.dataset.from)
+}
 
 // Forms and the pane (Luke, Dec 27: on Save "the settings page took over the whole window. It should stay in the side
 // panel", and "any clicking or doing should not make panes disappear unless they are explicitly closed"):

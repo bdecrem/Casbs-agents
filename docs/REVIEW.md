@@ -33,7 +33,7 @@ The word in the user agent matters: inside the iPhone and Mac apps the page asks
 After every press:
 
 - Is the answer on the screen, without scrolling?
-- Is what was typed still there, also after a refusal?
+- Is what was typed still there, also after a refusal, after closing the window it was typed in and opening it again, and when the connection drops while it is sent? (In Playwright: `page.route(address, r => r.abort())`)
 - Did the pane stay open, and the page beside it stay as it was?
 - Does a page with a table fit the pane? The pane is about 600 px wide on a wide screen, so a rule that asks for the screen's width (`@media`) does not see that it is narrow; `@container` does. On a phone the pane lies over the conversation: nothing may show through it.
 - Were there script errors? (Playwright's `pageerror`)
