@@ -35,6 +35,7 @@ After every press:
 - Is the answer on the screen, without scrolling?
 - Is what was typed still there, also after a refusal?
 - Did the pane stay open, and the page beside it stay as it was?
+- Does a page with a table fit the pane? The pane is about 600 px wide on a wide screen, so a rule that asks for the screen's width (`@media`) does not see that it is narrow; `@container` does. On a phone the pane lies over the conversation: nothing may show through it.
 - Were there script errors? (Playwright's `pageerror`)
 
 Do the refusals as well as the normal path, and do each thing from the pane and from the page on its own.
