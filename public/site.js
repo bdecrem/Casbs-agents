@@ -724,7 +724,7 @@ document.addEventListener('submit', async e => {
     scripted(body)
     around(doc)
     body.closest('.side').scrollTop = 0; body.scrollTop = 0
-    const wrong = body.querySelector('.notice') ? null : body.querySelector('.form-error, .has-error')
+    const wrong = body.querySelector('.notice') ? body.querySelector('.notice.said') : body.querySelector('.form-error, .has-error')
     if (wrong) wrong.scrollIntoView({ block: 'center' })
   } catch { location.reload() }      // the server may have taken it and only the answer failed: show where things stand, never send it again
 })

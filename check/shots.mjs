@@ -279,6 +279,16 @@ for (const width of process.argv[3] ? [Number(process.argv[3])] : [1440, 390]) {
   await a.evaluate(() => { const t = document.getElementById('thread'); t.scrollTop = t.scrollHeight })
   await shot(a, `46-chat-collected${w}`)
   await shot(a, `47-library-collected${w}`, `${base}/library`)
+  // the Sources page, as a page and in the pane beside the conversation (Claudia, Dec 30: the set had no picture of it)
+  await shot(a, `47a-sources${w}`, `${base}/sources`)
+  if (width > 900) {
+    await a.goto(ORIGIN + proj)
+    await a.click('.rail .archives a:has-text("Sources")')
+    await a.waitForSelector('.desk > .side.archive')
+    await shot(a, `47b-sources-in-pane${w}`)
+    await a.click('.side.archive a[data-close-pane]')
+    await a.waitForFunction(() => !document.querySelector('.desk > .side.archive'))
+  }
   await a.goto(ORIGIN + proj)
   await say('Please read all the documents.')
   await new Promise(r => setTimeout(r, 3000))

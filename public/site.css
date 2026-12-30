@@ -856,11 +856,15 @@ body:has(> .desk.fill) { overflow: hidden; }
 .all-sources tr.area th { text-align: left; font-size: 15px; font-weight: 600; color: var(--ink); padding: 28px 0 8px; border-bottom: 1px solid var(--rule); }
 .sources-do { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 16px; }
 .sources-all { font-size: 14px; white-space: nowrap; }
-@media (max-width: 760px) {
-  .all-sources tr { position: relative; padding-left: 36px; }
-  .all-sources tr.area { padding-left: 0; }
+.all-sources-form { container-type: inline-size; }
+@container (max-width: 700px) {
+  .docs.all-sources, .all-sources tbody, .docs.all-sources tr, .docs.all-sources td { display: block; width: auto; }
+  .all-sources thead { display: none; }
+  .docs.all-sources tr { position: relative; padding: 12px 0 12px 36px; border-top: 1px solid var(--rule); }
+  .docs.all-sources td { border: 0; padding: 0; }
+  .docs.all-sources tr.area { padding: 0; border-top: 0; }
   .all-sources tr.area th { display: block; }
-  .all-sources .pick { position: absolute; left: 0; top: 12px; width: auto; }
+  .docs.all-sources .pick { position: absolute; left: 0; top: 12px; }
   .docs.all-sources td:not(:first-child) { display: block; margin-top: 4px; }
   .docs.all-sources td:empty { display: none; }
 }
@@ -887,7 +891,7 @@ body:has(> .desk.fill) { overflow: hidden; }
   .sources .what { padding-top: 12px; }
   .sources .why { padding-top: 4px; }
   .sources .state { padding-bottom: 12px; }
-  .sources-bar { gap: 12px; }
+  .sources-bar { gap: 12px; flex-wrap: wrap; }
   .pick-all:not([hidden]) + .sources-count { font-size: 0; }
   .pick-all { white-space: nowrap; }
 }
@@ -939,7 +943,7 @@ input[type="file"]::file-selector-button { font: inherit; font-size: 14px; color
   .desk.fill .rail { flex: none; }
   .desk.fill > .main { flex: 1; min-height: 0; }
   .desk.fill > .side { position: fixed; inset: 0; z-index: 10; height: auto; border-left: 0; }
-  .desk.fill > .side.info { background: var(--solid); }
+  .desk.fill > .side.info, .desk.fill > .side.archive { background: var(--solid); }
   .convo-top { height: 48px; padding: 0 4px 0 16px; }
   .thread { padding: 24px 16px 32px; }
   .sources-bar { top: -24px; }
