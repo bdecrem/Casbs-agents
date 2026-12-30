@@ -840,6 +840,30 @@ body:has(> .desk.fill) { overflow: hidden; }
 .decided summary:hover, .table-done > summary:hover { color: var(--ink); }
 .decided .proposals { border: 0; margin: 12px 0 0; }
 .table-done[open] > summary { margin-bottom: 12px; }
+/* the Sources page: every source of the project in one table (lib/views/researcher.mjs sources) */
+.sources-where { color: var(--soft); margin: -16px 0 12px; }
+.sources-show { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 24px; }
+.sources-show a { color: var(--soft); }
+.sources-show a[aria-current] { color: var(--ink); font-weight: 600; }
+.docs.all-sources td { vertical-align: top; font-size: 15px; overflow-wrap: anywhere; }
+.docs.all-sources td:not(:first-child) { white-space: normal; }
+.all-sources .pick { width: 32px; padding-right: 8px; }
+.docs.all-sources td.decision { color: var(--ink); white-space: nowrap; }
+.all-sources .added a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.all-sources .added a:hover { color: var(--ink); }
+.all-sources td.what { color: var(--ink); min-width: 12em; }
+.all-sources tr.declined td.what, .all-sources tr.declined td.what a { color: var(--soft); }
+.all-sources tr.area th { text-align: left; font-size: 15px; font-weight: 600; color: var(--ink); padding: 28px 0 8px; border-bottom: 1px solid var(--rule); }
+.sources-do { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 16px; }
+.sources-all { font-size: 14px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .all-sources tr { position: relative; padding-left: 36px; }
+  .all-sources tr.area { padding-left: 0; }
+  .all-sources tr.area th { display: block; }
+  .all-sources .pick { position: absolute; left: 0; top: 12px; width: auto; }
+  .docs.all-sources td:not(:first-child) { display: block; margin-top: 4px; }
+  .docs.all-sources td:empty { display: none; }
+}
 .table-actions { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--rule); border-top: 0; border-radius: 0 0 12px 12px; }
 .table-actions .button { font-size: 14px; gap: .3em; }
 .thread > .notice { margin-top: 24px; }

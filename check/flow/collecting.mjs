@@ -88,6 +88,48 @@ await step('the conversation: each kind of line has its mark, what opens shows i
   expect(out.length === 4 && !out[0].includes('finding') && /^<p class="finding"><svg class="kind kind-k-finding"/.test(out[1]) && /^<div class="finding"><svg class="kind kind-k-finding"[^>]*>[\s\S]*?<\/svg><ul>/.test(out[2]) && !out[3].includes('finding'), `findings are not marked by their citations: ${out.join(' | ').slice(0, 500)}`)
   expect(!markdown('"x" [p. 3](doc:7#3)', { base: '/p/x' }).map(String)[0].includes('finding'), 'a finding is marked outside the conversation')
 })
+await step('Sources page: every source of the project in one list; a member takes in, leaves out and changes a decision, each press one Lab Notebook entry; an outsider cannot; what added a source is shown', async () => {
+  const page = await M.get(`${proj}/sources`)
+  expect(page.status === 200 && has(page, 'Quay wage books, 1891-1908') && has(page, 'Harbour wage records online') && has(page, 'In the library'), `the list is not whole: ${page.status}`)
+  expect(/\d+ sources: 1 to decide, 2 in, 0 out\./.test(page.html), `the count is wrong: ${page.html.match(/<p class="sources-where">[^<]*/)?.[0]}`)
+  expect((await N.get(`${proj}/sources`)).status === 404, 'an outsider sees the sources')
+  const rows = st => [...page.html.matchAll(new RegExp(`<tr id="src-(\\d+)" class="${st}">`, 'g'))].map(m => m[1])
+  const open = rows('proposed')[0], quay = [...page.html.matchAll(/<tr id="src-(\d+)" class="approved">[\s\S]*?<\/tr>/g)].find(m => m[0].includes('Quay wage books'))?.[1]
+  expect(open && quay, `no row to decide or no row that is in: ${open} ${quay}`)
+  expect((await N.post(`${proj}/sources`, { act: 'out', [`s${quay}`]: '1' })).status === 404, 'an outsider decided')
+  // a row proposed before the Added words existed says when and where it was proposed
+  expect(new RegExp(`Proposed<span class="sub"><a href="${conv}#source-${open}">`).test(page.html), 'an older source does not say where it was proposed')
+  const entries = async () => ((await M.get(`${proj}/decisions`)).html.match(/<li class="decision"/g) || []).length
+  const before = await entries()
+  const none = await M.submit(`${proj}/sources`, { act: 'in' })
+  expect(has(none, 'Tick the sources first.') && await entries() === before, 'a press with nothing ticked is not answered, or is logged')
+  // take in the one that waited; leave out one that was in
+  const took = await M.submit(`${proj}/sources`, { act: 'in', [`s${open}`]: '1' })
+  expect(has(took, '1 source taken in.') && new RegExp(`<tr id="src-${open}" class="approved">`).test(took.html) && /0 to decide, 3 in, 0 out/.test(took.html), 'not taken in')
+  const left = await M.submit(`${proj}/sources`, { act: 'out', [`s${quay}`]: '1' })
+  expect(has(left, '1 source left out.') && new RegExp(`<tr id="src-${quay}" class="declined">`).test(left.html), 'a source that was in is not left out')
+  const again = await M.submit(`${proj}/sources`, { act: 'out', [`s${quay}`]: '1' })
+  expect(has(again, 'Nothing changed'), 'a press that changes nothing is not said')
+  const nb = await M.get(`${proj}/decisions`)
+  expect(await entries() === before + 2 && /Took in 1 source: “[^”]+”\./.test(nb.html) && has(nb, 'Left out 1 source that was in: “Quay wage books, 1891-1908”.') && has(nb, `<a href="${proj}/sources">Sources</a>`), `the Lab Notebook does not have one entry a press: ${await entries() - before}`)
+  // the conversation's table agrees, and the assistant is told at its next turn
+  const c = await M.get(conv)
+  expect(new RegExp(`<tr id="source-${quay}" class="declined">`).test(c.html) && has(c, `href="${proj}/sources"`), 'the conversation does not show the changed decision, or has no way to the list')
+  await M.get(conv)
+  const r = await M.submit(`${conv}/send`, { text: 'do propose_sources {"added_for":"To fill out wages by trade","sources":[{"title":"Trade wage tables","area":"Wages","why":"Pay by trade.","location":"The port archive"},{"title":"Guild pay rolls","area":"Wages","why":"Pay by guild.","location":"The guild hall"}]}' })
+  await quiet(M, conv)
+  const told = JSON.stringify(lastCall().messages)
+  expect(/left out the source \\"Quay wage books, 1891-1908\\" \(id \d+\) on the Sources page/.test(told), 'the assistant was not told of the change')
+  // what the assistant says the set is for stands beside each of its sources; approving in the conversation is logged too
+  const id = [...r.html.matchAll(/type="checkbox" name="s(\d+)"/g)].map(m => m[1]).at(-2)     // the second one stays to decide, for the steps after this
+  const p2 = await M.get(`${proj}/sources?show=to-decide`)
+  expect(has(p2, 'Trade wage tables') && has(p2, 'To fill out wages by trade<span class="sub">') && !has(p2, 'Quay wage books'), 'the words for what added a source are not shown, or the list is not narrowed')
+  await M.get(conv)
+  await M.submit(`${conv}/sources`, { table: id, [`s${id}`]: '1' })
+  await quiet(M, conv)
+  expect(has(await M.get(`${proj}/decisions`), 'Took in 1 source: “Trade wage tables”.'), 'approving in the conversation is not in the Lab Notebook')
+  expect(has(await M.get(`${proj}/sources?show=out`), 'Quay wage books') && (await M.get(`${proj}/help/sources`)).status !== 500, 'the list of what is out is wrong')
+})
 export const waitFor = async (b, url, re, tries = 100) => { let r; for (let i = 0; i < tries; i++) { r = await b.get(url); if (re.test(r.html)) break; await new Promise(x => setTimeout(x, 100)) } return r }
 await step('reading on Inkling: one call per document, every quote checked, results as a table and a CSV, no Claude allowance used', async () => {
   const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))

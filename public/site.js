@@ -82,7 +82,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const named = location.hash.length > 1 && location.hash !== '#end' && document.getElementById(location.hash.slice(1))
     const start = () => {
       if (kept !== null) { held = false; thread.scrollTop = Number(kept) }
-      else if (named && thread.contains(named)) { held = false; named.scrollIntoView({ block: 'start' }) }
+      else if (named && thread.contains(named)) {     // a place inside something folded (a decided table, from the Sources page): open it first
+        for (let d = named.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) d.open = true
+        held = false; named.scrollIntoView({ block: 'start' })
+      }
       else end()
       last = thread.scrollTop
     }
@@ -588,8 +591,8 @@ addEventListener('resize', () => { keptWidths(); placeGrip() })
 //   next page comes (Bart, Dec 17: "a subtle motion effect when the user clicks on a different project"). The sets of
 //   pages are the server's archivesOf(), by kind (data-kind on the project's link).
 const ARCHIVES = {
-  research: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
-  builder: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/files', 'Files'], ['/runs', 'Runs'], ['/versions', 'Versions'], ['/downloads', 'Downloads'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
+  research: [['?open=info', 'Overview'], ['/library', 'Library'], ['/sources', 'Sources'], ['/outputs', 'Outputs'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
+  builder: [['?open=info', 'Overview'], ['/library', 'Library'], ['/sources', 'Sources'], ['/outputs', 'Outputs'], ['/files', 'Files'], ['/runs', 'Runs'], ['/versions', 'Versions'], ['/downloads', 'Downloads'], ['/decisions', 'Lab Notebook'], ['/settings', 'Settings']],
   reviewer: [['/library', 'Library'], ['/settings', 'Settings']],
   reporter: [['/editions', 'Editions'], ['/stories', 'Stories'], ['/brief', 'Brief'], ['/settings', 'Settings']],
   part: [['?open=info', 'Overview'], ['/library', 'Library'], ['/outputs', 'Outputs'], ['/settings', 'Settings']],
