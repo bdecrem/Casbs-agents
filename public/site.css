@@ -1298,7 +1298,7 @@ html.resizing iframe { pointer-events: none; }
 .note-form textarea { width: 100%; font-size: 16px; }
 .note-form .check { display: flex; gap: 8px; align-items: baseline; font-weight: 400; }
 .note-form .actions { margin: 0; }
-.note-words { margin: 12px 0; padding-left: 16px; border-left: 2px solid var(--rule); }
+.note-words { margin: 12px 0; padding-left: 16px; }
 .note-words p { margin: 0 0 8px; }
 .note-questions { padding-left: 20px; margin: 8px 0 16px; }
 .note-questions li { margin-bottom: 6px; }

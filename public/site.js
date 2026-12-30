@@ -669,7 +669,8 @@ document.addEventListener('click', async e => {
     pop.append(head, document.importNode(text, true))
     const shut = () => { pop.remove(); a.focus() }
     close.addEventListener('click', shut)
-    pop.addEventListener('keydown', k => { if (k.key === 'Escape') shut() })
+    // Escape shuts it, except over something typed and not saved (a note for the developers)
+    pop.addEventListener('keydown', k => { if (k.key === 'Escape' && !(k.target.matches && k.target.matches('textarea') && k.target.value.trim())) shut() })
     // a note for the developers (developer mode, lib/notes.mjs) is written and answered in this window: its forms and
     // its "Look again" are sent from here and the answer's .note-doc takes the place of the one shown, so the page
     // the note is about stays as it is. When that cannot be done the form goes on as a page of its own.
@@ -688,7 +689,7 @@ document.addEventListener('click', async e => {
       const button = form.querySelector('button[type="submit"]')
       if (button) button.disabled = true
       try { await swap(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) }) }
-      catch { form.submit() }
+      catch { location.href = '/owners/notes' }      // the server may have taken it: show where things stand, never send it again
     })
     pop.addEventListener('click', async c => {
       const again = c.target.closest && c.target.closest('a[data-note-again]')
