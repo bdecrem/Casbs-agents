@@ -169,6 +169,7 @@ document.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => { verb.textContent = VERBS[v]; verb.classList.remove('out') }, 260)
     }, 10000)
     let shown = ''
+    const marks = live.querySelectorAll('.live-marks > svg')
     const show = a => {
       const key = JSON.stringify(a.parts)
       if (key === shown) return
@@ -178,7 +179,10 @@ document.addEventListener('DOMContentLoaded', () => {
       for (const p of a.parts) {
         if (p.t === 'step') {
           if (blocks.at(-1)?.tagName !== 'UL') blocks.push(el('ul', 'msg-steps'))
-          blocks.at(-1).append(el('li', '', p.d))
+          // the same mark as the finished answer has (stepLi in lib/views/researcher.mjs); the server says which step failed
+          const li = el('li', p.f ? 'failed' : '', p.d), mark = marks[p.f ? 1 : 0]
+          if (mark) li.prepend(mark.cloneNode(true))
+          blocks.at(-1).append(li)
         } else if (p.t === 'text' && p.d.trim()) {
           const b = el('div', 'answer live')
           b.append(...p.d.split(/\n{2,}/).filter(t => t.trim()).map(t => el('p', '', t)))
@@ -762,4 +766,12 @@ document.addEventListener('click', async e => {
   const words = b.dataset.words || (b.dataset.words = b.textContent)
   try { await navigator.clipboard.writeText(from.value ?? from.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Copying is not allowed here: use Download' }
   setTimeout(() => { b.textContent = words }, 2500)
+})
+
+// A link to a place on the page that sits inside something folded ("Proposed 7 sources." to its table once it is decided)
+// opens what it is folded in first, so the jump lands on something to see.
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href^="#"]')
+  const t = a && a.getAttribute('href').length > 1 ? document.getElementById(a.getAttribute('href').slice(1)) : null
+  for (let d = t?.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) d.open = true
 })

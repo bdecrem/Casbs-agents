@@ -47,7 +47,7 @@ await step('Reporter steps: the schedule is approved in the browser\'s time zone
   expect(has(noZone, 'could not tell your time zone'), 'approved without a time zone')
   await O.get(fconv)
   const ok = await O.submit(`${fproj}/schedules/${sid}/approve`, { tz: 'America/Los_Angeles' })
-  expect(has(ok, '<summary>Every day at 7:00 AM Pacific Time. Approved.</summary>') && !JSON.parse((await O.get(`${fconv}/live`)).html).answering, 'approving does not shrink the schedule to its line, or it went on while the searches still wait')
+  expect(/<summary>(<svg class="kind[^>]*>[\s\S]*?<\/svg>)?Every day at 7:00 AM Pacific Time\. Approved\.<\/summary>/.test(ok.html) && !JSON.parse((await O.get(`${fconv}/live`)).html).answering, 'approving does not shrink the schedule to its line, or it went on while the searches still wait')
   expect(sched()?.tz === 'America/Los_Angeles' && sched().status === 'active', 'the schedule is not kept')
   // every open search ticked in the tables and approved, each press telling the agent to go on
   const ticks = h => Object.fromEntries([...h.matchAll(/type="checkbox" name="(s\d+)" value="1" aria-label/g)].map(m => [m[1], '1']))

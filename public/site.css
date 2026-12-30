@@ -739,6 +739,32 @@ body:has(> .desk.fill) { overflow: hidden; }
 .msg-steps .said { color: var(--ink); }
 .live-flow > * + * { margin-top: 14px; }
 .work .msg-steps { margin: 8px 0 0 16px; font-size: 14px; overflow-wrap: anywhere; }
+/* The kinds of line in a conversation (lib/views/researcher.mjs; Luke, Dec 30, 2026): each has its mark at the left and its
+   words after it, all in the answer's own size; the soft grey and the mark say it is about the work. What opens shows a
+   small angle after its words, and a line without one does not open. */
+.kind { position: absolute; left: 0; top: .28em; top: calc((1lh - 16px) / 2); fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; color: var(--soft); }
+.msg-steps li, .work > summary, .table-done > summary, .decided > details > summary, .msg-event, .answer .finding { position: relative; padding-left: 26px; }
+.msg-steps, .msgs > .msg-steps, .work, .work .msg-steps, .msg-event, .decided summary, .table-done > summary { font-size: inherit; }
+.msg-steps li.said { padding-left: 0; }
+.work .msg-steps { margin-left: 26px; }
+.work .msg-steps li:not(.failed) { padding-left: 0; }
+.work .msg-steps li:not(.failed) > .kind { display: none; }
+.kind-k-failed { color: var(--error); }
+.answer .finding > .kind { color: var(--ink); }
+.answer blockquote.finding { padding-left: 42px; }
+.answer blockquote.finding > .kind { left: 16px; }
+.answer div.finding { margin: 0 0 16px; }
+.answer div.finding > ul, .answer div.finding > ol { margin-bottom: 0; }
+.msg-event { overflow-wrap: anywhere; }
+.msg-event > p { margin: 0; }
+.event-more { margin-top: 6px; }
+.event-more > ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.event-more > ul li + li { margin-top: 4px; }
+.work > summary, .table-done > summary, .decided > details > summary, .event-more > summary { list-style: none; cursor: pointer; width: max-content; max-width: 100%; }
+.work > summary::-webkit-details-marker, .event-more > summary::-webkit-details-marker { display: none; }
+.event-more > summary:hover { color: var(--ink); }
+.work > summary::after, .table-done > summary::after, .decided > details > summary::after, .event-more > summary::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 2px 9px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); }
+.work[open] > summary::after, .table-done[open] > summary::after, .decided > details[open] > summary::after, .event-more[open] > summary::after { transform: rotate(45deg); margin-bottom: 4px; }
 /* words in a table stay whole; only a word longer than its column breaks */
 .answer th, .answer td { overflow-wrap: break-word; min-width: 5em; }
 
@@ -807,7 +833,7 @@ body:has(> .desk.fill) { overflow: hidden; }
 .sources tr.declined { opacity: .55; }
 .tick { color: var(--accent); stroke-width: 2 !important; display: block; }
 /* what waits for a yes is a card; decided, one quiet line that opens */
-.msgs > .proposals { border: 0; margin-top: 0; display: grid; gap: 16px; }
+.msgs > .proposals { border: 0; margin-top: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .msgs .proposal { border: 1px solid var(--rule); border-radius: 12px; padding: 16px; }
 .decided summary, .table-done > summary { cursor: pointer; list-style: none; font-size: 15px; color: var(--soft); }
 .decided summary::-webkit-details-marker, .table-done > summary::-webkit-details-marker { display: none; }

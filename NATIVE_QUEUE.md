@@ -6,4 +6,4 @@ deletes the lines it finished.
 
 ## Waiting
 
-Nothing.
+- 2026-12-30, M: the conversation's kinds of line each get a mark at the left (steps, a decided table, a job's report, a failed step, a finding), one type size, and a job's report drawn short with what it could not get folded (`lib/views/CLAUDE.md`, "The kinds of line in a conversation"). The apps' data is unchanged.
