@@ -30,6 +30,7 @@ import { runReading } from './lib/research/read.mjs'
 import { runMaking } from './lib/research/make.mjs'
 import { HttpError, sendText, redirect, readCookies, readForm, readMultipart, readRaw, sameOrigin, clientIp, sendStatic, SECURITY_HEADERS, SESSION_COOKIE, FORM_COOKIE, sessionCookie, clearSessionCookie, formCookie } from './lib/http.mjs'
 import { lookFor, withRequest, isApp } from './lib/look.mjs'
+import * as notesRoutes from './lib/notes-routes.mjs'
 import { register as registerApi } from './lib/api.mjs'
 import { Moved, log, STATUS_OK, sendJson, finish, page, view, done } from './lib/pages.mjs'
 import { projectOf, conversationOf, B } from './lib/access.mjs'
@@ -58,6 +59,7 @@ const route = (method, pattern, handler, { signedIn = false, upload = false, raw
 accountRoutes.register({ route })
 projectRoutes.registerNew({ route })
 ownerRoutes.register({ route })
+notesRoutes.register({ route })                  // developer mode: a site owner's notes for the developers
 builderRoutes.registerDownload({ route })
 // "What is this?": the help for one kind of page; ?from= is the page it was opened from (a path on this site only)
 route('GET', '/help/:key', ctx => {
@@ -113,6 +115,7 @@ async function handle(req, res, here) {
       ctx.session = found.session
       ctx.user = found.user
       ctx.user.is_owner = projects.isOwner(found.user)
+      here.dev = ctx.user.is_owner && !!ctx.user.dev_mode      // developer mode: pages get the link that takes a note (lib/notes.mjs)
       if (found.renewed) ctx.setCookies.push(sessionCookie(cookies[SESSION_COOKIE]))
     } else if (cookies[SESSION_COOKIE]) ctx.setCookies.push(clearSessionCookie())
     // the form token: the session's, or for a signed-out visitor one kept in its own cookie (double submit)

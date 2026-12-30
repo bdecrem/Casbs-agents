@@ -1292,3 +1292,19 @@ html.resizing iframe { pointer-events: none; }
   --bar-solid: #171513;
 }
 [data-theme="night"] .rail .word { color: #fdebdb; }
+
+/* Developer mode (lib/notes.mjs): the pencil beside the question mark, the note in its window, the Notes page */
+.note-form { display: grid; gap: 12px; margin: 0; }
+.note-form textarea { width: 100%; font-size: 16px; }
+.note-form .check { display: flex; gap: 8px; align-items: baseline; font-weight: 400; }
+.note-form .actions { margin: 0; }
+.note-words { margin: 12px 0; padding-left: 16px; border-left: 2px solid var(--rule); }
+.note-words p { margin: 0 0 8px; }
+.note-questions { padding-left: 20px; margin: 8px 0 16px; }
+.note-questions li { margin-bottom: 6px; }
+.note-copy { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; max-width: 100%; }
+.note-state { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.dev-notes td { vertical-align: top; overflow-wrap: anywhere; }
+.dev-notes tr.done td, .dev-notes tr.aside td { color: var(--soft); }
+.note-doc h2 { font-size: 17px; margin: 16px 0 4px; }
+.dev-notes { margin-top: 16px; }

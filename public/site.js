@@ -643,7 +643,7 @@ addEventListener('message', async e => {
 // corner of the page, which stays in view and in use behind it. Close, Escape or the question mark again shuts it.
 // In the conversation it opens in the pane (data-pane), and without the script the link opens the help's own page.
 document.addEventListener('click', async e => {
-  const a = e.target.closest && e.target.closest('a.help-link:not([data-pane])')
+  const a = e.target.closest && e.target.closest('a.help-link:not([data-pane]), a.note-link')
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return
   e.preventDefault()
   const old = document.querySelector('dialog.help-pop')
@@ -654,12 +654,12 @@ document.addEventListener('click', async e => {
     const res = await fetch(a.href, { credentials: 'same-origin' })
     if (!res.ok) throw new Error(String(res.status))
     const doc = new DOMParser().parseFromString(await res.text(), 'text/html')
-    const text = doc.querySelector('article.help-doc'), title = doc.querySelector('h1.page-title')
+    const text = doc.querySelector('article.help-doc, .note-doc'), title = doc.querySelector('h1.page-title')
     if (!text || !title) throw new Error('no help')
     const pop = document.createElement('dialog')
     pop.className = 'help-pop'
     pop.dataset.from = a.href
-    pop.setAttribute('aria-label', 'What is this?')
+    pop.setAttribute('aria-label', a.classList.contains('note-link') ? 'Note for the developers' : 'What is this?')
     const close = document.createElement('button')
     close.type = 'button'; close.className = 'close icon-button'; close.setAttribute('aria-label', 'Close')
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), x = document.createElementNS(NS, 'path')
@@ -670,9 +670,36 @@ document.addEventListener('click', async e => {
     const shut = () => { pop.remove(); a.focus() }
     close.addEventListener('click', shut)
     pop.addEventListener('keydown', k => { if (k.key === 'Escape') shut() })
+    // a note for the developers (developer mode, lib/notes.mjs) is written and answered in this window: its forms and
+    // its "Look again" are sent from here and the answer's .note-doc takes the place of the one shown, so the page
+    // the note is about stays as it is. When that cannot be done the form goes on as a page of its own.
+    const swap = async (url, init) => {
+      const r = await fetch(url, { credentials: 'same-origin', ...init })
+      const next = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('.note-doc')
+      if (!next) throw new Error('no note')
+      pop.querySelector('.note-doc').replaceWith(document.importNode(next, true))
+      const first = pop.querySelector('.note-doc textarea')
+      if (first) first.focus()
+    }
+    pop.addEventListener('submit', async s => {
+      const form = s.target
+      if (!form.closest('.note-doc')) return
+      s.preventDefault(); s.stopPropagation()
+      const button = form.querySelector('button[type="submit"]')
+      if (button) button.disabled = true
+      try { await swap(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) }) }
+      catch { form.submit() }
+    })
+    pop.addEventListener('click', async c => {
+      const again = c.target.closest && c.target.closest('a[data-note-again]')
+      if (!again) return
+      c.preventDefault(); c.stopPropagation()
+      try { await swap(again.href) } catch { location.href = again.href }
+    })
     document.body.append(pop)
     pop.show()
-    close.focus()
+    const write = pop.querySelector('.note-doc textarea')
+    if (write) write.focus(); else close.focus()
   } catch { location.href = a.href } finally { helpComing = false }
 })
 let helpComing = false
