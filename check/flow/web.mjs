@@ -25,6 +25,9 @@ export const site = http.createServer((req, res) => {
   if (req.url === '/list/picture.png') return send(200, 'image/png', Buffer.from('89504e470d0a1a0a', 'hex'))
   if (req.url === '/list/gone.pdf') return send(404, 'text/plain', 'not here')
   if (req.url === '/list/notes.txt') return send(200, 'text/plain', 'a plain text file, with commas, that is not a table\n')
+  // a file that is not answered until the check lets it go (a source left out while its collection runs)
+  if (req.url === '/held/late.pdf') { site.late = () => send(200, 'application/pdf', tinyPdf(['A late ledger', 'It came after the source was left out.'])); return }
+  if (req.url === '/held/after.pdf') return send(200, 'application/pdf', tinyPdf(['The ledger after', 'It was never asked for.']))
   if (req.url === '/notes') return send(200, 'text/html', `<html><head><title>Notes on the quays</title><script>evil()</script></head><body><p>${'The dockers of the harbour worked by the tide. '.repeat(40)}</p></body></html>`)
   send(403, 'text/plain', 'no')
 })

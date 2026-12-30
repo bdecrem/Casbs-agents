@@ -128,9 +128,38 @@ await step('Sources page: every source of the project in one list; a member take
   await M.submit(`${conv}/sources`, { table: id, [`s${id}`]: '1' })
   await quiet(M, conv)
   expect(has(await M.get(`${proj}/decisions`), 'Took in 1 source: “Trade wage tables”.'), 'approving in the conversation is not in the Lab Notebook')
-  expect(has(await M.get(`${proj}/sources?show=out`), 'Quay wage books') && (await M.get(`${proj}/help/sources`)).status !== 500, 'the list of what is out is wrong')
+  expect(has(await M.get(`${proj}/sources?show=out`), 'Quay wage books') && (await M.get('/help/sources')).status === 200, 'the list of what is out is wrong')
 })
 export const waitFor = async (b, url, re, tries = 100) => { let r; for (let i = 0; i < tries; i++) { r = await b.get(url); if (re.test(r.html)) break; await new Promise(x => setTimeout(x, 100)) } return r }
+await step('Sources page: a source left out while its collection runs brings nothing more in, not even the file on its way, and the job says so', async () => {
+  // in a project of its own, so the numbers of the jobs in the steps after this stay as they are
+  const made = await M.submit('/new', { type: 'researcher', name: 'Late ledger' })
+  const at = made.at.split('?')[0]
+  const r = await M.submit(`${at}/send`, { text: `do propose_sources {"added_for":"Initial list","sources":[{"title":"Late ledgers","why":"Two files.","links":["${SITE}/held/late.pdf","${SITE}/held/after.pdf"]}]}` })
+  const c2 = r.at.split('?')[0].split('#')[0]
+  await quiet(M, c2)
+  const id = [...(await M.get(c2)).html.matchAll(/type="checkbox" name="s(\d+)"/g)].map(m => m[1]).at(-1)
+  expect(id, 'the source was not proposed')
+  await M.submit(`${c2}/sources`, { [`s${id}`]: '1' })
+  await quiet(M, c2)
+  await M.get(c2)
+  site.late = null
+  const go = await M.submit(`${c2}/send`, { text: `Now collect ${id}` })
+  expect(has(go, 'The collection has started'), 'not started')
+  for (let i = 0; i < 100 && !site.late; i++) await new Promise(x => setTimeout(x, 50))
+  expect(site.late, 'the first file was never asked for')
+  const out = await M.submit(`${at}/sources`, { act: 'out', [`s${id}`]: '1' })
+  expect(has(out, '1 source left out.'), 'not left out')
+  site.late()
+  const job = await waitFor(M, `${at}/jobs/1`, /Finished/)
+  expect(has(job, 'Finished') && has(job, 'the source was left out while this was fetched') && has(job, 'not fetched: the source was left out'), `the job does not say what was left: ${job.html.match(/<h1[\s\S]*?<\/section>/)?.[0]?.slice(0, 900)}`)
+  expect(!site.hits.includes('/held/after.pdf'), 'a file of a source that was left out was fetched')
+  const lib = await M.get(`${at}/library`)
+  expect(!has(lib, 'late.pdf') && !has(lib, 'after.pdf'), 'a file of a source that was left out came into the library')
+  // a word that every object has is not a way to narrow the list
+  const odd = await M.get(`${at}/sources?show=__proto__`)
+  expect(odd.status === 200 && has(odd, 'Late ledgers'), 'an odd word after show= hides the sources')
+})
 await step('reading on Inkling: one call per document, every quote checked, results as a table and a CSV, no Claude allowance used', async () => {
   const main = new DatabaseSync(path.join(DATA, 'casbs-agents.db'))
   const claudeBefore = main.prepare("SELECT count(*) AS n FROM usage WHERE step = 'reading'").get().n

@@ -29,6 +29,7 @@ Luke, Dec 29, 2026: "For the researcher, there is a building up of a source list
 - Registered: every press that decides sources, on the page or in a conversation's table, is one Lab Notebook entry naming each source (`logSources`: kind `decision`, no reason; a changed one says "that was in" or "that was out"), and a note to the assistant. A press that changes nothing writes nothing. A new way to decide a source must call `logSources`.
 - What added a source: `propose_sources` takes `added_for`, the assistant's few words for the set ("Initial list", "To fill out school-level outcomes"), kept on each source (project migration 30) and shown in the Added column with a link to where it was proposed. Older rows show the date and the conversation.
 - No number beside "Sources" in the sidebar (no badges); the count is the first line of the page. The answer to a press stands under the buttons.
+- Found by the review before the push (Dec 30, 2026): an approval can now be taken back, so `runCollection` in `lib/research/collect.mjs` looks at the source's decision before each file and again when the file arrives; a source that is out brings nothing more in, and the item says so. Anything new that fetches for a source must do the same. The page itself is for Researcher and Builder only; the parts on their own get 404.
 
 ## The decision log
 
