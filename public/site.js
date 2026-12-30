@@ -763,3 +763,11 @@ document.addEventListener('click', async e => {
   try { await navigator.clipboard.writeText(from.value ?? from.textContent); b.textContent = 'Copied' } catch { b.textContent = 'Copying is not allowed here: use Download' }
   setTimeout(() => { b.textContent = words }, 2500)
 })
+
+// A link to a place on the page that sits inside something folded ("Proposed 7 sources." to its table once it is decided)
+// opens what it is folded in first, so the jump lands on something to see.
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href^="#"]')
+  const t = a && a.getAttribute('href').length > 1 ? document.getElementById(a.getAttribute('href').slice(1)) : null
+  for (let d = t?.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) d.open = true
+})

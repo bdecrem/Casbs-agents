@@ -72,7 +72,12 @@ await step('the conversation: each kind of line has its mark, what opens shows i
   expect(ev.includes(mark('k-report')) && ev.includes(`href="${proj}/jobs/1"`), `the report has no mark or no link to its job: ${ev.slice(0, 300)}`)
   expect(/<details class="event-more"><summary>\d+ address(es)? it could not get<\/summary>/.test(ev) && !/<\/svg>[^<]*Could not get/.test(ev), `the addresses are not folded: ${ev.slice(0, 600)}`)
   // a long title is cut; the words after it stay
-  const { eventParts } = await import('../../lib/work-line.mjs')
+  const { eventParts, isFailed } = await import('../../lib/work-line.mjs')
+  // only the app's own line makes a failure, never a title, a query or a decision that says the same words
+  const not = [{ text: 'Logged a decision:', title: 'The schema was not changed after review' }, { text: 'Made a document:', title: 'Why the trial could not start' }, 'Searched the web for why the 1934 strike could not start', { said: 'The design was not changed.' }]
+  const yes = ['The collection could not start.', 'The collection could not start: a source is not approved yet.', 'Could not propose the paper search.', 'The design was not changed.', 'The designs were not made.', 'The command could not run.', 'The steps were not passed over.', 'Could not make the table.']
+  expect(not.every(s => !isFailed(s)) && yes.every(isFailed), `failures are told by more or less than the app's own line: ${not.filter(isFailed).map(s => JSON.stringify(s))} | ${yes.filter(s => !isFailed(s))}`)
+  expect(Array.from(eventParts(`Collection 2 (${'🚢'.repeat(120)}) has finished.`).title).every(ch => ch === '🚢' || ch === '…'), 'a long title is cut inside a letter')
   const long = eventParts(`Collection 4 (${'A very long name of a source; '.repeat(8)}end) has finished. It added 7 PDFs (156 pages) to the library. Could not get 2 addresses: https://a.example/x (refused); https://b.example/y (not found).`)
   expect(long.n === '4' && long.title.length <= 91 && long.title.endsWith('…') && long.said === 'It added 7 PDFs (156 pages) to the library.' && long.missed === '2 addresses' && long.list.length === 2, `a long report is not shortened: ${JSON.stringify(long)}`)
   const plain = eventParts('Something the app said.')
